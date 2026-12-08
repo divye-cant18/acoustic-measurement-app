@@ -40,6 +40,14 @@
     : rec ? { basis: `Adjusted from ${rec.basisLabel}`, adjustedFrom: { label: rec.basisLabel, preferred: rec.preferred, min: rec.min, max: rec.max } }
       : { basis: t.basis || OWN_BASIS });
   const EARLIER = from => `Set for the project; adjusted earlier from ${from} for the room as it was then`;
+  /* A value set by hand (− / + or typed). When the target lands back on the recommendation's own values (e.g. + then −),
+     it is the recommendation again: it follows the room, keeps the criterion's record and T_soll, and says
+     "Recommended", rather than staying "Adjusted" with no way back (the screen offers "Use the recommended target" only
+     while the values differ). */
+  function setByHand(t, key, value, rec) {
+    const next = Object.assign({}, t, { [key]: value, source: 'custom' }, adjusted(t, rec));
+    return rec && sameValues(next, rec) ? fromRecommendation(rec) : next;
+  }
 
   // What the target should be now, unless the user has set their own.
   function followed(p) {
@@ -97,10 +105,7 @@
         delete ui.bad[`tgt-${key}-in`];
         const t = ctx.project.target, rec = TS.recommend(ctx.project.room);
         if (!isNum(t[key])) { S.toast('Type a value first, e.g. 0.60.'); return; }
-        S.set('target', Object.assign({}, t, {
-          [key]: round(clamp(t[key] + Number(dir) * STEP, MIN, MAX), 2),
-          source: 'custom',
-        }, adjusted(t, rec)));
+        S.set('target', setByHand(t, key, round(clamp(t[key] + Number(dir) * STEP, MIN, MAX), 2), rec));
       },
       // A typed value (Enter or leaving the field). Out-of-range or non-numeric text stays in the field with a message.
       typeTarget: (ctx, v, el) => {
@@ -113,7 +118,7 @@
         delete ui.bad[el.id];
         const value = round(n, 2), rec = TS.recommend(ctx.project.room);
         if (value === t[key]) { ctx.render(); return; }
-        S.set('target', Object.assign({}, t, { [key]: value, source: 'custom' }, adjusted(t, rec)));
+        S.set('target', setByHand(t, key, value, rec));
       },
       useRecommended: ctx => { const rec = TS.recommend(ctx.project.room); if (rec) { delete ctx.project.targetNote; S.set('target', fromRecommendation(rec)); } },
       // No verified criterion: the user enters the project's own target, with its source. Nothing is filled in for them.

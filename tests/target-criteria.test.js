@@ -270,6 +270,15 @@
       const p = () => S.state.project;
       S.set('room', Object.assign({}, p().room, { industry: CORP, type: 'Meeting room', use: 'Meetings and presentations', L: 10, W: 6, H: 3 }));
       check('The project target follows the verified criterion, with its record', json(tri(p().target)) === json([0.55, 0.44, 0.66]) && p().target.source === 'recommended' && p().target.record && p().target.record.criterion === 'din18041-A3', json(p().target).slice(0, 200));
+      const recT = json(p().target);
+      act.nudge(ctx(), 'preferred|1');
+      const up = p().target;
+      act.nudge(ctx(), 'preferred|-1');
+      const back = p().target;
+      act.typeTarget(ctx(), '0.60', { id: 'tgt-preferred-in', dataset: { key: 'preferred' } });
+      act.typeTarget(ctx(), '0.55', { id: 'tgt-preferred-in', dataset: { key: 'preferred' } });
+      check('+ then − (or typing a value and then the recommended one again) returns to the recommendation itself: "Recommended", with its record, not "Adjusted" with the same values',
+        up.source === 'custom' && back.source === 'recommended' && json(back) === recT && json(p().target) === recT, `${up.source} ${up.preferred} → ${back.source} ${back.preferred} → ${p().target.source}`);
       act.nudge(ctx(), 'preferred|1');
       const adj = p().target;
       S.set('room', Object.assign({}, p().room, { L: 12 }));
