@@ -177,9 +177,9 @@
   // `after` (optional) runs once the take has ended, however it ended: the Measure step uses it to work out the result.
   function measureRT60(p, after) {
     if (state.take || state.noise) return false;
-    const env = new Float32Array(240);
+    const env = new Float32Array(240), length = AM.derive.takeLength(p).value;
     const ctl = MEAS.measureRT60({
-      deviceId: p.setup.deviceId, outputId: outputOf(p), onLevel, position: p.setup.position, levelDb: AM.analysis.sweepLevel(p.setup.sweepLevelDb),
+      deviceId: p.setup.deviceId, outputId: outputOf(p), onLevel, position: p.setup.position, levelDb: AM.analysis.sweepLevel(p.setup.sweepLevelDb), length,
       onPhase: ph => { if (state.take) { state.take.phase = ph; render(); } },
       onProgress: (sec, frac, chunk, offset, total) => {
         const t = state.take;
@@ -192,7 +192,7 @@
         notify();
       },
     });
-    state.take = { pid: p.id, phase: 'prepare', sec: 0, frac: 0, total: 0, seconds: null, ctl, envelope: env, levelDb: AM.analysis.sweepLevel(p.setup.sweepLevelDb) };
+    state.take = { pid: p.id, phase: 'prepare', sec: 0, frac: 0, total: 0, seconds: null, ctl, envelope: env, levelDb: AM.analysis.sweepLevel(p.setup.sweepLevelDb), length };
     render();
     ctl.done.then(t => applyTake(p, t), e => applyTakeError(p, e)).finally(() => { state.take = null; render(); if (after) after(); });
     return true;

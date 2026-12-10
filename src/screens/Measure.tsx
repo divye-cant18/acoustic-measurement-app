@@ -11,7 +11,7 @@ import { LevelMeter, MicLine } from '../ui/blocks';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 interface MeasureModel {
   takeFor(p: Project): any; noiseRun(p: Project): boolean; evaluated(p: Project, rec: any): boolean; failedLatest(p: Project): boolean;
-  startBlocker(p: Project, auto?: boolean): string | null; noiseElsewhere(p: Project): boolean; needsNoise(p: Project): boolean; screenState(p: Project): string; curPlan(): any; primaryFor(p: Project): PrimaryAction | null;
+  startBlocker(p: Project, auto?: boolean): string | null; noiseElsewhere(p: Project): boolean; needsNoise(p: Project): boolean; screenState(p: Project): string; curPlan(p?: Project): any; primaryFor(p: Project): PrimaryAction | null;
 }
 const M = () => stageModel<MeasureModel>('measure');
 
@@ -59,6 +59,33 @@ function LevelControl({ p, running }: { p: Project; running: boolean }) {
       <p className="small muted">How loud the test sound plays. The default suits most rooms: raise it in a noisy room, lower it if the sound distorts or rattles.</p>
       {limit ? <p className="small muted">{limit}</p> : null}
       <More summary="Details"><p className="small muted">{`Relative to the app's default (0 dB: peak ${ui.dbfs(base)}; now ${ui.dbfs(peak)}). Not the room's noise level and not sound pressure: the device volume still decides how loud the room hears it. A higher level lifts the room's decay further above the background.`}</p></More>
+    </div>
+  );
+}
+
+/* The length of the next take: 5, 7 or 10 s in all (background, test sound and the room's decay after it). The app
+   suggests one from the room's volume (AM.derive.takeLength); the user can choose another, or go back to the suggestion. */
+const LENGTH_SUITS: Record<number, string> = { 5: 'small rooms', 7: 'medium rooms', 10: 'large or echoey rooms' };
+function LengthControl({ p, running }: { p: Project; running: boolean }) {
+  const t = D.takeLength(p), C = AN.CRITERIA.take, lengths: number[] = AN.takeLengths();
+  const b = C.lengths[t.value], vol = t.volume ? `${Math.round(t.volume)} m³` : null;
+  const why = t.chosen == null
+    ? (vol ? `Suggested for this room (${vol}).` : 'Enter the room size in Room Setup for a suggestion; until then the 10 s take is used.')
+    : t.chosen === t.suggested ? `Chosen; it is also the length suggested for this room${vol ? ` (${vol})` : ''}.` : `Chosen. Suggested for this room${vol ? ` (${vol})` : ''}: ${t.suggested} s.`;
+  return (
+    <div className="sweep-level take-length">
+      <div className="sl-row">
+        <span className="live-k" id="tl-label">Take length</span>
+        <div className="seg" role="group" aria-labelledby="tl-label">
+          {lengths.map(n => (
+            <button type="button" key={n} id={`take-length-${n}`} data-action="takeLength" data-value={String(n)} aria-pressed={n === t.value} disabled={running || undefined}>{`${n} s`}</button>
+          ))}
+        </div>
+        <Pill tone={t.chosen == null || t.chosen === t.suggested ? 'neutral' : 'acoustic'} text={t.chosen == null ? 'Suggested' : 'Chosen'} />
+        {t.chosen != null && t.chosen !== t.suggested ? <Btn action="takeLength" value="auto" variant="ghost" size="sm" icon="refresh" disabled={running}>{`Use suggested (${t.suggested} s)`}</Btn> : null}
+      </div>
+      <p className="small muted">{`${why} The whole take lasts ${t.value} s and suits ${LENGTH_SUITS[t.value]}. A shorter take is quicker; if a room rings longer or is noisier than it allows, the take says so and a longer one gives the room's decay more time.`}</p>
+      <More summary="Details"><p className="small muted">{`${t.value} s take: ${b.preRoll} s of background, a ${b.sweepSeconds} s sweep, then ${b.tail} s for the room's decay. Every length is analysed the same way and gives the same value where it gives one; a shorter sweep carries less sound energy (about 2 dB less usable decay at 5 s than at 10 s), so in a noisy room it gives a value less often.`}</p></More>
     </div>
   );
 }
@@ -201,7 +228,7 @@ export function MeasureScreen({ ctx }: { ctx: Ctx }) {
   const p = ctx.project, m = M(), take = m.takeFor(p), rec = p.measurement.recording as any, cur = D.measured(p);
   const st0 = m.screenState(p), st = st0 === 'measuring-noise' && LIVE.state.noise && LIVE.state.noise.auto ? 'auto-noise' : st0;
   let [title, sub, tone, pill] = HEAD[st] || HEAD['ready-for-rt60'];
-  const plan = m.curPlan(), phases: any[] = MEAS.phases(plan), running = !!take, sec: number = take ? take.sec : 0;
+  const plan = m.curPlan(p), phases: any[] = MEAS.phases(plan), running = !!take, sec: number = take ? take.sec : 0;
   const pos = DEMO.POSITIONS.find((x: { id: string }) => x.id === p.setup.position) || DEMO.POSITIONS[0];
   const K = DEMO.DEVICE;
   const retry = p.measurement.retry;
@@ -278,6 +305,7 @@ export function MeasureScreen({ ctx }: { ctx: Ctx }) {
           </div>
         </div>
         <div className="console-actions">
+          <LengthControl p={p} running={running} />
           <LevelControl p={p} running={running} />
           <div className="hstack">
             {running

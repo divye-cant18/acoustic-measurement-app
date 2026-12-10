@@ -30,7 +30,7 @@ export interface NoiseResult {
 export interface NoiseAttempt { status: 'invalid' | 'failed'; takenAt: string; reasons: string[] }
 export interface Setup {
   deviceId: string; deviceLabel: string; outputId: string; permission: string; position: string;
-  sweepLevelDb: number; noise: NoiseResult | null; noiseAttempt: NoiseAttempt | null; prep: Record<string, boolean>; [k: string]: unknown;
+  sweepLevelDb: number; takeLength: number | null; noise: NoiseResult | null; noiseAttempt: NoiseAttempt | null; prep: Record<string, boolean>; [k: string]: unknown;
 }
 export interface Take {
   id: string; takenAt: string; status: 'captured' | 'failed'; reason: string | null; deviceLabel: string; outputLabel: string;
@@ -146,7 +146,9 @@ export interface Prediction {
   items: (PlanItem & { addedA: number | null; alonePredicted: number | null })[];
 }
 
+export interface TakeLength { value: number; chosen: number | null; suggested: number; volume: number | null }
 export interface Derive {
+  takeLength(p: Project): TakeLength;
   geometry(p: Project | null): Geometry | null; target(p: Project | null): ValidTarget | null; measured(p: Project | null): Result | null;
   room(p: Project | null): RoomResult | null; positions(p: Project): Positions; positionOf(r: unknown): string; policy(p: Project | null): Policy;
   summaryRT60(p: Project | null): Average; averageRT60(p: Project | null): Average; midAverageRT60(p: Project | null): Average;

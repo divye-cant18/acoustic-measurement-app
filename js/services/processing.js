@@ -238,14 +238,22 @@
     // with no value when that band has none: another band's value is never put in its place.
     const n = bands.filter(b => b.rt60 != null).length, need = Math.ceil(bands.length * AM.services.rt60Average.MIN_SHARE), valid = n >= need;
     const missing = bands.filter(b => b.rt60 == null);
+    // A take shorter than the longest (CRITERIA.take.lengths) that lost bands to the decay itself (it rang on past the end
+    // of the recording, or stood too little above the background): a longer take gives the decay more time and more
+    // sound. Said with the result; the 10 s take, the longest, never says it.
+    const len = take.plan && take.plan.length, lens = AM.analysis.takeLengths(), longer = len ? lens.filter(x => x > len) : [];
+    const cut = longer.length ? missing.filter(b => { const a = take.analysis.bands.find(x => x.f === b.f); return a && a.supported !== false && !a.damage && (a.reachedEnd || (b.decayRangeDb != null && b.decayRangeDb < REQUIRED.T20)); }) : [];
+    const longerText = cut.length ? `This was a ${len} s take: at ${cut.map(b => `${b.f}`).join(', ')} Hz the room's decay ${cut.some(b => (take.analysis.bands.find(x => x.f === b.f) || {}).reachedEnd) ? 'rang on past the end of the recording or ' : ''}stood too little above the background. A ${longer.join(' or ')} s take (Take length, on the Measure step) gives the decay more time and more sound.` : null;
+    if (longerText) base.meta.longerTake = { length: len, bands: cut.map(b => b.f), lengths: longer };
     // Why too few bands are left: the damage that cost them (with what to do about it), else a band's own reason.
     const cause = (take.analysis.damage || []).find(d => missing.some(b => b.reason && b.reason.startsWith(d.what)));
     const first = missing.find(b => b.f === base.referenceBand && b.reason) || missing.find(b => b.reason);
     const why = cause ? `${cause.what}. ${cause.advice}` : first ? `${first.f} Hz: ${first.reason}` : '';
+    if (valid && longerText) warnings.push(longerText);
     Object.assign(base, {
       valid, bands, warnings,
       status: valid ? (warnings.length || !ref || ref.rt60 == null || ref.notes.length ? 'warning' : 'valid') : 'invalid',
-      reason: valid ? null : `Only ${n} of the ${bands.length} bands could be measured (at least ${need} are needed). ${why}`,
+      reason: valid ? null : `Only ${n} of the ${bands.length} bands could be measured (at least ${need} are needed). ${why}${longerText ? ` ${longerText}` : ''}`,
       issues: missing.map(b => `${b.f} Hz: ${b.reason}`),
       headline: valid && ref ? { f: ref.f, rt60: ref.rt60, method: ref.path, quality: ref.quality, confidence: ref.confidence } : null,
     });

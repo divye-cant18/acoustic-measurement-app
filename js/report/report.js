@@ -115,6 +115,9 @@
         // the summaries over the room's bands, from the same service as every screen: the policy's bands and all bands
         summary: D.summaryRT60(p), average: D.averageRT60(p), policy: pol,
         bands: room.bands, ref: m.bands.find(b => b.f === m.referenceBand), meta: m.meta || {}, position: at,
+        // Each position's take (sweep and whole take, seconds), so positions measured at different lengths are each named.
+        takes: positionResultsOf(p).filter(e => e.result && e.result.meta && e.result.meta.plan && e.result.meta.plan.total)
+          .map(e => ({ id: e.id, sweep: e.result.meta.plan.seconds, total: Math.round(e.result.meta.plan.total) })),
         positions: pos, room,
         deviceKind: AM.demo.deviceName(m.meta && m.meta.deviceKind),
         superseded: (p.processing.history || []).length, notes,
@@ -577,7 +580,13 @@
         block(L.l, WD, `At each position (${used.join(' / ')}): ${per}. The room's value is their mean; the largest spread is ${fmt.s(spread)}.`, small);
         y += 2;
       }
-      block(L.l, WD, `Device: microphone ${mm.deviceLabel || 'not reported'} · ${plan.f1 ? `sine sweep ${plan.f1} Hz–${(plan.f2 / 1000).toFixed(plan.f2 % 1000 ? 1 : 0)} kHz, ${plan.count > 1 ? `${plan.count} × ` : ''}${plan.seconds} s, level ${AM.ui.levelDb(plan.levelDb)}` : 'test signal not recorded'} · background ${nc && isNum(nc.bandLeqDbfs) ? `${fmt.dbfs(nc.bandLeqDbfs)} (RT60 bands)` : nc && isNum(nc.leqDbfs) ? `${fmt.dbfs(nc.leqDbfs)} (all frequencies)` : 'not measured'} · ${meas.f} Hz: ${meas.headline.method || '—'}, ${meas.headline.quality}, ${meas.headline.confidence.toLowerCase()} confidence (the reference band, where a take's validity is decided).`, small);
+      // Positions measured with different take lengths: each one's length, not only the latest take's.
+      const takes = (meas.takes || []).filter(x => used.includes(x.id));
+      const mixed = new Set(takes.map(x => x.total)).size > 1;
+      const sweepText = mixed
+        ? `by position: ${takes.map(x => `${x.id} ${x.sweep} s in a ${x.total} s take`).join(', ')}`
+        : `${plan.count > 1 ? `${plan.count} × ` : ''}${plan.seconds} s${plan.total && !(plan.count > 1) ? ` in a ${Math.round(plan.total)} s take` : ''}`;
+      block(L.l, WD, `Device: microphone ${mm.deviceLabel || 'not reported'} · ${plan.f1 ? `sine sweep ${plan.f1} Hz–${(plan.f2 / 1000).toFixed(plan.f2 % 1000 ? 1 : 0)} kHz, ${sweepText}, level ${AM.ui.levelDb(plan.levelDb)}` : 'test signal not recorded'} · background ${nc && isNum(nc.bandLeqDbfs) ? `${fmt.dbfs(nc.bandLeqDbfs)} (RT60 bands)` : nc && isNum(nc.leqDbfs) ? `${fmt.dbfs(nc.leqDbfs)} (all frequencies)` : 'not measured'} · ${meas.f} Hz: ${meas.headline.method || '—'}, ${meas.headline.quality}, ${meas.headline.confidence.toLowerCase()} confidence (the reference band, where a take's validity is decided).`, small);
       if (a || (t && t.record && t.source !== 'custom')) { y += 2; block(L.l, WD, `${a ? `How the room is judged: ${String(a.policy.brief).replace(/\.$/, '')}.` : ''}${t && t.record && t.source !== 'custom' ? ` Target condition: ${String(t.record.condition).replace(/\.$/, '')}.` : ''}`.trim(), small); }
       y += 3;
     }

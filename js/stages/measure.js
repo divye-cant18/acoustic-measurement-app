@@ -13,7 +13,8 @@
   const W = AM.workflow, S = AM.store, ui = AM.ui;
   const LIVE = AM.live, MEAS = AM.services.measurement, AN = AM.analysis;
 
-  const curPlan = () => AN.sweepPlan(LIVE.state.mic.sampleRate || 48000);
+  // The plan of the next take at this project's take length (AM.derive.takeLength), or of the take that is running.
+  const curPlan = p => AN.sweepPlan(LIVE.state.mic.sampleRate || 48000, LIVE.state.take && LIVE.state.take.length ? LIVE.state.take.length : p ? AM.derive.takeLength(p).value : undefined);
   const takeFor = p => (LIVE.state.take && LIVE.state.take.pid === p.id ? LIVE.state.take : null);
   const noiseRun = p => !!(LIVE.state.noise && LIVE.state.noise.pid === p.id);
   const evaluated = (p, rec) => !!rec && ((p.processing.result && p.processing.result.recordingId === rec.id) || (p.processing.attempt && p.processing.attempt.recordingId === rec.id));
@@ -120,7 +121,7 @@
     };
     g.fillStyle = col('--scope-grid'); g.fillRect(0, Math.round(mid), w, 1);
     if (take) {
-      regions(curPlan());
+      regions(curPlan(p));
       env(take.envelope, take.envelope.length);
       g.fillStyle = col('--brand'); g.fillRect(take.frac * w - 1, 0, 2, h);
     } else if (L.mic.status === 'live' && L.levels.length) {
@@ -200,6 +201,13 @@
         S.update(pp => { pp.setup.sweepLevelDb = AN.sweepLevel(AN.sweepLevel(pp.setup.sweepLevelDb) + Math.sign(Number(v) || 0) * AN.levelRange().step); });
       },
       sweepLevelReset: ctx => { if (!takeFor(ctx.project)) S.update(pp => { pp.setup.sweepLevelDb = 0; }); },
+      // The take length for the next take (5, 7 or 10 s); 'auto' returns to the one suggested for the room. Never while a
+      // take is running (that take keeps the length it started with); during a background check it can change, as the
+      // level can, and the take that follows uses it (the buttons are only disabled while a take runs).
+      takeLength: (ctx, v) => {
+        if (takeFor(ctx.project)) return;
+        S.update(pp => { pp.setup.takeLength = v === 'auto' ? null : AN.takeLength(v); });
+      },
       measureNoise: ctx => LIVE.measureNoise(ctx.project),
       cancelNoise: () => LIVE.cancelNoise(),
       reconnectMic: ctx => LIVE.startMonitor(ctx.project, true),

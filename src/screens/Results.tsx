@@ -120,7 +120,7 @@ function recordRows(p: Project, res: any, current: boolean): KvRow[] {
     ['Measuring device', <>{device || 'This device'}<KvNote>its own speaker and microphone</KvNote></>],
     ['Position', `${pos.id} · ${pos.name}`],
     current ? ['Positions measured', `${s.count} of at least ${s.required}${s.count && room ? `: ${room.positions.map((x: any) => x.id).join(', ')}` : ''}`] : null,
-    ['Test signal', plan.f1 ? `Sine sweep ${plan.f1} Hz–${(plan.f2 / 1000).toFixed(plan.f2 % 1000 ? 1 : 0)} kHz, ${plan.seconds} s` : '—'],
+    ['Test signal', plan.f1 ? `Sine sweep ${plan.f1} Hz–${(plan.f2 / 1000).toFixed(plan.f2 % 1000 ? 1 : 0)} kHz, ${plan.seconds} s${plan.total ? `, in a ${Math.round(plan.total)} s take` : ''}` : '—'],
     ['Sweep level', <>{ui.levelDb(plan.levelDb)}<KvNote>relative to the app's default sweep; not sound pressure</KvNote></>],
     ['Distortion', <>{ui.distortionText(meta.distortion)}<KvNote>harmonics against the main response, from the sweep</KvNote></>],
     ['Sound output', outputOf(meta)],

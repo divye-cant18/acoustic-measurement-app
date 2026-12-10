@@ -476,6 +476,20 @@ played at −3 dBFS with a 0.3 s fade-in, recorded with 1 s before and 4 s after
 3 s sweeps on identical rooms against criteria fixed before the run (tests/sweep-study.html): each shortening costs about
 2 dB of usable decay, and the shorter sweeps gave no value in noisy rooms and long decays where 5 s still did, so 5 s stays.
 4 s after the sweep is what a 3 s decay needs with room for a playback delay.
+**Take length** (Acoustic Measurement, `CRITERIA.take.lengths`, `analysis.takeLengths` / `takeLength` / `suggestedLength`,
+`derive.takeLength`): the whole take lasts 5, 7 or 10 s. 5 s = 1 s before, a 3 s sweep, 1 s after; 7 s = 1 s, 4 s, 2 s;
+10 s = 1 s, 5 s, 4 s (the take as it was before lengths existed). Every length records 1 s before the sweep: the browser
+reports a dropout of its sound output only about once a second and one at the start of playback is common, so with
+0.5 s the bands swept first (125 Hz, often 250 Hz) were lost in most takes. The app suggests one from the room volume (under 60 m³:
+5 s, 60–250 m³: 7 s, larger: 10 s, no volume: 10 s) and the user can choose another or go back to the suggestion
+(`setup.takeLength`, null = follow the suggestion; projects saved before lengths existed keep 10 s). Each take stores its
+length (`take.plan.length`), shown on Results and in the report. A shorter take gives a value only where the room allows
+it (tests/take-length.html, see docs/RT60-SWEEP-NOISE-AUDIT.md §3b): at a typical office background about RT 1 s for 5 and
+7 s and 1.5 s for 10 s; in a quiet room 1 s, 3 s and 3 s. Where a value is given it is as accurate at every length. When
+a take loses bands because the decay ran past the recording or stood too little above the background, the result says
+so and names the longer lengths (`meta.longerTake`); a take that ends too soon after the sweep to hold the decay (a slow
+Bluetooth speaker) says a longer take records more. With positions measured at different lengths, Results and the
+report name each position's.
 **Sweep level** (Acoustic Measurement, `CRITERIA.take.level`, `analysis.levelRange` / `sweepLevel` / `playbackSignal`): the
 user's playback level relative to the default, in 3 dB steps from −12 to +3 dB, default 0 dB, with − / + and reset; gain
 10^(dB/20). The top is the highest step whose peak stays at or below 0.99 of full scale (0.7 × 1.413 = 0.989, −0.1 dBFS;
@@ -854,6 +868,11 @@ Vercel address.
 - `tests/sweep-study.html`: 2, 3 and 5 s sweeps on identical rooms (RT 0.25–0.70 s × three backgrounds × five repeats,
   long decays, distortion, delays, clock offset, recording length), judged against criteria fixed before the run. Takes a
   few minutes. `?first-run` repeats the first run's background levels.
+- `tests/take-length.html`: the 5, 7 and 10 s takes on identical rooms (RT 0.3–3.0 s × quiet, typical and noisy
+  backgrounds × three repeats, delays, distortion), judged against criteria fixed before the run (no wrong value at
+  500–4000 Hz; in each length's range a value in every quiet room and, at a typical background, within 10 points of the
+  10 s take; repeat spread; 250 Hz error; delays; distortion). Takes a few minutes. `?only=5,10` runs some lengths;
+  `?len7=0.5,5,1.5` tries another split of a length on this page only.
 - `tests/noise-study.html`: six backgrounds built on one stationary room noise (steady, fluctuating, falling, rising,
   speech-like sounds, a door), the noise check before and now, and RT60 takes made in each, scored against the room's own
   decay. `?sweep=3` runs the takes with a 3 s sweep. See docs/RT60-SWEEP-NOISE-AUDIT.md.

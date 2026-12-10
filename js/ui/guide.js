@@ -495,7 +495,7 @@
       s += T(380, 128, first ? 'Take at P1' : 'Take at P2', { size: 12, weight: 650 }) + take(380, 606, 184, 24, prog);
       const tap = first ? seg(u, 0.06, 0.16) : seg(u, 0.56, 0.66);
       s += button(380, 228, 150, 'Start measurement', P.accent, tap);
-      s += T(160, 300, 'Each position: a background check, then a 10 s take.', { size: 12, fill: P.dim });
+      s += T(160, 300, 'Each position: a background check, then a 5 to 10 s take.', { size: 12, fill: P.dim });
       s += T(160, 322, 'The room’s values are the average of the positions.', { size: 12, fill: MEAS, op: ease(seg(u, 0.9, 0.98)) });
       return s;
     },

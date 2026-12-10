@@ -186,6 +186,8 @@
        setup.outputId         the sound output where the browser can choose one ('default': the system's)
        setup.permission       last microphone access result: not-requested | granted | denied | embedded | no-device | busy | unsupported | laptop-only | error
        setup.sweepLevelDb     the sweep level for the next take, dB relative to the default (AM.analysis.sweepLevel)
+       setup.takeLength       the take length chosen for the next take (5, 7 or 10 s), or null: the one suggested for the
+                              room's volume (AM.derive.takeLength)
        setup.noise            the current valid background-noise measurement (status valid or warning), or null
        setup.noiseAttempt     the latest noise attempt that failed or was invalid; the previous valid one stays current
        measurement.recording  the latest captured take (with its analysis); measurement.failed: the latest take that failed
@@ -204,7 +206,7 @@
       target: newTarget(),
       setup: {
         deviceId: 'default', deviceLabel: '', outputId: 'default', permission: 'not-requested', input: null, position: 'P1', signal: 'sweep',
-        sweepLevelDb: 0, noise: null, noiseAttempt: null,
+        sweepLevelDb: 0, takeLength: null, noise: null, noiseAttempt: null,
         prep: { doors: false, hvac: false, quiet: false, placed: false, uncovered: false, output: false },
       },
       measurement: { recording: null, failed: null, retry: null },

@@ -237,7 +237,7 @@
   /* The take keeps the configuration it was made with (config), so the result and the report describe what was used,
      not what is selected later. One take per call: a take that cannot be used is returned with its reason, and the user
      measures again. */
-  function measureRT60({ deviceId, outputId, position = null, levelDb = 0, onPhase, onProgress, onLevel }) {
+  function measureRT60({ deviceId, outputId, position = null, levelDb = 0, length, onPhase, onProgress, onLevel }) {
     let cancelled = false, rec = null, play = null;
     const done = (async () => {
       const s = await IO.acquire('take', deviceId, outputId);
@@ -248,7 +248,8 @@
         const output = await IO.outputLabel(s.output && s.output.applied);
         // The reference sweep (and the inverse filter made from it) stays at the default level; only the copy that is
         // played carries the chosen level's gain, so it is applied once and never to the recording.
-        const level = AN.sweepLevel(levelDb), plan = Object.assign(AN.sweepPlan(s.sampleRate), { levelDb: level });
+        // length: the whole take in seconds (AM.analysis.takeLengths; anything else is the default 10 s take).
+        const level = AN.sweepLevel(levelDb), plan = Object.assign(AN.sweepPlan(s.sampleRate, length), { levelDb: level });
         const sweep = AN.makeSweep(plan), played = AN.playbackSignal(sweep.signal, level), total = Math.round(plan.total * plan.fs);
         let phase = '';
         const at = sec => (sec < plan.preRoll ? 'prepare' : sec < plan.preRoll + plan.seconds ? 'play' : 'monitor');
@@ -286,7 +287,7 @@
           id: newId('r'), takenAt: new Date().toISOString(), status: a.status, reason: a.reason,
           deviceId: s.deviceId, deviceLabel: s.label, outputLabel: output, deviceKind: 'computer', position,
           sampleRate: plan.fs, settings: pickSettings(s.settings), tap: s.tap.kind,
-          plan: { f1: plan.f1, f2: plan.f2, seconds: plan.seconds, preRoll: plan.preRoll, tail: plan.tail, total: plan.total, amplitude: plan.amplitude, fadeIn: AN.CRITERIA.take.fadeIn,
+          plan: { length: plan.length, f1: plan.f1, f2: plan.f2, seconds: plan.seconds, preRoll: plan.preRoll, tail: plan.tail, total: plan.total, amplitude: plan.amplitude, fadeIn: AN.CRITERIA.take.fadeIn,
             levelDb: played.levelDb, playedPeakDbfs: Math.round(200 * Math.log10(played.peak)) / 10 },
           levels: a.levels, waveform: a.waveform,
           // damage: what cost bands (a gap, a click, audio counted lost, sound that arrived late), as analysis.js found it.

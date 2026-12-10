@@ -181,6 +181,8 @@
     if (s.input === undefined) s.input = null;
     // Projects from before the sweep level existed were measured at the default level.
     if (s.sweepLevelDb === undefined) s.sweepLevelDb = 0;
+    // Projects from before take lengths existed were measured with the 10 s take; they keep it until it is changed.
+    if (s.takeLength === undefined) s.takeLength = 10;
     p.measurement = Object.assign({ recording: null, failed: null, retry: null }, p.measurement);
     p.processing = Object.assign({ result: null, attempt: null, history: [] }, p.processing);
     /* Projects measured before positions were kept (app 2026.10.16): the current take is the only valid result, at its

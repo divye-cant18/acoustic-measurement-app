@@ -64,7 +64,7 @@
         { id: 'run', min: 10, title: 'Run the measurement', scene: 'run', captions: [
           'Press Start measurement.',
           'Stay still and silent while the sound plays and the room rings down.',
-          'In about ten seconds, it’s done.',
+          'In five to ten seconds, it’s done.',
         ] },
         { id: 'avoid', min: 8, title: 'What to avoid', scene: 'avoid', captions: [
           'A few things can spoil a take: talking, fans, ringtones, holding the device, or tucking it into a corner.',

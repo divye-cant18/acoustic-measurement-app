@@ -236,6 +236,58 @@ it matters.
 
 Untreated rooms can reach 2–3 s, so 4 s is kept.
 
+## 3b. Take length: 5, 7 and 10 s (tests/take-length.html, 10 December 2026)
+
+The user chooses how long the whole take lasts; the app suggests a length from the room volume (under 60 m³: 5 s,
+60–250 m³: 7 s, larger: 10 s). 3 s was not offered: §3a showed a 2 s sweep already fails, and a 3 s take leaves no
+room for the decay after the sweep.
+
+| Length | Before | Sweep | After |
+|---|---|---|---|
+| 5 s | 1 s | 3 s | 1 s |
+| 7 s | 1 s | 4 s | 2 s |
+| 10 s | 1 s | 5 s | 4 s (unchanged) |
+
+Synthetic rooms as in §3a, RT 0.3–3.0 s, backgrounds −71 / −61 / −53 dBFS (quiet / typical / noisy), three repeats.
+Criteria fixed before the run, judged in each length's claimed range (5 s: RT ≤ 1.0 s, 7 s: ≤ 1.5 s, 10 s: ≤ 3.0 s):
+L1 no value outside tolerance at 500–4000 Hz; L2 a value in every quiet room, and at a typical background within
+10 points of the 10 s take; L3 repeat spread ≤ 2 % with a value in each case; L4 250 Hz error at most 2 points above the
+10 s take; L5 playback delays 0 / 0.15 / 0.3 s; L6 distortion −25 / −18 dB.
+
+| | L1 | L2 | L3 | L4 | L5 | L6 |
+|---|---|---|---|---|---|---|
+| 5 s (1 + 3 + 1) | pass (93 values) | pass: 100 % / 92 % (10 s: 100 %) | pass (1.09 %) | pass: 9.9 % vs 9.7 % | pass | pass |
+| 7 s (1 + 4 + 2) | pass | **fail**: typical 80 % vs 93 % | **fail**: RT 1.5 s typical, no value (34.0 dB usable, 35 needed) | pass: 10.1 % | pass | pass |
+| 10 s | pass | pass | **fail**: RT 2–3 s typical, no value (32–34 dB) | pass | pass | pass |
+
+- **5 s** passes everything in its range (RT ≤ 1 s); RT 1 s at a typical background gave a value in 2 of 3 takes.
+  Noisy rooms in range gave none (the 10 s take: 25 %); above RT 1 s it gives none, and says a longer take is needed.
+- **Why 1 s before the sweep, at every length.** The first 5 s split was 0.5 + 3 + 1.5 s. It passed this study (quiet
+  rooms up to RT 2 s), but in the app most 5 s takes lost 125 Hz and often 250 Hz: Chrome's sound output commonly runs
+  dry once (about 10 ms) as playback starts, and it reports that only at its next refresh, about 1 s later
+  (`AudioContext.playbackStats`, measurement.js `outputLoss`). The app cannot tell where in that second it happened, so
+  it drops the bands the sweep covered in it. With 0.5 s before the sweep, that is the first half second of the sweep
+  (50–150 Hz on a 3 s sweep); with 1 s it is at most the first few hundredths of a second, below every band. Virtual
+  room, RT 0.3–1.2 s: 0.5 s before, 7 of 7 takes lost 125 Hz; 1 s before, 6 of 6 gave every band, the same values as the
+  10 s take. This study models no output counts, which is why it did not show. 1 + 2.5 + 1.5 s was also tried: it
+  failed L2 and L3 (RT 1 s typical, no value: 34.2 dB usable). 1 + 3 + 1 was chosen; the cost is that quiet rooms of
+  RT 1.5–2 s now need 7 or 10 s. With 1 s after the sweep a playback delay of up to 0.45 s fits (Bluetooth 0.2–0.3 s,
+  L5 passes at 0.3 s); a slower one ends the take with "the recording ended too soon", which names a longer take.
+- **7 s** misses its claimed 1.5 s at a typical background by about 1 dB of usable decay: the shorter sweep carries less
+  sound. Quiet rooms gave values up to RT 3.0 s. A second split, 0.5 + 5 + 1.5 s (the 10 s sweep in 7 s), was run the
+  same way: L2 passes (87 % vs 93 %) but RT 1.5 s typical still fails (1 of 3 takes, 34.8 dB), and the 1.5 s after the
+  sweep loses RT 3.0 s quiet rooms (no value). Neither split reaches 1.5 s at a typical background; 1 + 4 + 2 is kept
+  because it keeps the slow decays in quiet rooms.
+- **10 s** is the existing take; its L3 failure at RT 2–3 s in a typical background is the known limit (§3a), not a change.
+
+Where any length gives a value it is as accurate as the 10 s take, so a shorter take never gives a wrong value: it gives
+fewer bands. When it does, the result names the bands and the longer lengths (`processing.evaluate`, `meta.longerTake`),
+so the user takes it again at 7 or 10 s. In the app (virtual room, rooms set to RT 0.3, 0.6 and 0.95 s at 1 kHz) 5, 7 and
+10 s takes gave the same values where they gave one (1 kHz: 0.29 / 0.29 / 0.29 s, 0.58 / 0.58 / 0.58 s,
+0.95 / 0.96 / 0.96 s), and with no sound from the speaker every length gave no value at all ("The test signal was only
+0 dB above the background"). A project measured at P1 with 5 s and P2 with 10 s gave 0.581 and 0.582 s at 1 kHz; Results
+and the report name each position's take.
+
 ## 4. Before and after, known test signals
 
 | Case | Expected | Before | After |

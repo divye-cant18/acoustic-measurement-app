@@ -9,7 +9,10 @@
      125 ms frame levels ("fast"), Leq, L10/L50/L90, spread, change between the first and last third, clipping, octave-band
      Leq. The verdict uses the bands RT60 is measured in (88 Hz–5.7 kHz): sounds (the loudest moment above the median, in
      any octave band) and a changing level give a caution; only a silent or overloaded input has to be measured again.
-   sweepPlan(fs) / makeSweep(plan)    exponential sine sweep and its inverse filter (Farina 2000, ISO 18233)
+   sweepPlan(fs, length) / makeSweep(plan)    exponential sine sweep and its inverse filter (Farina 2000, ISO 18233);
+     length is the whole take in seconds, one of CRITERIA.take.lengths (5, 7 or 10 s: background + sweep + decay)
+   takeLengths() / takeLength(s) / suggestedLength(V)    the take lengths offered, a stored choice checked against
+     them, and the one suggested for a room of volume V
    analyseTake(recording, plan, sweep, losses)
      1. raw recording checks: complete, not silent, not clipped, sweep clearly above the pre-roll noise
      2. deconvolution: recording ∗ inverse sweep → impulse response; the arrival time (the device's playback-to-recording
@@ -78,6 +81,26 @@
       preRoll: 1.0,        // s recorded before the sweep starts: the background during the take
       sweepSeconds: 5,     // sweep length
       tail: 4.0,           // s recorded after the sweep ends: room for the decay and for the noise floor after it
+      // (preRoll, sweepSeconds and tail above are the 10 s take, the default and the only take before lengths existed.)
+      // Take lengths offered, the WHOLE take in seconds: background before the sweep + sweep + decay recorded after it.
+      // A shorter sweep carries less energy (10·lg(5/3) = 2.2 dB less usable decay at 3 s, tests/sweep-study.html) and a
+      // shorter recording after it holds a shorter decay, so the short takes suit small, quiet, well-damped rooms; where
+      // a value is given, its accuracy does not depend on the length. Below 5 s no sweep and decay fit that the study
+      // found reliable (a 2 s sweep failed repeatability and playback delays), so none is offered.
+      lengths: {
+        // What each gives a value for at 1 kHz (tests/take-length.html, 10 December 2026): RT up to about 1 s at a typical
+        // office background (about 40 dB of signal above it) and in a quiet room (5 s); 1 s typical, 3 s quiet (7 s);
+        // 1.5 s typical, 3 s quiet (10 s, as before). Where a value is given it is as accurate at every length.
+        // Every length waits 1 s before the sweep: the browser reports a dropout of its sound output only about once a
+        // second (measurement.js outputLoss), and one at the start of playback is common, so with 0.5 s before the sweep
+        // the bands swept first (125 Hz, often 250 Hz) were lost in most takes (virtual room: 7 of 7 takes; 0 of 6 at 1 s).
+        5: { preRoll: 1.0, sweepSeconds: 3, tail: 1.0 },   // small rooms
+        7: { preRoll: 1.0, sweepSeconds: 4, tail: 2.0 },   // medium rooms
+        10: { preRoll: 1.0, sweepSeconds: 5, tail: 4.0 },  // large or reverberant rooms (the take before lengths existed)
+      },
+      defaultLength: 10,
+      // Suggested length by room volume (m³): below the first limit 5 s, below the second 7 s, else 10 s.
+      suggestVolumes: [60, 250],
       f1: 50,              // sweep start frequency, Hz
       f2: 10000,           // sweep end frequency, Hz, limited to 45 % of the sample rate
       nyquistShare: 0.45,
@@ -352,9 +375,20 @@
     return { signal: out, levelDb: level, gain: g, peak };
   }
 
-  function sweepPlan(fs) {
-    const c = CRITERIA.take, f2 = Math.min(c.f2, Math.floor(c.nyquistShare * fs));
-    return { fs, f1: c.f1, f2, seconds: c.sweepSeconds, amplitude: c.amplitude, preRoll: c.preRoll, tail: c.tail, total: c.preRoll + c.sweepSeconds + c.tail };
+  // The take lengths offered, shortest first; a stored choice checked against them (anything else: the default).
+  const takeLengths = () => Object.keys(CRITERIA.take.lengths).map(Number).sort((a, b) => a - b);
+  const takeLength = s => (takeLengths().includes(Number(s)) ? Number(s) : CRITERIA.take.defaultLength);
+  // The length suggested for a room of volume V (m³); the default when the volume is not known.
+  function suggestedLength(V) {
+    const [a, b] = CRITERIA.take.suggestVolumes;
+    if (!(V > 0)) return CRITERIA.take.defaultLength;
+    return V < a ? 5 : V < b ? 7 : 10;
+  }
+
+  // One take: the whole length (s) is split into the background before the sweep, the sweep and the decay after it.
+  function sweepPlan(fs, length = CRITERIA.take.defaultLength) {
+    const c = CRITERIA.take, f2 = Math.min(c.f2, Math.floor(c.nyquistShare * fs)), len = takeLength(length), b = c.lengths[len];
+    return { fs, f1: c.f1, f2, length: len, seconds: b.sweepSeconds, amplitude: c.amplitude, preRoll: b.preRoll, tail: b.tail, total: b.preRoll + b.sweepSeconds + b.tail };
   }
 
   // Exponential sine sweep x(t) = A·sin(K·(e^(t·R/T) − 1)), R = ln(f2/f1), K = 2π·f1·T/R, with short raised-cosine fades.
@@ -866,7 +900,7 @@
 
     // The response is valid as long as the recording continued after the sweep had fully arrived.
     const valid = n - (arrival + L) - Math.round(C.guard * fs);
-    if (valid < 0.5 * fs) return fail('The recording ended too soon after the test signal to capture the decay.');
+    if (valid < 0.5 * fs) return fail(`The recording ended too soon after the test signal to capture the decay.${plan.length && plan.length < CRITERIA.take.defaultLength ? ` A longer take (Take length, on the Measure step) records more after it; this was a ${plan.length} s take.` : ''}`);
     const start = Math.max(0, onset - Math.round(C.preOnset * fs)), seg = full.slice(start, onset + valid);
     out.irSeconds = r3(valid / fs);
 
@@ -945,5 +979,5 @@
     });
   }
 
-  AM.analysis = { CRITERIA, analyseNoise, sweepPlan, makeSweep, levelRange, sweepLevel, levelGain, playbackSignal, analyseTake, analyseBand, sweepTiming, aboveSweep, lundeby, regress, waveform };
+  AM.analysis = { CRITERIA, analyseNoise, sweepPlan, takeLengths, takeLength, suggestedLength, makeSweep, levelRange, sweepLevel, levelGain, playbackSignal, analyseTake, analyseBand, sweepTiming, aboveSweep, lundeby, regress, waveform };
 })(window.AM);
