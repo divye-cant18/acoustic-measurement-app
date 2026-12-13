@@ -52,7 +52,7 @@ function ReportCard({ p, about }: { p: Project; about: string }) {
   const RG = am.reportGate as any;
   if (!RG) return <Card icon="doc" title="Get the PDF report" cls="no-print"><Note tone="warn">The report form is not available, so the PDF report is locked.</Note></Card>;
   const v = RG.view(p), reportBusy = M().reportBusy();
-  if (v.missing) return <Card icon="doc" title="Get the PDF report" cls="no-print"><Note tone="critical">The report form is missing (js/data/report-form.js), so the report cannot be unlocked.</Note></Card>;
+  if (v.missing) return <Card icon="doc" title="Get the PDF report" cls="no-print"><Note tone="critical">The report form cannot be shown in this copy of the app, so the report cannot be unlocked.</Note></Card>;
   const [tone, text, ic] = v.pill, st: string = v.st, pr = v.problem, brand: string = v.brand;
   const pillHtml = (window.AM.ui as any).pill(tone, text, ic) as string;
   const state = <span id="rf-state" className="rf-pill" dangerouslySetInnerHTML={{ __html: pillHtml }} />;
@@ -99,7 +99,7 @@ function ReportCard({ p, about }: { p: Project; about: string }) {
     );
   }
   const health = v.health, locked = st === 'submitting' || st === 'uncertain', blocked = health === 'file' || health === 'not_configured';
-  const healthNote = health === 'file' ? <Note tone="warn" icon="info">This page was opened from a file, so the form cannot be sent. Open the app from its server address instead.</Note>
+  const healthNote = health === 'file' ? <Note tone="warn" icon="info">The report cannot be sent from this copy of the app. Open the app from its normal web address.</Note>
     : health === 'not_configured' ? <Note tone="warn" icon="info">The report form is not connected yet, so it cannot be sent and the report stays locked.</Note>
       : health === 'unreachable' ? <Note tone="warn" icon="info">The report server cannot be reached right now, so the form cannot be sent. <NoteActions><Btn action="reportHealth" size="sm" icon="refresh">Check again</Btn></NoteActions></Note> : null;
   const fields = v.fields.filter((f: any) => f.type !== 'consent' && f.type !== 'checkbox'), checks = v.fields.filter((f: any) => f.type === 'consent' || f.type === 'checkbox');
@@ -127,7 +127,7 @@ function ReportCard({ p, about }: { p: Project; about: string }) {
       {st === 'uncertain' ? null : (
         <div className="rf-actions">
           <button type="button" className="btn btn-primary" id="rf-submit" data-action="reportSubmit" disabled={st === 'submitting' || undefined} aria-busy={st === 'submitting' || undefined}
-            aria-disabled={blocked && st !== 'submitting' ? 'true' : undefined} data-reason={blocked && st !== 'submitting' ? (health === 'file' ? 'Open the app from its server to send the form.' : 'The report form is not connected to its database yet.') : undefined}>
+            aria-disabled={blocked && st !== 'submitting' ? 'true' : undefined} data-reason={blocked && st !== 'submitting' ? (health === 'file' ? 'Open the app from its normal web address to send the form.' : 'The report form cannot be sent right now.') : undefined}>
             {st === 'submitting' ? <><Spin /> Submitting…</> : <><Icon name="arrowR" size={16} sw={2.2} />{` ${st === 'failed' ? 'Send again' : 'Submit and unlock the report'}`}</>}
           </button>
           <span className="rf-status small muted" id="rf-status" role="status" aria-live="polite">{st === 'submitting' ? 'Sending your answers to the report server…' : ''}</span>

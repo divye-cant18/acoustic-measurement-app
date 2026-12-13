@@ -265,9 +265,9 @@
       // Not set up on the server: the card says so, and "Start speaking" is off.
       server.health = 'not_configured';
       VR.open();
-      await until(() => /Voice is not set up on this server yet/.test((q('.sheet') || {}).textContent || ''));
+      await until(() => /Voice input is not available right now/.test((q('.sheet') || {}).textContent || ''));
       check('Voice not set up on the server (no Cloudflare keys): the card says so and "Start speaking" is off; Room Setup can still be filled in by hand',
-        /Voice is not set up on this server yet/.test(q('.sheet').textContent) && q('#voice-start').disabled, q('.note-warn') && q('.note-warn').textContent);
+        /Voice input is not available right now/.test(q('.sheet').textContent) && q('#voice-start').disabled, q('.note-warn') && q('.note-warn').textContent);
       server.health = 'configured';
       const ids = [...document.querySelectorAll('[id]')].map(e => e.id), dup = [...new Set(ids.filter((x, i) => ids.indexOf(x) !== i))];
       check('No id is used twice with the card open', !dup.length, dup.join(', ') || 'none');

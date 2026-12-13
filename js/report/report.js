@@ -45,7 +45,7 @@
   const range = t => (isNum(t.min) ? `${t.min.toFixed(2)}–${fmt.s(t.max)}` : `at most ${fmt.s(t.max)}`);
   /* Treatment in everyday words, as on screen (no areas): how much of a surface each product covers, and which sounds
      would still be wrong after treatment. The areas, α and the calculation are in the consultant's details at the end. */
-  const whereW = pl => (/^Wall \d$/.test(pl) ? pl : pl === 'Ceiling' ? 'the ceiling' : pl === 'Walls' ? 'the walls' : `the ${String(pl).toLowerCase()}`);
+  const whereW = pl => (/^Wall \d+$/.test(pl) ? pl : pl === 'Ceiling' ? 'the ceiling' : pl === 'Walls' ? 'the walls' : `the ${String(pl).toLowerCase()}`);
   const covering = (M, it) => {
     if (!(it.areaM2 > 0) && it.amountBy === 'app') return 'none needed with the other products';
     const c = (M.coverage || []).find(x => x.placement === it.placement), sh = c && c.surfaceM2 > 0 ? it.areaM2 / c.surfaceM2 : null;
@@ -68,10 +68,10 @@
     const g = D.geometry(p), m = D.measured(p), t = D.target(p), a = D.assessment(p), room = D.room(p), pos = D.positions(p), pol = D.policy(p);
     const plan = D.treatmentPlan(p), pred = D.prediction(p), none = D.noTreatment(p);
     // The report uses the CURRENT valid measurement. Later takes that were not used are named, not substituted.
-    const later = D.laterTakes(p).map(k => (k.kind === 'invalid' ? `A later take (${when(k.takenAt)}) was not valid and is not used: ${k.reason || 'see Processing'}`
+    const later = D.laterTakes(p).map(k => (k.kind === 'invalid' ? `A later take (${when(k.takenAt)}) was not valid and is not used: ${k.reason || 'reason not recorded'}`
       : k.kind === 'failed' ? `A later take (${when(k.takenAt)}) could not be used: ${k.reason}` : `A later take (${when(k.takenAt)}) has not been processed and is not used.`));
     const missing = m ? null
-      : p.processing.attempt ? `The latest take was not valid: ${p.processing.attempt.reason || 'see Processing'}`
+      : p.processing.attempt ? `The latest take was not valid: ${p.processing.attempt.reason || 'reason not recorded'}`
         : p.measurement.failed ? `The latest take could not be used: ${p.measurement.failed.reason}`
           : p.measurement.recording ? 'A take was recorded but has not been processed.'
             : 'No measurement has been taken in this project.';
@@ -80,7 +80,7 @@
     if (m && room) {
       if (!pos.complete) notes.push({ kind: 'warn', text: `Measured at ${pos.count} of the ${pos.required} positions a complete measurement needs: the result is provisional.` });
       else if (a && a.thinBands && a.thinBands.length) notes.push({ kind: 'warn', text: `${a.thinBands.map(f => `${f} Hz`).join(', ')} rest${a.thinBands.length > 1 ? '' : 's'} on fewer than ${pos.required} positions: the result is provisional there.` });
-      pos.rows.filter(r => r.issue).forEach(r => notes.push({ kind: 'warn', text: `${r.id}: the latest take ${r.issue.kind === 'failed' ? 'could not be used' : 'was not valid'} (${r.issue.reason || 'see Processing'})${r.result ? '; the earlier valid take there is used' : '; this position is not part of the room\'s values'}.` }));
+      pos.rows.filter(r => r.issue).forEach(r => notes.push({ kind: 'warn', text: `${r.id}: the latest take ${r.issue.kind === 'failed' ? 'could not be used' : 'was not valid'} (${r.issue.reason || 'reason not recorded'})${r.result ? '; the earlier valid take there is used' : '; this position is not part of the room\'s values'}.` }));
       (room.warnings || []).forEach(w => notes.push({ kind: 'warn', text: w }));
       positionResultsOf(p).forEach(e => e.result.bands.forEach(b => (b.notes || []).forEach(x => notes.push({ kind: 'warn', text: `${room.count > 1 ? `${e.id}, ` : ''}${b.f} Hz: ${x}` }))));
       room.bands.forEach(b => (b.notes || []).forEach(x => notes.push({ kind: 'info', text: `${b.f} Hz: ${x}` })));
@@ -178,7 +178,7 @@
       const bl = rs => fmt.list(rs.map(r => `${r.f} Hz ${fmt.s(r.rt)} (limit ${range(r)})`));
       const plain = pv ? soundsWords(pv.above.map(r => r.f), pv.below.map(r => r.f)) : '';
       const fails = pv ? [plain, pv.tmFails ? `the room's Tm, ${fmt.s(pv.tm)}, would be outside ${range(t)}` : ''].filter(Boolean).join('; ') + (pv.failing.length ? `: ${bl(pv.failing)}` : '') : '';
-      if (ps === 'within') out.push(`${what} is predicted to bring the average to ${fmt.s(v)}, with every band ${(M.assessment && M.assessment.policy.judgedShort) || SHORT} within its limits. This is a model estimate, not a measurement.`);
+      if (ps === 'within') out.push(`${what} is predicted to bring the average to ${fmt.s(v)}, with ${pv && pv.complete === false ? `the bands that could be measured within their limits (${pv.missing.map(f => `${f} Hz`).join(', ')} could not be measured)` : `every band ${(M.assessment && M.assessment.policy.judgedShort) || SHORT} within its limits`}. This is a model estimate, not a measurement.`);
       else if (ps === 'above') out.push(`${what} is predicted to bring the average to ${fmt.s(v)}, but the room would not yet meet the target: ${fails}.${pv && pv.masked ? ' The average alone is inside the range, but every band has to be.' : ''} This is a model estimate, not a measurement.`);
       else if (a.status === 'below') out.push(`The room is already below the target range, and ${what.charAt(0).toLowerCase()}${what.slice(1)} would make it drier still: ${fails}. This is a model estimate, not a measurement.`);
       else out.push(`${what} is predicted to bring the average to ${fmt.s(v)}, but it would over-treat the room: ${fails}. This is a model estimate, not a measurement.`);
@@ -477,7 +477,7 @@
     const st = a && a.available && STATUS[a.status];
     boxes.push(st ? { label: 'VERDICT · BAND BY BAND', value: st.word, sub: a.verdict.failing.length ? `${fmt.list(a.verdict.failing.map(r => `${r.f} Hz`))} outside ${a.verdict.failing.length > 1 ? 'their' : 'its'} limits` : `Every band ${a.policy.judgedShort} within its limits${a.verdict.complete ? '' : ' (where measured)'}`, color: st.color }
       : { label: 'VERDICT', value: 'Not available', sub: !meas ? 'Needs a valid measurement' : a ? `No result for ${SHORT}` : 'Needs a target RT60', color: C.muted });
-    if (pr) boxes.push({ label: 'PREDICTED RT60 · MODEL ESTIMATE', value: fmt.s(pr.predicted), sub: `Average ${SHORT} · ${STATUS[M.predictedStatus] ? STATUS[M.predictedStatus].word : ''} · with the treatment plan`, color: C.predicted });
+    if (pr) boxes.push({ label: 'PREDICTED RT60 · MODEL ESTIMATE', value: fmt.s(pr.predicted), sub: [`Average ${SHORT}`, STATUS[M.predictedStatus] ? STATUS[M.predictedStatus].word : '', 'with the treatment plan'].filter(Boolean).join(' · '), color: C.predicted });
     else boxes.push({ label: 'TREATMENT', value: M.none ? 'None' : M.plan.items.length ? 'No prediction' : 'Not selected', sub: M.none ? (a && a.status === 'within' ? 'Not needed: within the target range' : 'Not recommended: below the target range') : M.plan.items.length ? 'The treatment plan is not complete' : 'No product chosen yet', color: C.acoustic });
     {
       const gap = 8, w = (WD - gap * (boxes.length - 1)) / boxes.length, h = 54;
@@ -520,7 +520,7 @@
     /* Every band on one row, as on the app's screens (src/ui/bands.tsx): its allowed range as a dashed box, the value as a
        dot coloured by its status, and the value and status in words. With `from` (the measured value): now (black) and
        after treatment (red), joined. The preferred value is the dashed line through the rows. */
-    const WORD = { within: 'just right', above: 'too echoey', below: 'too dull' };
+    const WORD = { within: 'within range', above: 'above range', below: 'below range' };
     const groupOf = f => (f <= 250 ? 'low sounds' : f >= 4000 ? 'high sounds' : 'voices');
     function bandRows(rows, preferred) {
       const rh = 15, n = rows.length, lw = 78, vw = 132, x0 = L.l + lw, x1 = L.r - vw - 8, change = rows.some(r => isNum(r.from));
@@ -556,7 +556,7 @@
       doc.text(x1, y + 8, `${Mx.toFixed(1)} s`, { size: 6.2, color: C.faint, align: 'right' });
       if (isNum(preferred)) doc.text(X(preferred), y + 8, `preferred ${fmt.s(preferred)}`, { size: 6.2, color: C.muted, align: 'center' });
       y += 12;
-      const items = change ? [['dot', C.ink, 'Now (measured)'], ['dot', C.predicted, 'After treatment (model estimate)']] : [['dot', C.ink, 'Just right'], ['dot', C.warn, 'Too dull'], ['dot', C.critical, 'Too echoey']];
+      const items = change ? [['dot', C.ink, 'Now (measured)'], ['dot', C.predicted, 'After treatment (model estimate)']] : [['dot', C.ink, 'Within range'], ['dot', C.warn, 'Below range'], ['dot', C.critical, 'Above range']];
       items.push(['box', null, 'Allowed range']);
       let lx = L.l;
       items.forEach(([k, c, label]) => {
@@ -680,7 +680,7 @@
         const ps = M.predictedStatus, pv = pr.verdict, plain = pv ? soundsWords(pv.above.map(r => r.f), pv.below.map(r => r.f)) : '';
         kv([[
           [`RT60, average ${pr.policy.short}`, `Measured ${fmt.s(pr.measured)}  →  predicted ${fmt.s(pr.predicted)} (${fmt.signedS(pr.predicted - pr.measured)})`, { bold: true, color: C.predicted }],
-          ...(t ? [['Predicted verdict', `${STATUS[ps] ? STATUS[ps].long : '—'}${ps === 'within' ? ' in every band judged' : plain ? `: ${plain}` : ''}`, { bold: true, color: STATUS[ps] ? STATUS[ps].color : C.ink }]] : []),
+          ...(t ? [['Predicted verdict', `${STATUS[ps] ? STATUS[ps].long : '—'}${ps === 'within' ? (pv && pv.complete === false ? ` where measured (${pv.missing.map(f => `${f} Hz`).join(', ')} could not be measured)` : ' in every band judged') : plain ? `: ${plain}` : ''}`, { bold: true, color: STATUS[ps] ? STATUS[ps].color : C.ink }]] : []),
         ]], { labelW: 120 });
         bandRows(pr.bands.map(b => {
           const row = (pr.verdictRows || []).find(r => r.f === b.f), vr = row || {}, lim = { f: b.f, min: isNum(vr.min) ? vr.min : null, max: isNum(vr.max) ? vr.max : null };

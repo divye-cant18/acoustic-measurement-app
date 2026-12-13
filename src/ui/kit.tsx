@@ -351,7 +351,7 @@ const areaError = (sel: Item) => (isNum(sel.rawAreaM2) && sel.rawAreaM2 < 0 ? 'E
 /* "How much": one slider in terms anyone can picture: a number of panels, or, for a product sold without a panel size,
    how much of the wall or ceiling it covers. The app's suggestion is marked on it. The result follows as it moves
    (events.ts setAmount). Areas in m² are left to "Show the calculation". */
-export const whereWords = (pl: string) => (/^Wall \d$/.test(pl) ? pl : pl === 'Ceiling' ? 'the ceiling' : pl === 'Walls' ? 'the walls' : `the ${pl.toLowerCase()}`);
+export const whereWords = (pl: string) => (/^Wall \d+$/.test(pl) ? pl : pl === 'Ceiling' ? 'the ceiling' : pl === 'Walls' ? 'the walls' : `the ${pl.toLowerCase()}`);
 export function amountWords(p: unknown, it: Item): string {
   // None, set by the app: the other products are enough (AM.derive.autoPlan).
   if (!(it.areaM2 > 0) && it.amountBy === 'app') return 'none needed with the other products';
@@ -447,7 +447,7 @@ export const GoalUnreachable = ({ sel, targetRT }: { sel: Item; targetRT: number
 /** The treatment placed on a surface is larger than that surface. cov = AM.derive.coverage(p). */
 export function CoverageWarning({ cov }: { cov: { label: string; areaM2: number; count: number; surfaceM2: number; fraction: number; over: boolean }[] | null }) {
   return <>{(cov || []).filter(c => c.over).map((c, i) => (
-    <Note tone="warn" key={i}>{`The treatment placed on ${/^Wall \d$/.test(c.label) ? c.label : `the ${c.label.toLowerCase()}`} (${fmt.m2(c.areaM2)}${c.count > 1 ? `, ${c.count} products` : ''}) is more than the free surface there (${fmt.m2(c.surfaceM2)}: its area less doors, windows and any existing covering). Check the amounts or the placement.`}</Note>
+    <Note tone="warn" key={i}>{`The treatment placed on ${/^Wall \d+$/.test(c.label) ? c.label : `the ${c.label.toLowerCase()}`} (${fmt.m2(c.areaM2)}${c.count > 1 ? `, ${c.count} products` : ''}) is more than the free surface there (${fmt.m2(c.surfaceM2)}: its area less doors, windows and any existing covering). Check the amounts or the placement.`}</Note>
   ))}</>;
 }
 

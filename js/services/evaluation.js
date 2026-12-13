@@ -142,13 +142,13 @@
     const warnings = rows.filter(r => r.role === 'secondary' && (r.status === 'above' || r.status === 'below'));
     if (!summary || !summary.available) {
       return { available: false, status: null, summaryStatus: null, complete: false, missing, failing: [], above: [], below: [], warnings, masked: false,
-        reason: summary && summary.reason ? summary.reason : `No value in the ${pol.label}.` };
+        reason: summary && summary.reason ? summary.reason : `No value in the ${pol.name.toLowerCase()}, ${pol.short}.` };
     }
     const above = judged.filter(r => r.status === 'above'), below = judged.filter(r => r.status === 'below');
     // EBU: the measured Tm itself has to lie strictly between the target's limits (0.2 s < Tm < 0.4 s), compared at the
     // digits shown; the bands are judged around it.
     const shown = x => Math.round(Number(x.toFixed(2)) * 100);
-    const summaryStatus = pol.relative
+    const summaryStatus = pol.relative && isNum(t.min) && isNum(t.max)
       ? (shown(summary.value) >= shown(t.max) ? 'above' : shown(summary.value) <= shown(t.min) ? 'below' : 'within')
       : A.classify(summary.value, t);
     const tmFails = pol.relative && summaryStatus !== 'within';
@@ -174,10 +174,10 @@
       // EBU: the measured Tm and the bands around it.
       const tmText = `The room's measured Tm (the mean from ${pol.span}) is ${fmt.s(v.tm)}`;
       if (v.status === 'within') {
-        lines.push(`${tmText}, between ${t.min.toFixed(2)} and ${fmt.s(t.max)}, and ${v.complete ? 'every band is' : 'the bands that could be measured are'} within the tolerance around it.${v.complete ? '' : ` ${list(v.missing.map(f => fmt.hz(f)))} could not be measured.`}`);
+        lines.push(`${tmText}, ${isNum(t.min) ? `between ${t.min.toFixed(2)} and ${fmt.s(t.max)}` : `at most ${fmt.s(t.max)}`}, and ${v.complete ? 'every band is' : 'the bands that could be measured are'} within the tolerance around it.${v.complete ? '' : ` ${list(v.missing.map(f => fmt.hz(f)))} could not be measured.`}`);
         return { headline: v.complete ? 'Meets the target' : 'Meets the target where measured', tone: v.complete ? 'good' : 'warn', lines, warnings };
       }
-      if (v.tmFails) lines.push(`${tmText}: it has to lie between ${t.min.toFixed(2)} and ${fmt.s(t.max)}.`);
+      if (v.tmFails) lines.push(`${tmText}: it has to ${isNum(t.min) ? `lie between ${t.min.toFixed(2)} and ${fmt.s(t.max)}` : `be at most ${fmt.s(t.max)}`}.`);
       if (v.above.length) lines.push(`Longer than the tolerance around Tm at ${list(v.above.map(r => `${fmt.hz(r.f)} (${fmt.s(r.rt)}, limit ${limitText(r)})`))}.`);
       if (v.below.length) lines.push(`Shorter than the tolerance around Tm at ${list(v.below.map(r => `${fmt.hz(r.f)} (${fmt.s(r.rt)}, limit ${limitText(r)})`))}.`);
       if (v.missing.length) lines.push(`${list(v.missing.map(f => fmt.hz(f)))} could not be measured.`);

@@ -121,7 +121,7 @@ function ProductPage({ ctx, sol }: { ctx: Ctx; sol: any }) {
           <h3 className="sol-title is-big">{sol.name}<span className="sol-title-2">{S.whereText(sol)}</span></h3>
           <dl className="sol-specs">{specs.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
           {versions}
-          {sol.types && sol.types.length > 1 ? <p className="small muted">{`Types ${sol.types.slice(0, -1).join(', ')} and ${sol.types[sol.types.length - 1]} are named this way in the UniVicoustic product list, which does not describe how they differ. Pick a type under Version and compare their tested absorption under How it is mounted.`}</p> : null}
+          {sol.types && sol.types.length > 1 ? <p className="small muted">{`Types ${sol.types.slice(0, -1).join(', ')} and ${sol.types[sol.types.length - 1]} are versions of this product. Pick a type under Version and compare their tested absorption under How it is mounted.`}</p> : null}
           <p className="small muted">{`Sizes: ${shown.size.raw || 'not stated in the source'}`}</p>
           {gap.length ? <Note tone="warn">{`This version's test has no absorption value at ${fmt.hzList(gap)}, which this room is judged on, so its effect cannot be predicted here. Choose another version${sol.products.length > 1 ? '' : ' or another product'}.`}</Note> : null}
         </div>
@@ -176,13 +176,13 @@ function Explorer({ ctx }: { ctx: Ctx }) {
         </div>
         {/* Official UniVicoustic websites, in a new tab. Links only: nothing from this project is sent to them, and a
             product is used here only when it is chosen in this list (the prediction uses its tested data). */}
-        <div className="sol-links" role="group" aria-label="UniVicoustic websites">
+        <div className="sol-links" role="group" aria-label="Univicoustic websites">
           <a className="btn btn-secondary sol-link" href={am.brand.links.catalogue} target="_blank" rel="noopener noreferrer"
-            title="Opens the UniVicoustic product catalogue in a new tab. Nothing from this project is sent to it." aria-label="Product catalogue (opens in a new tab)">
+            title="Opens the Univicoustic product catalogue in a new tab. Nothing from this project is sent to it." aria-label="Product catalogue (opens in a new tab)">
             <Icon name="panels" size={16} sw={2} />Product catalogue<span className="ext-arrow" aria-hidden="true">↗</span>
           </a>
           <a className="btn btn-secondary sol-link is-config" href={am.brand.links.configurator} target="_blank" rel="noopener noreferrer"
-            title="Opens the UniVicoustic panel and wall configurator in a new tab, where you sign in. It does not receive this room, the products or the results." aria-label="Wall configurator (opens in a new tab)">
+            title="Opens the Univicoustic panel and wall configurator in a new tab, where you sign in. It does not receive this room, the products or the results." aria-label="Wall configurator (opens in a new tab)">
             <Icon name="wall" size={16} sw={2} />Wall configurator<span className="ext-arrow" aria-hidden="true">↗</span>
           </a>
         </div>
@@ -295,7 +295,7 @@ function ProductDetails({ sel, refBand }: { sel: any; refBand: number }) {
           <table className="tbl alpha-tbl">
             <thead><tr><th>Hz</th>{fr.map(x => <th className="r" key={x.f}>{x.f}</th>)}</tr></thead>
             <tbody>
-              <tr><td>α</td>{fr.map(x => <td className="r" key={x.f}>{x.alpha != null ? x.alpha.toFixed(2) : <span className="cell-missing" title={`Source cell: ${x.sourceValue || 'empty'}`}>—</span>}</td>)}</tr>
+              <tr><td>α</td>{fr.map(x => <td className="r" key={x.f}>{x.alpha != null ? x.alpha.toFixed(2) : <span className="cell-missing" title="Not given in the test data">—</span>}</td>)}</tr>
               {grouped ? <tr className="alpha-oct"><td>Octave α used</td>{DEMO.BANDS.map((f: number) => <td className="is-used" colSpan={3} key={f}><span className="muted">{f >= 1000 ? `${f / 1000} kHz` : `${f} Hz`}</span>{' '}{octCell(f)}</td>)}</tr> : null}
             </tbody>
           </table>
@@ -335,7 +335,7 @@ function ProductDetails({ sel, refBand }: { sel: any; refBand: number }) {
           ...p.certifications.map((x: any) => [x.label, noted(x, columns.certifications)]),
           p.remarks.length ? ['Remarks', <>{p.remarks.map((r: string, i: number) => <span key={i}>{i ? <br /> : null}{r}</span>)}</>] : null,
         ]} />
-        <p className="small muted">{`Shown exactly as listed in the source, rows ${p.source.rows.join(', ')}.`}</p>
+        <p className="small muted">As listed in the product data.</p>
       </More>
     </Card>
   );
@@ -355,7 +355,7 @@ function PlanCard({ p, plan, pred, a, sel }: { p: Project; plan: any; pred: any;
       {pred ? (
         <div className="plan-total">
           <span>{n > 1 ? 'All products together' : 'With this product'}</span>
-          <span className="plan-rt"><span className="small muted">{`Echo time, average ${SHORT}`}</span>{` ${fmt.s(pred.measured)} `}<Icon name="arrowR" size={15} sw={2} />{' '}<b className="plan-pred" data-watch="plan-pred">{fmt.s(pred.predicted)}</b><ResultPill v={pred.verdict} st={pred.predictedStatus || acoustics.classify(pred.predicted, a.target)} /></span>
+          <span className="plan-rt"><span className="small muted">{`RT60, average ${SHORT}`}</span>{` ${fmt.s(pred.measured)} `}<Icon name="arrowR" size={15} sw={2} />{' '}<b className="plan-pred" data-watch="plan-pred">{fmt.s(pred.predicted)}</b><ResultPill v={pred.verdict} st={pred.predictedStatus || acoustics.classify(pred.predicted, a.target)} /></span>
         </div>
       ) : D.overfill(p) ? null : <Note tone="info">{D.planProblem(p) || 'Choose a tested configuration for each product to see the combined result.'}</Note>}
       {/* Each product in one line: what, how mounted, how much, where. */}
@@ -372,7 +372,7 @@ function PlanCard({ p, plan, pred, a, sel }: { p: Project; plan: any; pred: any;
         ))}
       </ul>
       <CoverageWarning cov={D.coverage(p)} />
-      <div className="sol-results"><Btn action="continue" variant="primary" iconAfter="arrowR">View results</Btn><span className="small muted">Shows the echo time after treatment, band by band, against the target.</span></div>
+      <div className="sol-results"><Btn action="continue" variant="primary" iconAfter="arrowR">See predicted result</Btn><span className="small muted">Shows the RT60 after treatment, band by band, against the target.</span></div>
       <More summary="Show the calculation">
       {pred ? <p className="small">{`${ui.planText(plan.complete)} adds ${fmt.m2(h.addedA)} of absorption at ${fmt.hz(h.f)}, and absorption in every band.`}</p> : null}
       <TableWrap>
@@ -578,7 +578,7 @@ function AmountCard({ p, sel, pred, a }: { p: Project; sel: any; pred: any; a: a
   const verdict = !pred ? null
     : st === 'within' ? <p className="auto-say is-good"><Icon name="seal" size={16} sw={2.2} />{`${multi ? 'With the whole plan the room' : 'The room'} meets the target ${v && v.complete === false ? 'where measured (not every band it is judged in has a value).' : 'in every band.'}`}</p>
       : st === 'below' && a.status === 'below' ? <p className="auto-say">The room was already below the target, so it would become drier still. Treatment is not recommended.</p>
-        : v ? <p className="auto-say">{`Not fully there: ${soundsText(v.above.map((r: any) => r.f), v.below.map((r: any) => r.f)) || "the room's mean echo time is outside the range"}. ${st === 'below' ? 'Use less of it.' : soundsAdvice(v.above.map((r: any) => r.f), v.below.map((r: any) => r.f))}`}</p> : null;
+        : v ? <p className="auto-say">{`Not fully there: ${soundsText(v.above.map((r: any) => r.f), v.below.map((r: any) => r.f)) || "the room's average RT60 is outside the range"}. ${st === 'below' ? 'Use less of it.' : soundsAdvice(v.above.map((r: any) => r.f), v.below.map((r: any) => r.f))}`}</p> : null;
   const amountNote = !amt ? null
     : !amt.needed && amt.areaM2 === 0 ? 'The room already meets the target, so the app suggests none. Move the bar to see what some would do.'
       : amt.areaM2 === 0 && D.treatmentPlan(p).complete.length > 1 ? 'With your other products the room needs none of this one, so the app suggests none. Move the bar to use some anyway, or remove it.'
@@ -591,7 +591,7 @@ function AmountCard({ p, sel, pred, a }: { p: Project; sel: any; pred: any; a: a
         <AmountSlider p={p} sel={sel} keyName="edit" />
         <div className="auto-use">{auto ? <Pill tone="neutral" text="Set by the app" icon="seal" /> : <><Pill tone="neutral" text="Set by you" /><Btn action="useAutoAmount" value={sel.id} size="sm" cls="btn-wrap">Go back to the app's amount</Btn></>}</div>
         {amountNote ? <p className="small muted">{amountNote}</p> : null}
-        {pred ? <div className="auto-result"><span className="small muted">{`Echo time, average ${SHORT}`}</span><span className="auto-rt">{fmt.s(pred.measured)}<Icon name="arrowR" size={16} sw={2} /><b className="plan-pred" data-watch="amount-pred">{fmt.s(pred.predicted)}</b></span><ResultPill v={v} st={st} /></div>
+        {pred ? <div className="auto-result"><span className="small muted">{`RT60, average ${SHORT}`}</span><span className="auto-rt">{fmt.s(pred.measured)}<Icon name="arrowR" size={16} sw={2} /><b className="plan-pred" data-watch="amount-pred">{fmt.s(pred.predicted)}</b></span><ResultPill v={v} st={st} /></div>
           : <Note tone="info">{D.planProblem(p) || 'The result appears once the plan is complete.'}</Note>}
         {verdict}
       </div>
@@ -634,13 +634,23 @@ export function TreatmentScreen({ ctx }: { ctx: Ctx }) {
     <>
       {/* Chosen by the verdict (every judged band), not by the average alone. */}
       {a.status === 'above' && need > 0.05 ? (
-        <Card icon="gauge" title="The goal" sub={`Echo time, average ${SHORT}`} cls="card-need">
+        <Card icon="gauge" title="The goal" sub={`RT60, average ${SHORT}`} cls="card-need">
           <div className="need">
-            <div className="need-v"><span className="stat-v">{TGT.aim(a.target).toFixed(2)}<small>s</small></span><span className="small muted">{`${a.target.preferred != null ? `the preferred echo time (range ${TGT.rangeText(a.target)})` : `the ${fmt.s(a.target.max)} limit`}, from ${fmt.s(a.rt)} now`}</span></div>
+            <div className="need-v"><span className="stat-v">{TGT.aim(a.target).toFixed(2)}<small>s</small></span><span className="small muted">{`${a.target.preferred != null ? `the preferred RT60 (range ${TGT.rangeText(a.target)})` : `the ${fmt.s(a.target.max)} limit`}, from ${fmt.s(a.rt)} now`}</span></div>
             <div>
-              <div className={share >= 1 ? 'meter good' : 'meter'}><i style={{ width: `${Math.min(1, Math.max(0, share)) * 100}%` }} /></div>
+              <div className={share >= 1 && !(pred && pred.predictedStatus === 'above') ? 'meter good' : 'meter'}><i style={{ width: `${Math.min(1, Math.max(0, share)) * 100}%` }} /></div>
               <div className="need-cap">{pred
-                ? <><span>{plan.complete.length > 1 ? 'These products get the room' : 'This product gets the room'}</span><span>{`${fmt.pct(Math.min(1, share))} of the way`}</span></>
+                // The meter is the average only. Where the average gets there but a band still rings too long (the
+                // prediction's own verdict), it says so, so "100 %" never stands next to "Still too echoey".
+                ? share >= 1 && (pred.predictedStatus === 'above' || pred.predictedStatus === 'below')
+                  ? <span>{(() => {
+                    const many = plan.complete.length > 1, v = pred.verdict || {}, up = (v.above || []).map((r: any) => r.f), down = (v.below || []).map((r: any) => r.f);
+                    const low = isNum(a.target.min) && isNum(pred.predicted) && pred.predicted < a.target.min - 1e-9;
+                    const avg = low ? `${many ? 'These products take' : 'This product takes'} the average to ${fmt.s(pred.predicted)}, below the target range` : `${many ? 'These products bring' : 'This product brings'} the average to the target`;
+                    const bands = [up.length ? `${fmt.hzList(up)} still ring${up.length > 1 ? '' : 's'} too long` : '', down.length ? `${fmt.hzList(down)} become${down.length > 1 ? '' : 's'} too dry` : ''].filter(Boolean).join(' and ');
+                    return `${avg}${bands ? `, but ${bands}` : low ? '' : ', but not every band meets it'}. ${low ? 'Use less of it, or see your selection below.' : 'See your selection below.'}`;
+                  })()}</span>
+                  : <><span>{plan.complete.length > 1 ? 'These products get the room' : 'This product gets the room'}</span><span>{`${fmt.pct(Math.min(1, share))} of the way`}</span></>
                 : <span>{plan.items.length ? D.planProblem(p) || 'Complete the plan to see how far it gets.' : 'Choose a product: the app works out how it is mounted and how much is needed.'}</span>}</div>
             </div>
           </div>

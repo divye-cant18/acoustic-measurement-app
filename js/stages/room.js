@@ -79,6 +79,15 @@
       if (def.kind === 'ceiling' && def.key !== 'ceiling' && isNum(s.areaM2) && s.areaM2 <= 0) out.push(`${def.name}: enter an area of more than 0 m².`);
       if (def.kind === 'wall' && (s.openings || []).some(o => isNum(o.count) && o.count < 1)) out.push(`${def.name}: the number of doors, windows or openings must be 1 or more.`);
       if (def.kind === 'wall' && RM().sectionsOf(s).some(x => isNum(x.widthM) && x.widthM <= 0)) out.push(`${def.name}: a section must be more than 0 m wide.`);
+      // An added wall (Wall 5, …) has no size from the room: without its length it would be left out of the wall area.
+      if (def.kind === 'wall' && def.added && !isNum(s.lengthM)) out.push(`${def.name}: enter its length.`);
+      if (def.kind === 'wall' && (s.openings || []).some(o => (isNum(o.widthM) && o.widthM <= 0) || (isNum(o.heightM) && o.heightM <= 0))) out.push(`${def.name}: a door, window or opening must be more than 0 m wide and high.`);
+      if (isNum(s.cover && s.cover.pct) && (s.cover.pct < 0 || s.cover.pct > 100)) out.push(`${def.name}: the covered part must be 0–100 %.`);
+      // Doors, windows and openings together larger than the wall they are in.
+      if (def.kind === 'wall' && (s.openings || []).length) {
+        const m = RM().surfaceModel(r, def.key), open = (s.openings || []).reduce((t, o) => t + (RM().openingArea(o) || 0), 0);
+        if (m && isNum(m.grossM2) && open > m.grossM2 + 1e-6) out.push(`${def.name}: its doors, windows and openings (${open.toFixed(1)} m²) are larger than the wall (${m.grossM2.toFixed(1)} m²).`);
+      }
     });
     return out;
   }

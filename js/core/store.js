@@ -72,6 +72,11 @@
   /* Saved projects from earlier versions: add new fields, and drop a treatment item the catalog
      no longer has (e.g. the old demo panel). Treatment and later steps are then reopened. */
   function migrate(p) {
+    // Fields every version writes; a damaged or hand-edited save without them still loads instead of vanishing.
+    if (!p.room || typeof p.room !== 'object') p.room = AM.demo.newProject('field').room;
+    if (!p.target || typeof p.target !== 'object') p.target = AM.demo.newTarget();
+    if (!Array.isArray(p.completed)) p.completed = [];
+    if (!Array.isArray(p.review)) p.review = [];
     p.updatedAt = p.updatedAt || p.createdAt || new Date().toISOString();
     p.lastStage = p.lastStage || 'room';
     if (p.room && p.room.industry === undefined) p.room.industry = AM.demo.industryFor(p.room.type);
@@ -343,7 +348,9 @@
       const el = document.getElementById(id);
       if (!el || !el.closest(`main.is-${s.id}`)) continue; // a field of this step, as on screen
       const l = document.querySelector(`label[for="${id}"]`), name = l && l.firstChild ? String(l.firstChild.textContent || '').trim() : '';
-      return { ok: false, reason: `${name ? `${name}: ` : ''}"${bad[id]}" is not a number. Correct it or clear the field.` };
+      // A number outside the field's limits (e.g. a target of 0 s) is kept there too: it is not "not a number".
+      const isNumber = AM.util && AM.util.num ? AM.util.num(String(bad[id])) != null : !isNaN(parseFloat(bad[id]));
+      return { ok: false, reason: `${name ? `${name}: ` : ''}"${bad[id]}" ${isNumber ? 'is outside the allowed range' : 'is not a number'}. Correct it or clear the field.` };
     }
     return chk;
   }

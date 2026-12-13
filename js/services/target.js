@@ -257,7 +257,7 @@
       ['Method', a.steps.join(' ')],
       ['Condition', c.condition],
       ['Units and bands', c.units],
-      ['Verification', ref.evidence === 'primary' ? `Verified in the document itself. ${c.checked}` : `Verified in published sources (the document was not available). ${c.checked}`],
+      ['Verification', ref.evidence === 'primary' ? `Verified in the document itself. ${c.checked}` : `Cross-checked in published summaries of the standard. ${c.checked}`],
     ];
     return Object.assign({}, t, {
       criterionId: c.id, criterion: c, reference: ref, source: ref, category: cat,

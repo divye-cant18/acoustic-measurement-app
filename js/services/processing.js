@@ -248,7 +248,10 @@
     // Why too few bands are left: the damage that cost them (with what to do about it), else a band's own reason.
     const cause = (take.analysis.damage || []).find(d => missing.some(b => b.reason && b.reason.startsWith(d.what)));
     const first = missing.find(b => b.f === base.referenceBand && b.reason) || missing.find(b => b.reason);
-    const why = cause ? `${cause.what}. ${cause.advice}` : first ? `${first.f} Hz: ${first.reason}` : '';
+    // A band's own reason is technical (dB of decay, T20): it is followed by what to do, in plain words, unless a longer
+    // take is the advice (longerText).
+    const plain = 'Make the room quieter, or raise the sweep level, then measure again.';
+    const why = cause ? `${cause.what}. ${cause.advice}` : first ? `${first.f} Hz: ${first.reason}${longerText ? '' : ` ${plain}`}` : longerText ? '' : plain;
     if (valid && longerText) warnings.push(longerText);
     Object.assign(base, {
       valid, bands, warnings,

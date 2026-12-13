@@ -66,7 +66,11 @@
           : `No verified target criteria for this room${av.status === 'outside' ? ' at this size' : ''}. Choose another room category in Room Setup, or set the project's own target.` };
       }
       const e = problem(p.target, isOwn(p.target, rec));
-      return e ? { ok: false, reason: e } : { ok: true };
+      if (e) return { ok: false, reason: e };
+      // A target adjusted for the room before it changed type can have the other form than the room's criterion now (an
+      // upper limit where it sets a range, or the other way round): it cannot be judged by that criterion.
+      if (rec && TS.form(p.target) !== TS.form(rec)) return { ok: false, reason: `This room's criterion sets ${TS.form(rec) === 'max' ? 'an upper limit' : 'a preferred value and a range'}. Use the recommended target, or set ${TS.form(rec) === 'max' ? 'the upper limit' : 'a preferred value and a range'}.` };
+      return { ok: true };
     },
     continueLabel: 'Confirm target',
     // Until the user adjusts it, the project target follows the recommendation for the room as it is now (or stays

@@ -68,7 +68,7 @@
         ] },
         { id: 'avoid', min: 8, title: 'What to avoid', scene: 'avoid', captions: [
           'A few things can spoil a take: talking, fans, ringtones, holding the device, or tucking it into a corner.',
-          'Keep the room calm, and your results will be spot on.',
+          'Keep the room calm, and you will get the most reliable result.',
         ] },
         { id: 'ready', min: 5, title: 'Ready', scene: 'ready', captions: [
           'You’re ready. Close this video, and press Start measurement.',
@@ -139,7 +139,7 @@
         ] },
         { id: 'short', min: 10, title: 'Short', scene: 'rtShort', captions: [
           'When it is short, each word fades before the next one starts. Speech is clear and easy to follow.',
-          'Far too short can sound dead. But that matters for music, not for meeting rooms.',
+          'Far too short can feel dead and tiring, so the target has a lower limit too.',
         ] },
         { id: 'depends', min: 11, title: 'The right value', scene: 'rtDepends', captions: [
           'So, what is the right value? It depends on the room. Rooms for talking, like meeting rooms and classrooms, need a short RT60.',
@@ -172,7 +172,7 @@
           'The app works out the volume for you. Describing the walls and the ceiling is optional, but it sharpens the treatment advice later.',
         ] },
         { id: 'target', min: 9, title: 'Target', scene: 'tourTarget', captions: [
-          'Step two: the target. From how the room is used and how big it is, the app recommends the ideal echo time from published acoustic standards, where one covers the room.',
+          'Step two: the target. From how the room is used and how big it is, the app recommends the ideal RT60, the time sound takes to fade, from published acoustic standards, where one covers the room.',
           'Have a quick look, and confirm it.',
         ] },
         { id: 'setup', min: 11, title: 'Measurement Setup', scene: 'tourSetup', captions: [
@@ -180,11 +180,11 @@
           'Then the app listens to the room’s background noise for a few seconds.',
         ] },
         { id: 'measure', min: 14, title: 'Measure', scene: 'tourMeasure', captions: [
-          'Step four, the fun part! Place your laptop, press Start, and stay quiet. It plays a short test sound and listens to how the room rings. About ten seconds.',
+          'Step four, the fun part! Place your laptop, press Start, and stay quiet. It plays a short test sound and listens to how the room rings. It takes five to ten seconds, depending on the room.',
           'Then move to a second spot, and do it once more. The app averages the two.',
         ] },
         { id: 'processing', min: 9, title: 'Processing', scene: 'tourProcessing', captions: [
-          'Step five: the app checks every recording carefully, and calculates the echo time, from low sounds to high.',
+          'Step five: the app checks every recording carefully, and calculates the RT60, from low sounds to high.',
           'If a recording can’t be trusted, it tells you why and asks you to measure again. No guessing.',
         ] },
         { id: 'results', min: 10, title: 'Results', scene: 'tourResults', captions: [

@@ -134,7 +134,7 @@ export function AssessmentScreen({ ctx }: { ctx: Ctx }) {
       <section className="card fix-card" aria-labelledby="fix-h">
         <header className="card-h"><span className="card-ic" aria-hidden="true"><Icon name="bars" size={16} sw={2} /></span><div className="card-ht"><h2 className="card-t" id="fix-h">What to fix</h2><p className="card-s">{`Low sounds, voices and high sounds, each against the target (${TGT.rangeText(t)}).`}</p></div></header>
         <ul className="fix-list">{groups.map(g => <FixRow key={g.id} g={g} bands={a.bands as any} />)}</ul>
-        {!a.available ? <p className="small">{`The room is judged in the ${pol.label.toLowerCase()}, and at least half of those bands need a value. Without them there is no verdict, no treatment amount and no prediction. Measure again in Acoustic Measurement: a quieter room, or a higher sweep level, can give the missing bands enough usable decay.`}</p> : null}
+        {!a.available ? <p className="small">{`The room is judged in the ${pol.name.toLowerCase()}, ${pol.short}, and at least half of those bands need a value. Without them there is no verdict, no treatment amount and no prediction. Measure again in Acoustic Measurement: a quieter room, or a higher sweep level, can give the missing bands enough usable decay.`}</p> : null}
 
         <Details id="assessment-bands">
           <div className={`br-result is-${a.status || 'none'}`}><span className="br-ri" aria-hidden="true"><Icon name={line[0]} size={16} sw={2.4} /></span><div><b>{line[1]}</b><p>{line[2]}</p></div></div>

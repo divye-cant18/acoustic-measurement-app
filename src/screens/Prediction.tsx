@@ -6,7 +6,7 @@
    what the products add), and every band now and after treatment on its allowed range; the calculation written out,
    the assumptions and limits, and the band table are folded below them. */
 import type { ReactNode } from 'react';
-import { acoustics, D, fmt, TGT } from '../lib';
+import { acoustics, D, fmt, isNum, TGT } from '../lib';
 import type { Ctx } from '../am';
 import { AmountSlider, Btn, Card, CoverageWarning, Details, Icon, KvNote, Note, PredPill, RtScale, soundsAdvice, soundsText, StatusPill, TableWrap, TechH } from '../ui/kit';
 import { BandRanges, type Band } from '../ui/bands';
@@ -25,7 +25,7 @@ function sentence(pred: any, t: any, st: string, area: number, measuredStatus: s
   // A judged band not measured (often 125 Hz): within the target where measured, as Assessment says it.
   if (st === 'within' || !v) return `${gain}, ${st === 'within' ? (v && v.complete === false ? 'within the target where measured' : 'within the target in every band it is judged in') : 'with no verdict (the target is not complete)'}.`;
   const parts = [
-    v.tmFails ? `the room's Tm, ${fmt.s(v.tm)}, is outside ${t.min.toFixed(2)}–${fmt.s(t.max)}` : '',
+    v.tmFails ? `the room's Tm, ${fmt.s(v.tm)}, is outside ${isNum(t.min) ? `${t.min.toFixed(2)}–${fmt.s(t.max)}` : `at most ${fmt.s(t.max)}`}` : '',
     v.above.length ? `longer than allowed at ${bandList(v.above)}` : '',
     v.below.length ? `drier than allowed at ${bandList(v.below)}` : '',
   ].filter(Boolean);

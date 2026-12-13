@@ -166,7 +166,7 @@
   // takes room on the walls, and one on the walls on the walls and ceiling (coverage).
   function overfill(p) {
     const over = coverage(p).find(c => c.over);
-    return over ? `The treatment on ${/^Wall \d$/.test(over.label) ? over.label : `the ${over.label.toLowerCase()}`} (${AM.util.fmt.m2(over.areaM2)}${over.count > 1 ? `, ${over.count} products` : ''}) is more than its free surface (${AM.util.fmt.m2(over.surfaceM2)}), so it cannot be predicted. Reduce the amount or change the placement.` : null;
+    return over ? `The treatment on ${/^Wall \d+$/.test(over.label) ? over.label : `the ${over.label.toLowerCase()}`} (${AM.util.fmt.m2(over.areaM2)}${over.count > 1 ? `, ${over.count} products` : ''}) is more than its free surface (${AM.util.fmt.m2(over.surfaceM2)}), so it cannot be predicted. Reduce the amount or change the placement.` : null;
   }
 
   /* The RT60 after treatment: the MEASURED room with the complete treatment plan (the room's own RT60 is never
@@ -261,7 +261,7 @@
     };
     out.provisional = !r.complete || out.thinBands.length > 0;
     // blocked: a short sentence for the step's action bar (which bands are missing).
-    if (!summary.available) return Object.assign(out, { rt: null, diff: null, status: null, summaryStatus: null, reliability: null, blocked: `No result for the ${pol.label.toLowerCase()}: only ${summary.total - summary.missing.length} of ${summary.total} of its bands were measured reliably. Measure again.` });
+    if (!summary.available) return Object.assign(out, { rt: null, diff: null, status: null, summaryStatus: null, reliability: null, blocked: `No result for the ${pol.name.toLowerCase()}, ${pol.short}: only ${summary.total - summary.missing.length} of ${summary.total} of its bands were measured reliably. Measure again.` });
     return Object.assign(out, { rt: summary.value, diff: summary.value - aim(t), status: verdict.status, summaryStatus: verdict.summaryStatus, reliability: reliability(r, out) });
   }
 

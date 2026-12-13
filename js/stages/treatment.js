@@ -68,6 +68,17 @@
     const where = (product.application && product.application.surfaces) || [];
     if (where.length && where.every(x => x === 'Ceiling')) fresh.placement = 'Ceiling';
     else if (where.length && where.every(x => x === 'Wall')) fresh.placement = 'Walls';
+    // The panel size it starts with: the first listed size that stands upright on the room's walls, as the drawing of
+    // the room places it (AM.services.placement: at most the wall height less 0.1 m). A 1200 × 2800 mm panel listed
+    // first is not chosen for a 2.8 m high room when a 1200 × 2400 mm one is listed too. Without a room height, for a
+    // ceiling-only product, or when no size fits, the first listed size stays (null).
+    const H = ctx.project.room && ctx.project.room.H;
+    if (hasSizes && fresh.placement !== 'Ceiling' && isNum(H) && H > 0) {
+      const opts = product.size.options, ok = o => isNum(o.areaM2) && o.areaM2 > 0;
+      const first = opts.findIndex(ok), stands = o => ok(o) && isNum(o.lengthMm) && o.lengthMm / 1000 <= H - 0.1;
+      const fit = opts.findIndex(stands);
+      if (fit >= 0 && fit !== first && !stands(opts[first])) fresh.size = String(fit);
+    }
     let changed = null;
     if (!sel || adding) {
       const item = Object.assign(D.newTreatmentItem(t.items), fresh);
@@ -85,7 +96,7 @@
   W.define('treatment', {
     canContinue,
     model: { applyAutoPlan }, // also run by the amount controls (src/events.ts)
-    continueLabel: 'View results',
+    continueLabel: 'See predicted result',
     actions: {
       /* ---------- choosing products (src/screens/Treatment.tsx, the solutions explorer) ----------
          Screen state only (ui.catalog): which view (home, a category, a product), which category and product, the

@@ -155,7 +155,7 @@ export function VoicePanel() {
       <Say />
       {v.error ? <div className="note note-critical" role="alert"><Icon name="alert" size={16} sw={2} /><div>{v.error}</div></div> : null}
       {v.notice ? <div className="note note-warn" role="status"><Icon name="info" size={16} sw={2} /><div>{v.notice}</div></div> : null}
-      {off ? <div className="note note-warn"><Icon name="info" size={16} sw={2} /><div>{v.health === 'not_configured' ? 'Voice is not set up on this server yet: the Cloudflare account ID and token are missing (see server/.env.example). Fill in Room Setup by hand for now.' : 'The app server could not be reached, so voice is not available. Open the app from its server, or fill in Room Setup by hand.'}</div></div> : null}
+      {off ? <div className="note note-warn"><Icon name="info" size={16} sw={2} /><div>{v.health === 'not_configured' ? 'Voice input is not available right now. Fill in Room Setup by hand.' : 'The app server could not be reached, so voice is not available. Open the app from its server, or fill in Room Setup by hand.'}</div></div> : null}
       <div className="voice-acts">
         <Btn action="voiceStart" variant="primary" icon="mic" id="voice-start" disabled={off || v.health === 'checking'}>{v.error || v.notice ? 'Try again' : 'Start speaking'}</Btn>
         <Btn action="closeSheet" variant="ghost" id="voice-close">Cancel</Btn>

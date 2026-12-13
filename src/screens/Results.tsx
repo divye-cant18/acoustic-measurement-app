@@ -31,7 +31,7 @@ function continuity(meta: any): { word: string; note: string | null } {
   if (dm.length) said.push(`${dm.map(d => d.what).join('; ')}: the bands it reached were left out`);
   if (ig) said.push(ig.inputLostFrames == null && ig.outputUnderruns == null ? 'this browser keeps no count of lost audio' : `the browser counted ${ig.inputLostFrames === 0 ? 'no lost microphone audio' : `${ig.inputLostFrames} lost microphone frames`}${ig.outputUnderruns != null ? ` and ${ig.outputUnderruns === 0 ? 'no gap' : `${ig.outputUnderruns} gaps`} in the sound output` : ''}`);
   if (ck && !(ck.found && ck.found.length)) said.push(ck.checked ? `no click (above ${CK.clicks.db} dB) from ${ck.fromSec.toFixed(1)} s to ${ck.toSec.toFixed(1)} s into the sweep` : 'clicks not checked: nothing to read above the sweep');
-  if (t && !t.late) said.push(t.checked ? `the sweep arrived on time in ${t.segments} parts (largest step ${t.maxStepMs} ms)` : `timing not checked: ${t.reason || ''}`);
+  if (t && !t.late) said.push(t.checked ? `the sweep arrived on time in ${t.segments} parts (largest step ${t.maxStepMs} ms)` : `timing not checked${t.reason ? `: ${t.reason}` : ''}`);
   if (!said.length) return { word: 'Not checked with this take', note: null };
   const checked = (ig && (ig.inputLostFrames != null || ig.outputUnderruns != null)) || (ck && ck.checked) || (t && t.checked);
   return { word: dm.length ? 'Partly damaged' : checked ? 'Continuous' : 'Not checked', note: said.join('; ') };
@@ -79,7 +79,7 @@ function Comparison({ p }: { p: Project }) {
   const f = fmt.hz(DEMO.REFERENCE_BAND);
   return (
     <>
-      <TechH title="Takes in this project" note={`Each take with its position and the sweep level it was made at: its own ${RA.SHORT} average, and RT60, usable decay, T20 / T30 and r² at ${f}. "In use": the latest valid take at its position, part of the room's values. Takes replaced before the six-band average existed show "—" (their bands are not kept, so it cannot be worked out).`} />
+      <TechH title="Takes in this project" note={`Each take with its position and the sweep level it was made at: its own ${RA.SHORT} average, and RT60, usable decay, T20 / T30 and r² at ${f}. "In use": the latest valid take at its position, part of the room's values. "—": not available for that take.`} />
       <TableWrap>
         <table className="tbl">
           <thead><tr><th>Taken</th><th>Position</th><th>Sweep level</th><th>Status</th><th className="r">{`Average ${RA.SHORT}`}</th><th className="r">{`RT60 at ${f}`}</th><th>Method</th><th className="r">Usable decay</th><th className="r">T20 / T30</th><th className="r">r²</th><th className="r">Bands with a value</th><th>Distortion · reason</th></tr></thead>
@@ -404,7 +404,7 @@ export function ResultsScreen({ ctx }: { ctx: Ctx }) {
           <Legend items={[['line', 'Decay curve (backward-integrated)'], ['faint', 'Band energy'], ['eval', `${sel.path || 'Evaluation'} range`], ['dash', 'Fit, extended over 60 dB of decay'], ['dash-muted', 'Recording background noise']]} />
           <p className="chart-caption">{fit && sel.rt60 != null
             ? <>{`${sel.path} at ${fmt.hz(sel.f)}: the fitted decay falls from −${+Math.abs(fit.from).toFixed(1)} dB at ${fit.t1.toFixed(2)} s to −${+Math.abs(fit.to).toFixed(1)} dB at ${fit.t2.toFixed(2)} s. ${(fit.t2 - fit.t1).toFixed(3)} s × ${mult} = `}<b>{fmt.s(sel.rt60)}</b>{` (r² ${fit.r2.toFixed(4)}).${sel.headDb > direct ? ` The device's direct sound lies ${sel.headDb.toFixed(1)} dB above the start of the room's decay here, so the range starts below it.` : ''}`}</>
-            : sel.rt60 != null ? `${sel.path} at ${fmt.hz(sel.f)}: ${fmt.s(sel.rt60)}, the T20 this take measured (it was processed before RT60 was reported from T20, so its own fit was not kept).`
+            : sel.rt60 != null ? `${sel.path} at ${fmt.hz(sel.f)}: ${fmt.s(sel.rt60)}, the T20 this take measured (its decay fit is not available).`
               : `No RT60 at ${fmt.hz(sel.f)}: ${sel.reason || 'not enough usable decay'}`}</p>
           <TechH title={`Latest take (${here}) band by band`} />
           <TableWrap>

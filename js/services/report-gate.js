@@ -178,7 +178,7 @@
   const FAIL_TEXT = {
     not_configured: 'The report form is not connected to its database yet, so it cannot be sent. Nothing was recorded.',
     rate_limited: 'Too many attempts from this device. Wait a minute, then try again.',
-    no_server: 'The report server is not running, so the form cannot be sent. Open the app from the address shown by server/app_server.py.',
+    no_server: 'The report service is not available right now, so the form cannot be sent. Try again in a few minutes.',
     conflict: 'This submission could not be matched. Send the form again.',
   };
 
@@ -266,7 +266,7 @@
         return { ok: false, message: 'The earlier submission could not be confirmed. Send the report form again.' };
       }
       problems.set(p.id, { kind: 'unreachable', message: 'The report server could not be reached to confirm this project’s submission, so the report stays locked for now.' });
-      return { ok: false, message: 'The report server could not confirm the submission. Try again when it is running.' };
+      return { ok: false, message: 'The report service could not confirm the submission. Try again in a few minutes.' };
     });
     verifying.set(p.id, job);
     job.then(() => AM.app.render());

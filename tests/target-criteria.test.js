@@ -403,7 +403,7 @@
       S.go('room');
       await sleep(150);
       check('Room Setup, the classroom: the verified criterion is named beside the room\'s description, and the summary shows the recommended RT60 with its reference',
-        /Verified criterion: DIN 18041:2016-03, Use type A3 "Teaching\/communication" \(checked in published sources/.test(app.textContent) && /0\.56 s/.test(app.querySelector('.card-summary').textContent) && /DIN 18041:2016-03/.test(app.querySelector('.card-summary').textContent), 'status and summary');
+        /Verified criterion: DIN 18041:2016-03, Use type A3 "Teaching\/communication" \(values cross-checked in published summaries/.test(app.textContent) && /0\.56 s/.test(app.querySelector('.card-summary').textContent) && /DIN 18041:2016-03/.test(app.querySelector('.card-summary').textContent), 'status and summary');
     }
 
     status('Done');
