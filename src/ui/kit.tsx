@@ -37,20 +37,11 @@ export function StatusPill({ status, text }: { status: Status | 'insufficient' |
   const [tone, ic, label] = STATUS[status || 'insufficient'] || STATUS.insufficient;
   return <Pill tone={tone} text={text || label} icon={ic} />;
 }
-/** The predicted verdict as a tag in everyday words (Treatment, Final Result): too echoey and too dull at once reads
- *  "Not there yet". v: the predicted verdict (its above and below bands). */
-export function ResultPill({ v, st }: { v: { above: unknown[]; below: unknown[] } | null | undefined; st: string | null | undefined }) {
+/** The predicted verdict as a tag in everyday words (Treatment). */
+export function ResultPill({ st }: { st: string | null | undefined }) {
   if (st === 'within') return <Pill tone="good" text="Meets the target" icon="seal" />;
-  if (v && v.above.length && v.below.length) return <Pill tone="warn" text="Not there yet" icon="alert" />;
   if (st === 'above') return <Pill tone="warn" text="Still too echoey" icon="arrowUp" />;
   if (st === 'below') return <Pill tone="warn" text="Too dull" icon="arrowDn" />;
-  return null;
-}
-/** A predicted value against the target. */
-export function PredPill({ status }: { status: Status | null | undefined }) {
-  if (status === 'above') return <Pill tone="warn" text="Above target" icon="arrowUp" />;
-  if (status === 'within') return <Pill tone="good" text="Within target" icon="seal" />;
-  if (status === 'below') return <Pill tone="warn" text="Below target" icon="arrowDn" />;
   return null;
 }
 const TAGS: Record<string, [string, string, string]> = {
@@ -408,42 +399,6 @@ export function AreaIn({ sel, keyName = 'plan' }: { sel: Item; keyName?: string 
     </span>
   );
 }
-/* Octave bands in everyday words, as on Results: low sounds (125, 250 Hz), voices (500 Hz–2 kHz), high sounds (4 kHz). */
-const soundOf = (f: number) => (f <= 250 ? 'low sounds' : f >= 4000 ? 'high sounds' : 'voices');
-export function soundsText(above: number[], below: number[]): string {
-  const names = (fs: number[]) => fmt.list([...new Set(fs.map(soundOf))]);
-  return [above.length ? `${names(above)} would still echo too long` : '', below.length ? `${names(below)} would become too dull` : ''].filter(Boolean).join(', and ');
-}
-// What would help, in everyday words: a product that absorbs where the room still falls short.
-export function soundsAdvice(above: number[], below: number[]): string {
-  const low = above.some(f => f <= 250), dull = below.length > 0;
-  return low ? `Add a second product that absorbs low sounds well (thicker panels, or panels mounted with an air gap)${dull ? ', and use less of this one' : ''}, or choose another mounting.`
-    : dull ? 'Use less of it, or combine it with a product that absorbs evenly across the range.'
-      : 'Add a second product, or choose another mounting.';
-}
-
-/* The amount of the product being edited that meets the target (AM.derive.treatmentForTarget): every judged band within
-   its limits. When no amount does, the amount that brings the average to the aim, said as such, with the bands that
-   stay outside. The area is rounded up to 0.1 m², so the amount shown still meets what it says. */
-export function AmountGoal({ goal, sel, targetRT }: { goal: { areaM2: number; units: number | null; withOthers: boolean; meetsBands?: boolean; above?: number[]; below?: number[] } | null; sel: Item; targetRT: number }) {
-  if (!goal || goal.areaM2 <= 0) return null;
-  const also = goal.withOthers ? ' with the other products' : '', all = goal.meetsBands !== false;
-  const what = all ? 'to meet the target in every band' : `to bring the average to ${fmt.s(targetRT)}`;
-  const hz = (fs: number[]) => fmt.hzList(fs);
-  const short = all ? null : (
-    <Note tone="warn">{`${sel.product.name}${also} cannot fix every part of the sound on its own. With the amount that brings the average to ${fmt.s(targetRT)}, ${soundsText(goal.above || [], goal.below || []) || 'some bands would stay outside their limits'} (${[goal.above && goal.above.length ? `${hz(goal.above)} above` : '', goal.below && goal.below.length ? `${hz(goal.below)} below` : ''].filter(Boolean).join(', ')} their limits). ${soundsAdvice(goal.above || [], goal.below || [])}`}</Note>
-  );
-  if (sel.mode === 'units') {
-    if (goal.units === sel.quantity) return short;
-    if ((goal.units || 0) > ui.MAX_PANELS) return <Note tone="warn">{`This needs ${goal.units} panels of this size, more than the ${ui.MAX_PANELS} this tool allows. Choose a larger panel or enter the area directly.`}</Note>;
-    return <>{short}<div><Btn action="setQty" value={goal.units ?? 0} item={sel.id} size="sm" cls="btn-wrap">{`Use ${goal.units} panels ${what}${also}`}</Btn></div></>;
-  }
-  const a = Math.ceil(goal.areaM2 * 10 - 1e-9) / 10;
-  return Math.abs(a - sel.areaM2) < 0.05 ? short : <>{short}<div><Btn action="setArea" value={a} item={sel.id} size="sm" cls="btn-wrap">{`Use ${a.toFixed(1)} m² ${what}${also}`}</Btn></div></>;
-}
-export const GoalUnreachable = ({ sel, targetRT }: { sel: Item; targetRT: number }) => (
-  <Note tone="info">{`No amount of ${sel.product.name} brings the predicted average RT60 to ${fmt.s(targetRT)}, with the rest of the plan as it is: in some bands it absorbs too little, or less than the finish it covers. Combine it with another product, or choose a more absorbent configuration.`}</Note>
-);
 /** The treatment placed on a surface is larger than that surface. cov = AM.derive.coverage(p). */
 export function CoverageWarning({ cov }: { cov: { label: string; areaM2: number; count: number; surfaceM2: number; fraction: number; over: boolean }[] | null }) {
   return <>{(cov || []).filter(c => c.over).map((c, i) => (

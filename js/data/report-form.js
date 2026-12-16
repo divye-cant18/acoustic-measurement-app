@@ -15,8 +15,8 @@
                   predictedRt60 is the predicted RT60 at 1000 Hz; predictedRt60Avg the predicted average over the bands
                   of the measured all-band average (null without a prediction, or when a product has no tested α there).
                   From app version 2026.10.16 every measured and predicted value is taken from the room averaged over its
-                  measuring positions (at least two), and the app's verdict is decided band by band over the bands the
-                  room's criterion sets: the verdict and that summary are not stored here (no column was added or
+                  measuring positions (at least two), and the app's verdict is decided over the bands the
+                  room's criterion sets (by their average since December 2026): the verdict and that summary are not stored here (no column was added or
                   changed; the app_version column tells the versions apart).
                   "optional": true marks a value added later: a request without it is accepted (as null).
    columns        the table's columns, in order: column = its name in the database (schema.sql), header = how it is

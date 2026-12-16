@@ -12,45 +12,61 @@
   // The band at which the measured RT60 is reported and compared with the target. Every band is measured.
   const REFERENCE_BAND = 1000;
 
-  /* Industry → room types: every room type the app knows, so a room saved with any of them keeps it. Room Setup offers
-     only the types that have a verified RT60 criterion for at least one main activity (AM.services.target.offeredTypes),
-     and "Other" (named by the user; it gets no recommended target). Each room type's activities and the criterion each
-     follows, or why it has none: js/data/targets.js.
+  /* Industry → room types. The app is made for everyday rooms of about 25–300 m³ (decided 14 December 2026, after the
+     consultant review of 10 December): offices and meeting rooms, classrooms and coaching rooms, homes and home theatres,
+     small studios, doctors' and therapy rooms, small cafés and hotel rooms. Room Setup offers only those (types).
+     retired: room types the app knew before, no longer offered; a project saved with one keeps it, can still be opened
+     and edited, and keeps its target. Industries no longer offered at all are in RETIRED_INDUSTRIES for the same reason.
+     The targets of every room type, retired or not, are unchanged (js/data/targets.js).
      legacy: the names an earlier version used for (part of) the industry; saved projects are moved to the new name. */
   const OTHER_TYPE = 'Other';
   const OTHER_INDUSTRY = 'Other / custom industry';
   const INDUSTRIES = [
-    { id: 'ind.corporate', name: 'Corporate offices and meeting rooms', legacy: ['Corporate / Office'], types: ['Conference room', 'Meeting room', 'Boardroom', 'Private office', 'Open-plan office', 'Reception area', 'Training room', 'Staff canteen', 'Phone booth / focus pod'] },
-    { id: 'ind.education', name: 'Education and training facilities', legacy: ['Education'], types: ['Classroom', 'Lecture hall', 'Lecture theatre', 'Training room', 'Computer lab', 'Library', 'Music room', 'Music practice room', 'School hall', 'Sports hall', 'Gymnasium'] },
-    { id: 'ind.studios', name: 'Recording and music studios', legacy: ['Media & Entertainment'], types: ['Recording studio', 'Control room', 'Home studio', 'Rehearsal room'] },
-    { id: 'ind.hospitality', name: 'Hospitality and restaurants', legacy: ['Hospitality'], types: ['Restaurant', 'Café', 'Bar', 'Banquet hall', 'Event room', 'Hotel lobby', 'Hotel guest room'] },
-    { id: 'ind.healthcare', name: 'Healthcare facilities', legacy: ['Healthcare'], types: ['Consultation room', 'Examination room', 'Waiting area', 'Patient room', 'Therapy room', 'Nurse station', 'Corridor'] },
-    { id: 'ind.auditoriums', name: 'Auditoriums and performance spaces', legacy: ['Media & Entertainment', 'Public & Worship'], types: ['Auditorium', 'Cinema', 'Drama theatre', 'Concert hall', 'Black box theatre', 'Place of worship', 'Community hall'] },
-    { id: 'ind.industrial', name: 'Industrial and commercial facilities', legacy: ['Public & Worship'], types: ['Exhibition hall', 'Showroom', 'Retail store', 'Shopping mall common area', 'Workshop', 'Monitoring / control centre', 'Warehouse'] },
-    { id: 'ind.residential', name: 'Residential spaces', legacy: ['Residential'], types: ['Living room', 'Bedroom', 'Home theatre', 'Home studio', 'Home office'] },
-    // Added 26 October 2026 with the room types of the Vicoustic Advisor room list (Vicoustic_Advisor_Room_Materials_and_Types.xlsx).
-    { id: 'ind.civic', name: 'Government and civic', legacy: [], types: ['Council chamber / courtroom', 'Community hall'] },
-    { id: 'ind.transport', name: 'Transport', legacy: [], types: ['Airport / railway waiting hall'] },
-    { id: 'ind.sports', name: 'Sports and recreation', legacy: [], types: ['Sports hall', 'Gymnasium', 'Swimming pool hall', 'Gym / fitness studio'] },
-    { id: 'ind.other', name: OTHER_INDUSTRY, legacy: ['Other'], types: [] },
-  ].map(i => Object.assign(i, { types: [...i.types, OTHER_TYPE] }));
-  // An earlier version's industry name gives the room types of every industry it became (so a room saved with it
-  // still checks out until it is moved to the new name).
+    { id: 'ind.corporate', name: 'Corporate offices and meeting rooms', legacy: ['Corporate / Office'], types: ['Conference room', 'Meeting room', 'Boardroom', 'Private office', 'Open-plan office', 'Training room'], retired: ['Reception area', 'Staff canteen', 'Phone booth / focus pod', OTHER_TYPE] },
+    { id: 'ind.education', name: 'Education and training facilities', legacy: ['Education'], types: ['Classroom', 'Coaching / tuition room', 'Training room'], retired: ['Lecture hall', 'Lecture theatre', 'Computer lab', 'Library', 'Music room', 'Music practice room', 'School hall', 'Sports hall', 'Gymnasium', OTHER_TYPE] },
+    { id: 'ind.studios', name: 'Recording and music studios', legacy: ['Media & Entertainment'], types: ['Recording studio', 'Control room', 'Home studio'], retired: ['Rehearsal room', OTHER_TYPE] },
+    { id: 'ind.hospitality', name: 'Hospitality and restaurants', legacy: ['Hospitality'], types: ['Café', 'Hotel guest room'], retired: ['Restaurant', 'Bar', 'Banquet hall', 'Event room', 'Hotel lobby', OTHER_TYPE] },
+    { id: 'ind.healthcare', name: 'Healthcare facilities', legacy: ['Healthcare'], types: ['Consultation room', 'Examination room', 'Therapy room'], retired: ['Waiting area', 'Patient room', 'Nurse station', 'Corridor', OTHER_TYPE] },
+    { id: 'ind.residential', name: 'Residential spaces', legacy: ['Residential'], types: ['Living room', 'Bedroom', 'Home theatre', 'Home studio', 'Home office'], retired: [OTHER_TYPE] },
+  ];
+  // No longer offered (14 December 2026): kept so that a project saved with one still opens with its room type and target.
+  const RETIRED_INDUSTRIES = [
+    { id: 'ind.auditoriums', name: 'Auditoriums and performance spaces', legacy: ['Media & Entertainment', 'Public & Worship'], types: [], retired: ['Auditorium', 'Cinema', 'Drama theatre', 'Concert hall', 'Black box theatre', 'Place of worship', 'Community hall', OTHER_TYPE] },
+    { id: 'ind.industrial', name: 'Industrial and commercial facilities', legacy: ['Public & Worship'], types: [], retired: ['Exhibition hall', 'Showroom', 'Retail store', 'Shopping mall common area', 'Workshop', 'Monitoring / control centre', 'Warehouse', OTHER_TYPE] },
+    { id: 'ind.civic', name: 'Government and civic', legacy: [], types: [], retired: ['Council chamber / courtroom', 'Community hall', OTHER_TYPE] },
+    { id: 'ind.transport', name: 'Transport', legacy: [], types: [], retired: ['Airport / railway waiting hall', OTHER_TYPE] },
+    { id: 'ind.sports', name: 'Sports and recreation', legacy: [], types: [], retired: ['Sports hall', 'Gymnasium', 'Swimming pool hall', 'Gym / fitness studio', OTHER_TYPE] },
+    { id: 'ind.other', name: OTHER_INDUSTRY, legacy: ['Other'], types: [], retired: [OTHER_TYPE] },
+  ];
+  const ALL_INDUSTRIES = [...INDUSTRIES, ...RETIRED_INDUSTRIES];
+  const known = i => [...i.types, ...i.retired];
+  // The room types Room Setup offers for an industry (an earlier name gives those of every industry it became).
   const roomTypesFor = industry => {
     const i = INDUSTRIES.find(x => x.name === industry);
     if (i) return i.types;
     const from = INDUSTRIES.filter(x => x.legacy.includes(industry));
     return from.length ? [...new Set(from.flatMap(x => x.types))] : [];
   };
-  const industryFor = type => (type && type !== OTHER_TYPE ? (INDUSTRIES.find(i => i.types.includes(type)) || { name: '' }).name : '');
-  /* The current name for a saved industry: kept when it is one of today's; an earlier name is moved by the room type
+  // Every room type the app knows for an industry, offered or retired: a saved room is checked against these.
+  const knownTypesFor = industry => {
+    const i = ALL_INDUSTRIES.find(x => x.name === industry);
+    if (i) return known(i);
+    const from = ALL_INDUSTRIES.filter(x => x.legacy.includes(industry));
+    return from.length ? [...new Set(from.flatMap(known))] : [];
+  };
+  // Whether Room Setup offers this industry and room type (false for a project saved with a retired one).
+  const inScope = (industry, type) => roomTypesFor(industry).includes(type);
+  const industryFor = type => (type && type !== OTHER_TYPE ? (INDUSTRIES.find(i => i.types.includes(type)) || ALL_INDUSTRIES.find(i => known(i).includes(type)) || { name: '' }).name : '');
+  /* The current name for a saved industry: kept when it is one the app knows; an earlier name is moved by the room type
      (Media & Entertainment split into studios and auditoriums); otherwise the industry it most plainly became. */
   function canonicalIndustry(industry, type) {
-    if (!industry || INDUSTRIES.some(i => i.name === industry)) return industry || '';
-    const from = INDUSTRIES.filter(i => i.legacy.includes(industry));
+    if (!industry || ALL_INDUSTRIES.some(i => i.name === industry)) return industry || '';
+    const from = ALL_INDUSTRIES.filter(i => i.legacy.includes(industry));
     if (!from.length) return industry;
-    return (from.find(i => type && type !== OTHER_TYPE && i.types.includes(type)) || from[0]).name;
+    return (from.find(i => type && type !== OTHER_TYPE && known(i).includes(type)) || from[0]).name;
   }
+  // The room volume the app is made for: outside it the app warns (Room Setup, the report) but does not stop.
+  const SCOPE_VOLUME = { min: 25, max: 300 };
 
   // Room uses depend on the room type: AM.services.target.usesFor(type).
   const OPTIONS = {
@@ -159,7 +175,9 @@
      the industry's own questions, js/data/room-form.js). A room saved before these simply lacks them. */
   const blankRoom = () => ({
     name: '', reference: '', industry: '', industryOther: '', type: '', typeOther: '', use: '', purpose: '',
-    L: null, W: null, H: null, shape: 'rectangular', occupancy: null, furnishing: 'Furnished',
+    // furnishing starts unset: the user chooses it (a note only, it never changes the target); the report says "Not
+    // recorded" until then. existing is an earlier single-text field, kept for saved rooms only.
+    L: null, W: null, H: null, shape: 'rectangular', occupancy: null, furnishing: '',
     floor: '', walls: '', ceiling: '', existing: 'None', surfaces: blankSurfaces(),
     wallKeys: ['wall1', 'wall2', 'wall3', 'wall4'], ceilingKeys: ['ceiling'],
     furnishings: [], problems: [], outcomes: [], acousticNotes: '', context: {},
@@ -217,5 +235,5 @@
     };
   }
 
-  AM.demo = { BANDS, REFERENCE_BAND, INDUSTRIES, OTHER_TYPE, OTHER_INDUSTRY, roomTypesFor, industryFor, canonicalIndustry, OPTIONS, newTarget, POSITIONS, DEVICE, deviceName, PLACEMENT, SIGNALS, SURFACE_KEYS, blankSurface, blankSurfaces, demoRoom, newTreatment, newTreatmentItem, newProject };
+  AM.demo = { BANDS, REFERENCE_BAND, INDUSTRIES, RETIRED_INDUSTRIES, ALL_INDUSTRIES, OTHER_TYPE, OTHER_INDUSTRY, roomTypesFor, knownTypesFor, inScope, SCOPE_VOLUME, industryFor, canonicalIndustry, OPTIONS, newTarget, POSITIONS, DEVICE, deviceName, PLACEMENT, SIGNALS, SURFACE_KEYS, blankSurface, blankSurfaces, demoRoom, newTreatment, newTreatmentItem, newProject };
 })(window.AM);

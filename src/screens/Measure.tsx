@@ -210,13 +210,13 @@ function TakeCard({ p }: { p: Project }) {
 // The room as measured so far: its summary over the positions, and how many positions it rests on.
 function CurrentCard({ p }: { p: Project }) {
   const cur = D.measured(p) as any, hist = p.processing.history || [], r = D.room(p), s = D.positions(p);
-  const avg = D.averageRT60(p), sm = D.summaryRT60(p), pol = D.policy(p);
+  const sm = D.summaryRT60(p);
   return (
     <Card icon="mic" title="The room so far" cls="card-sofar"
       right={r ? <Pill tone={s.complete ? 'good' : 'neutral'} text={s.complete ? `${s.count} positions` : `${s.count} of ${s.required} positions`} icon={s.complete ? 'seal' : 'pin'} /> : <Pill tone="neutral" text="Not measured" />}>
       {r && cur ? <>
         <div className="vol">
-          <span className="stat-v">{sm.available && sm.value != null ? <>{sm.value.toFixed(2)}<small>s</small></> : '—'}</span><span className="muted">{`${pol.label}, average over ${s.count} position${s.count > 1 ? 's' : ''}${s.complete ? '' : ` · ${s.need} more position${s.need > 1 ? 's' : ''} needed`} · all bands, ${am.services.rt60Average.SHORT}: ${avg.available ? fmt.s(avg.value) : `none (${avg.reason || ''})`} · at ${fmt.hz(r.headline.f)}: ${fmt.s(r.headline.rt60)} · latest take ${fmt.when(cur.takenAt)}, at ${D.positionOf(cur)}, sweep level ${ui.levelDb(cur.meta && cur.meta.plan && cur.meta.plan.levelDb)}`}</span>
+          <span className="stat-v">{sm.available && sm.value != null ? <>{sm.value.toFixed(2)}<small>s</small></> : '—'}</span><span className="muted">{`average RT60 over ${s.count} position${s.count > 1 ? 's' : ''}${s.complete ? '' : ` · ${s.need} more position${s.need > 1 ? 's' : ''} needed`} · latest take ${fmt.when(cur.takenAt)}, at ${D.positionOf(cur)}, sweep level ${ui.levelDb(cur.meta && cur.meta.plan && cur.meta.plan.levelDb)}`}</span>
         </div>
         {hist.length ? <p className="small muted">{`${hist.length} earlier take${hist.length > 1 ? 's' : ''} replaced by a newer valid take at the same position (superseded).`}</p> : null}
       </> : <div className="vol"><span className="stat-v">—</span><span className="muted">RT60 not measured</span></div>}

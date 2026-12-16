@@ -1,11 +1,11 @@
-/* Step 6 · Results — the room as measured: RT60 band by band over every measuring position, each position's own values,
-   the measured decay curves of the latest take, and how each value was calculated. Measured values only. The target is
-   compared in the next step, not here. A band no position could support shows "Not reliable", never a value.
-   The room's values are the average over the valid positions, band by band (AM.derive.room, AM.services.spatial). The
-   headline is the average over the bands the room's criterion sets (AM.derive.summaryRT60, e.g. 250 Hz–2 kHz for a
-   meeting room under DIN 18041), with the average over all bands, 125–4000 Hz, beside it; each band keeps its own value
-   in the tables and the chart. At least two valid positions are needed to continue (AM.services.spatial.MIN_POSITIONS).
-   1000 Hz stays marked as the reference band; a take is valid with at least half of the bands (services/processing.js).
+/* Step 6 · Results — the room as measured: its RT60, the average over the bands its target is set for, from every
+   measuring position. Measured values only. The target is compared in the next step, not here.
+   The room's values are the average over the valid positions, band by band (AM.derive.room, AM.services.spatial). The RT60
+   is the average of those bands (AM.derive.summaryRT60, e.g. 250 Hz–2 kHz for a meeting room under DIN 18041), as soon as
+   three of them have a value: the 3-band rule (AM.services.rt60Average). Each band's value, each position's and the decay
+   curves are in the technical details; a band no position could support shows "Not reliable" there, never a value.
+   At least two valid positions are needed to continue (AM.services.spatial.MIN_POSITIONS). 1000 Hz stays marked as the
+   reference band; a take is valid with at least three bands (services/processing.js).
    The screen is drawn by the interface (src/screens/Results.tsx); this file keeps the step's check and actions. */
 (function (AM) {
   'use strict';

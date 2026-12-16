@@ -20,6 +20,12 @@
   // Keep the room use if it is one of the room type's activities, otherwise take the type's most common activity (one with
   // a verified criterion first; none for "Other").
   const fitUse = (type, use) => { const uses = TS.usesFor(type), known = TS.knownUses(type); return known.includes(use) ? use : uses[0] || known[0] || ''; };
+  // The activity after the room type changes. One the estimate sent (room.handoff) comes back where this type has it; one
+  // it said too roughly for a target ("Recording": voice or music?) stays open for the rep, never filled with a guess.
+  const nextUse = (r, type) => {
+    const sent = !r.use && r.handoff && r.handoff.use;
+    return sent && TS.knownUses(type).includes(sent) ? sent : sent && TS.retiredUse(type, sent) ? '' : fitUse(type, r.use);
+  };
 
   const LIMITS = { L: [1, 100], W: [1, 100], H: [1.8, 30] };
   const DIMS = [['L', 'Length', 'length'], ['W', 'Width', 'width'], ['H', 'Height', 'height']];
@@ -97,11 +103,12 @@
     if (!r.name || !r.name.trim()) return { ok: false, reason: 'Enter a room name.' };
     if (!r.industry) return { ok: false, reason: 'Choose an industry type.' };
     if (r.industry === D.OTHER_INDUSTRY && !(r.industryOther || '').trim()) return { ok: false, reason: 'Name the industry.' };
-    if (!r.type || !D.roomTypesFor(r.industry).includes(r.type)) return { ok: false, reason: `Choose a room type for ${r.industry}.` };
+    // A room saved with a room type the app no longer offers is still accepted (D.knownTypesFor); Room Setup says so.
+    if (!r.type || !D.knownTypesFor(r.industry).includes(r.type)) return { ok: false, reason: `Choose a room type for ${r.industry}.` };
     if (r.type === D.OTHER_TYPE && !(r.typeOther || '').trim()) return { ok: false, reason: 'Name the room type.' };
     // The main activity is asked for room types with a verified criterion (it decides which one applies). A room saved
     // with a type that has none keeps its activity as saved, and "Other" has none to choose.
-    if (TS.usesFor(r.type).length && !TS.knownUses(r.type).includes(r.use)) return { ok: false, reason: 'Choose how the room is used.' };
+    if (TS.usesFor(r.type).length && !TS.category(r.type, r.use)) return { ok: false, reason: 'Choose how the room is used.' };
     for (const [k, , word] of DIMS) {
       if (!isNum(r[k])) return { ok: false, reason: `Enter the room ${word}.` };
       const e = dimError(k, r[k]);
@@ -123,8 +130,8 @@
       // questions the new industry does not ask are cleared, the rest of the room is kept.
       setIndustry: (ctx, industry) => {
         const r = ctx.project.room, types = D.roomTypesFor(industry);
-        const type = types.includes(r.type) ? r.type : types.length === 1 ? types[0] : '';
-        const next = Object.assign({}, r, { industry, type, use: fitUse(type, r.use), industryOther: industry === D.OTHER_INDUSTRY ? r.industryOther || '' : '', typeOther: type === D.OTHER_TYPE ? r.typeOther || '' : '' });
+        const type = D.knownTypesFor(industry).includes(r.type) ? r.type : types.length === 1 ? types[0] : '';
+        const next = Object.assign({}, r, { industry, type, use: nextUse(r, type), industryOther: industry === D.OTHER_INDUSTRY ? r.industryOther || '' : '', typeOther: type === D.OTHER_TYPE ? r.typeOther || '' : '' });
         next.context = keepAnswers(next);
         S.set('room', next);
       },
@@ -139,7 +146,7 @@
         if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.focus({ preventScroll: true }); }
       },
       setType: (ctx, type) => {
-        const r = ctx.project.room, next = Object.assign({}, r, { type, use: fitUse(type, r.use), typeOther: type === D.OTHER_TYPE ? r.typeOther || '' : '' });
+        const r = ctx.project.room, next = Object.assign({}, r, { type, use: nextUse(r, type), typeOther: type === D.OTHER_TYPE ? r.typeOther || '' : '' });
         next.context = keepAnswers(next);
         S.set('room', next);
       },

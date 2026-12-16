@@ -44,7 +44,7 @@
         // Results measured before positions were kept: the current take is the only one, at its own position.
         const map = pp.processing.positions || (pp.processing.positions = {});
         before.forEach(e => { if (!map[e.id]) map[e.id] = e.result; });
-        if (prev && prev.recordingId !== result.recordingId) pp.processing.history = (pp.processing.history || []).concat([Object.assign({ status: 'superseded', recordingId: prev.recordingId, takenAt: prev.takenAt, processedAt: prev.processedAt, rt60: prev.headline.rt60, method: prev.headline.method, f: prev.headline.f }, D.takeSummary(prev))]).slice(-20);
+        if (prev && prev.recordingId !== result.recordingId) pp.processing.history = (pp.processing.history || []).concat([Object.assign({ status: 'superseded', recordingId: prev.recordingId, takenAt: prev.takenAt, processedAt: prev.processedAt, rt60: prev.headline.rt60, method: prev.headline.method, f: prev.headline.f }, D.takeSummary(prev, D.policy(p)))]).slice(-20);
         map[pos] = result;
         pp.processing.result = result; pp.processing.attempt = null; pp.measurement.retry = null;
       } else {

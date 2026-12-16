@@ -333,13 +333,13 @@
       return {
         measured: m && m.headline.rt60 === r.result.headline.rt60 && AM.derive.headlineMeasured(p) === r.result.headline.rt60,
         // The room (here one position) is assessed in the bands its criterion sets: this room has no type, so 500, 1000 and
-        // 2000 Hz (AM.services.evaluation, default), averaged when at least 2 of the 3 have a value; the all-band mean
-        // (at least 3 of 6) stays the overall figure. Both summed here from the result's own bands. The 1000 Hz value and
+        // 2000 Hz (AM.services.evaluation, default), averaged when all three have a value; otherwise every band with a value
+        // counts, when there are at least three (the 3-band rule). The all-band mean is kept with the record. Both summed here from the result's own bands. The 1000 Hz value and
         // method stay with it as the reference band's data.
         assessment: (() => {
           const ok = r.result.bands.filter(b => typeof b.rt60 === 'number' && b.rt60 > 0 && !!b.path && !['Insufficient', 'Not measured'].includes(b.quality));
           const has = ok.length >= 3, mean = has ? ok.reduce((s, b) => s + b.rt60, 0) / ok.length : null;
-          const mid = ok.filter(b => [500, 1000, 2000].includes(b.f)), hasMid = mid.length >= 2, midMean = hasMid ? mid.reduce((s, b) => s + b.rt60, 0) / mid.length : null;
+          const own = ok.filter(b => [500, 1000, 2000].includes(b.f)), mid = own.length >= 3 ? own : ok, hasMid = mid.length >= 3, midMean = hasMid ? mid.reduce((s, b) => s + b.rt60, 0) / mid.length : null;
           return !!as && as.policy.id === 'default' && as.average.available === has && (has ? Math.abs(as.average.value - mean) < 1e-12 : as.average.value === null)
             && as.available === hasMid && (hasMid ? Math.abs(as.rt - midMean) < 1e-12 : as.rt === null && as.status === null)
             && as.ref.rt === r.result.headline.rt60 && as.ref.method === r.result.headline.method && as.bands.every((b, k) => b.rt === r.result.bands[k].rt60);
@@ -349,7 +349,7 @@
       };
     });
     add('Results, Assessment and the report read the same RT60 as Processing calculated (AM.derive.measured / headlineMeasured)', det.every(d => d.measured), `${sample.length} results`);
-    add('Assessment judges the bands the room\'s criterion sets (500–2000 Hz for a room without a type; none below 2 of 3), keeps the all-band average (none below 3 of 6), the 1000 Hz value and method as band data, and every band as calculated', det.every(d => d.assessment), `${det.filter(d => d.assessment).length} of ${det.length}`);
+    add('Assessment judges the bands the room\'s criterion sets (500–2000 Hz for a room without a type; every good band when one of those is missing; none below 3 good bands), keeps the all-band average (none below 3 of 6), the 1000 Hz value and method as band data, and every band as calculated', det.every(d => d.assessment), `${det.filter(d => d.assessment).length} of ${det.length}`);
     add('Prediction starts from the calculated band values', det.every(d => d.prediction), '');
     add('Displayed value = calculated value rounded to 0.01 s (fmt.s)', det.every(d => d.text), sample.slice(0, 3).map(r => `${r.result.headline.rt60} → ${fmt.s(r.result.headline.rt60)}`).join(', '));
     // The averages this page gives for a clap or a WAV file (from the decided bands alone) are the ones the app shows for
@@ -405,10 +405,10 @@
   }
   // This app's two averages for a list of decided bands, by the app's own rules (AM.services.rt60Average): the bands from
   // 125 to 4000 Hz that have a value (at least 3 of 6), and 500–2000 Hz (at least 2 of 3). A take counts as valid when
-  // at least half of its bands have a value, as in services/processing.js.
+  // at least three of its bands have a value, as in services/processing.js.
   const RA = AM.services.rt60Average;
   function appAverages(bands) {
-    const r = { valid: bands.filter(b => typeof b.rt60 === 'number').length >= Math.ceil(bands.length * RA.MIN_SHARE), bands };
+    const r = { valid: bands.filter(b => typeof b.rt60 === 'number').length >= RA.MIN_BANDS, bands };
     return { all: RA.of(r), mid: RA.mid(r) };
   }
   // Schroeder integration from the arrival to the end of the file, time-reversed band filter, no truncation: here only

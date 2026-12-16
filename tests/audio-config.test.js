@@ -406,7 +406,7 @@
         no500.available && near(no500.value, 2.5 / 5, 1e-12) && json1(no500.missing.map(m => m.f)) === '[500]' && /Only 21 dB/.test(no500.missing[0].reason) && !nan2k.available && /2000 Hz/.test(nan2k.reason) && !invalid.available,
         `${RA.describe(no500)} | ${nan2k.reason.slice(0, 80)} | ${invalid.reason}`);
       const html = textOf(ui.averageSummary(nan2k)), part = textOf(ui.averageSummary(no500));
-      check('A4 The summary under the band table says "Unavailable" with the bands that failed, or names a band left out; never 0, 0.00 or NaN', /Unavailable/.test(html) && /2000 Hz \(not reliable\)/.test(html) && !/NaN|0\.00/.test(html) && /left out, not measured reliably: 500 Hz/.test(part), html.slice(0, 200));
+      check('A4 The summary under the band table says "Unavailable" with the bands that failed, or names a band left out; never 0, 0.00 or NaN', /Unavailable/.test(html) && /125 Hz, 250 Hz, 2000 Hz and 4000 Hz have no reliable value/.test(html) && !/NaN|0\.00/.test(html) && /left out, not measured reliably: 500 Hz/.test(part), html.slice(0, 200));
       const ur = RA.of(R([band(125, 0.304), band(250, 0.304), band(500, 0.304), band(1000, 0.304), band(2000, 0.314), band(4000, 0.304)]));
       check('A4 Unrounded: (0.304 × 5 + 0.314) ÷ 6 = 1.834 ÷ 6 = 0.30567 s is kept, and shown 0.31 s', near(ur.value, 1.834 / 6, 1e-12) && AM.util.fmt.s(ur.value) === '0.31 s', `${ur.value}`);
     }
@@ -490,9 +490,9 @@
         M.measurement.deviceKind === saved && txt.includes(saved) && results.includes(saved) && AM.demo.deviceName('computer') === AM.demo.DEVICE.name && AM.demo.deviceName(null) === null && txt.includes('Echo cancellation off; others unknown') && /noise suppression not reported/.test(results) && !/Switched off/.test(results) && ![...(pdf.doc.unsupported || [])].length,
         `report: ${M.measurement.deviceKind}; results: ${(results.match(/Browser processing[^·]{0,120}/) || [''])[0]}`);
       const avgTxt = textOf(W.get('results').view(ctx()).body);
-      const avg = D.averageRT60(p);
-      check('A5 Results, the report and the summary agree on the 125–4000 Hz average (or say it is unavailable and why)',
-        avg.available ? (avgTxt.includes(`${avg.value.toFixed(2)}s`) || avgTxt.includes(`${avg.value.toFixed(2)} s`)) && txt.includes(`${AM.util.fmt.s(avg.value)} (125`) && txt.includes('Average RT60, all bands') : /No average/.test(avgTxt),
+      const avg = D.summaryRT60(p);
+      check('A5 Results, the report and the summary agree on the room\'s RT60, its average (or say it is unavailable and why)',
+        avg.available ? (avgTxt.includes(`${avg.value.toFixed(2)}s`) || avgTxt.includes(`${avg.value.toFixed(2)} s`)) && txt.includes(AM.util.fmt.s(avg.value)) && txt.includes('VERDICT · ON THE AVERAGE') : /No average/.test(avgTxt),
         avg.available ? `${avg.value.toFixed(3)} s` : avg.reason);
     }
     {

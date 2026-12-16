@@ -69,18 +69,16 @@
   // The reference band's own RT60 (1000 Hz; null when no position has a value there), over the positions: band data, not the
   // room's overall RT60.
   const headlineMeasured = p => { const r = room(p); return r ? r.headline.rt60 : null; };
-  /* Averages over the room's bands (AM.services.rt60Average: a band no position could measure is left out and named; at
-     least half are needed). averageRT60: all bands, 125–4000 Hz, shown and stored as the room's overall figure.
-     midAverageRT60: 500–2000 Hz by the same rule (kept for the record and the takes). The value the target is judged by
-     is the evaluation summary (summaryRT60): the average over the bands the room's criterion sets (evaluation.js). */
+  /* Averages over the room's bands (AM.services.rt60Average). summaryRT60 is the RT60 of the room, the one number the app
+     shows and judges: the average over the bands the room's target is set for (evaluation.js), when at least three bands
+     have a value. averageRT60 (all bands, 125–4000 Hz) and midAverageRT60 (500–2000 Hz) are kept with the record only. */
   const averageRT60 = p => AM.services.rt60Average.of(room(p));
   const midAverageRT60 = p => AM.services.rt60Average.mid(room(p));
-  // How the room is judged: the bands its criterion sets (AM.services.evaluation.policyFor).
+  // The bands the room's average is taken over, and why (AM.services.evaluation.policyFor).
   const policy = p => AM.services.evaluation.policyFor(p ? p.room : null, target(p));
-  // The average over those bands: the summary figure beside the verdict, and what the treatment amount and the
-  // prediction aim at.
+  // The average over those bands: what the verdict, the treatment amount and the prediction are about.
   const summaryRT60 = p => AM.services.rt60Average.ofBands(room(p), policy(p).primary);
-  // The bands the summary is taken over (the policy's bands when it has none: what a plan is checked against).
+  // The bands the average is taken over (the policy's bands when it has none: what a plan is checked against).
   const summaryBands = p => { const a = summaryRT60(p); return a.available ? a.included.map(b => b.f) : policy(p).primary.slice(); };
   const bandList = fs => (fs.length < 2 ? fs.join('') : `${fs.slice(0, -1).join(', ')} and ${fs[fs.length - 1]}`);
 
@@ -186,7 +184,7 @@
      room's summary (summaryRT60: the average over the bands its criterion sets); predicted, the predicted average over
      exactly those bands (AM.services.rt60Average.ofPrediction), so the two compare like with like. null without both:
      a band without a value never gives a partial predicted average, and the 1000 Hz row (headline, kept as that band's
-     own data) never stands in for it. verdict: the predicted bands judged by the same rule as the measured room
+     own data) never stands in for it. verdict: the predicted average judged by the same rule as the measured room
      (AM.services.evaluation), predictedStatus its status. allBands: the predicted average over the bands the measured
      all-band average used (stored with the report form), or null. Each item: its added absorption at the reference
      band, and alonePredicted, the predicted summary with that item alone. null too while the products do not fit on
@@ -204,8 +202,7 @@
     Object.assign(out, { policy: pol, measuredAverage, measured: measuredAverage.value, predicted: out.average.value, plan, allBands: allBands && allBands.available ? allBands : null });
     const t = target(p);
     if (t) {
-      out.verdictRows = EV.bandRows(Object.fromEntries(out.bands.map(b => [b.f, b.predicted])), t, pol);
-      out.verdict = EV.verdict(out.verdictRows, out.average, t, pol);
+      out.verdict = EV.verdict(out.average, t, pol);
       out.predictedStatus = out.verdict.status;
     }
     out.items = plan.complete.map((it, k) => {
@@ -227,59 +224,55 @@
   const predictionStarted = (p, current) => !!p && (W.isDone(p, 'treatment') || current === 'treatment');
 
   /* The room against its target (AM.services.evaluation), from the room as measured at every position (room):
-       policy     the bands the room's criterion sets (e.g. 250–2000 Hz for DIN 18041 group A) and the limits elsewhere
-       summary    the average over those bands, the summary figure (rt, diff; summaryStatus its own place in the range)
-       bands      every band against its own limits, role primary | secondary | info, with how many positions it rests on
-       verdict    every primary band within the target range, or not: status above | within | below. A primary band
-                  outside the range decides it even when the summary is inside (verdict.masked); a band that could not
-                  be measured leaves it incomplete (verdict.missing), never passed
-       warnings   secondary bands outside their own, wider limits: said, not part of the verdict
+       policy     the bands the average is taken over, and where that comes from (e.g. 250–2000 Hz for DIN 18041 group A)
+       summary    the average over those bands: the RT60 of the room (rt, diff)
+       verdict    that average within the target or not: status above | within | below. Nothing else decides
+       bands      the value of every band, whether it is part of the average, and how many positions it rests on
        explanation  the verdict in plain words
-       average    the all-band average (125–4000 Hz), shown as the room's overall figure; mid, midStatus: 500–2000 Hz
+       average    the all-band average (125–4000 Hz) and mid (500–2000 Hz): kept for the record, not shown or judged
        positions  how many valid positions the room rests on; provisional while fewer than the session needs
        ref        the reference band's own result over the positions (1000 Hz; rt null when no position has a value there)
-     Without the summary (too few of the policy's bands measured): available false, no status, and the reason; the bands
-     are still compared one by one. null without a valid measurement or a target. */
+     Without the average (fewer than three bands measured): available false, no status, and the reason. null without a valid
+     measurement or a target. */
   function assessment(p) {
     const r = room(p), t = target(p);
     if (!r || !t) return null;
     const EV = AM.services.evaluation, RA = AM.services.rt60Average, pol = policy(p);
     const summary = RA.ofBands(r, pol.primary), avg = RA.of(r), mid = RA.mid(r);
-    const bands = EV.bandRows(Object.fromEntries(r.bands.map(b => [b.f, RA.eligible(b) ? b.rt60 : null])), t, pol)
+    const used = summary.included.map(b => b.f), bands = EV.bandRows(Object.fromEntries(r.bands.map(b => [b.f, RA.eligible(b) ? b.rt60 : null])), pol, used)
       .map(row => { const b = r.bands.find(x => x.f === row.f); return Object.assign(row, { n: b ? b.n : 0, of: b ? b.of : r.count }); });
-    const verdict = EV.verdict(bands, summary, t, pol);
+    const verdict = EV.verdict(summary, t, pol);
     const out = {
       target: t, policy: pol, summary, average: avg, available: summary.available, reason: summary.available ? null : summary.reason, bands,
-      verdict, warnings: verdict.warnings, explanation: EV.explain(verdict, bands, t, pol),
-      mid, midStatus: mid.available ? A.classify(mid.value, t) : null,
-      above: bands.filter(b => b.status === 'above').length,
+      verdict, explanation: EV.explain(verdict, t, pol), mid,
       ref: { f: r.referenceBand, rt: r.headline.rt60, method: r.headline.method, confidence: r.headline.confidence },
       positions: { valid: r.count, required: r.minimum, complete: r.complete },
-      // Provisional while fewer positions than the session needs were measured, or while a judged band rests on fewer of
-      // them (ISO 3382-2's survey method needs two source-microphone combinations for every result).
-      thinBands: bands.filter(b => (b.role === 'primary' || b.role === 'edge') && b.rt != null && b.n < r.minimum).map(b => b.f),
+      // Bands of the average that rest on fewer positions than the session needs (ISO 3382-2's survey method needs two
+      // source-microphone combinations for every result).
+      thinBands: bands.filter(b => b.inMean && b.rt != null && b.n < r.minimum).map(b => b.f),
     };
-    out.provisional = !r.complete || out.thinBands.length > 0;
-    // blocked: a short sentence for the step's action bar (which bands are missing).
-    if (!summary.available) return Object.assign(out, { rt: null, diff: null, status: null, summaryStatus: null, reliability: null, blocked: `No result for the ${pol.name.toLowerCase()}, ${pol.short}: only ${summary.total - summary.missing.length} of ${summary.total} of its bands were measured reliably. Measure again.` });
-    return Object.assign(out, { rt: summary.value, diff: summary.value - aim(t), status: verdict.status, summaryStatus: verdict.summaryStatus, reliability: reliability(r, out) });
+    // Provisional while fewer positions than the session needs were measured, or while fewer than three bands of the
+    // average were measured at enough of them (the 3-band rule).
+    out.provisional = !r.complete || (summary.available && summary.n - out.thinBands.length < RA.MIN_BANDS);
+    // blocked: a short sentence for the step's action bar.
+    if (!summary.available) return Object.assign(out, { rt: null, diff: null, status: null, reliability: null, blocked: `No RT60 for this room: fewer than ${RA.MIN_BANDS} pitches were measured reliably. Measure again.` });
+    return Object.assign(out, { rt: summary.value, diff: summary.value - aim(t), status: verdict.status, reliability: reliability(r, out) });
   }
 
   /* How far the result can be relied on, in one word and its first reason, from what the room's values rest on. It
-     changes no value. Over the judged bands (primary and edge):
-       limited  fewer positions than the session needs, or a judged band with no value (left out of the result)
-       fair     a judged band at fewer positions than needed; positions that differ by more than SPREAD in a judged band
-                (ISO 3382-2 expects the survey method to be within about 10 % in octave bands, so two positions within
-                that of the room's value differ by up to 20 %); a judged band whose decay carries a note or could not be
-                checked over 30 dB (quality Fair)
+     changes no value. Over the bands of the average:
+       limited  fewer positions than the session needs
+       fair     a band of the average with no value (left out: the 3-band rule); one at fewer positions than needed; positions
+                that differ by more than SPREAD in a band (ISO 3382-2 expects the survey method to be within about 10 % in
+                octave bands, so two positions within that of the room's value differ by up to 20 %); a band whose decay
+                carries a note or could not be checked over 30 dB (quality Fair)
        good     none of these */
   const SPREAD = 0.2;
   function reliability(r, a) {
     const fmt = AM.util.fmt, hz = fmt.hzList;
-    const judged = a.bands.filter(b => b.role === 'primary' || b.role === 'edge').map(b => r.bands.find(x => x.f === b.f)).filter(Boolean);
-    const missing = a.verdict.missing;
+    const judged = a.verdict.used.map(f => r.bands.find(x => x.f === f)).filter(Boolean), missing = a.verdict.leftOut;
     if (!r.complete) return { level: 'limited', word: 'Limited', reason: `Measured at ${r.count} position${r.count > 1 ? 's' : ''} only. Measure at least ${r.minimum} for a firm result.` };
-    if (missing.length) return { level: 'limited', word: 'Limited', reason: `${hz(missing)} could not be measured, so the result leaves ${missing.length > 1 ? 'them' : 'it'} out.` };
+    if (missing.length) return { level: 'fair', word: 'Fair', reason: `${hz(missing)} could not be measured, so the average is over the other ${judged.length} pitches.` };
     if (a.thinBands.length) {
       const at = fmt.list([...new Set(r.bands.filter(b => a.thinBands.includes(b.f)).flatMap(b => b.values.filter(v => v.rt60 == null).map(v => v.position)))]);
       return { level: 'fair', word: 'Fair', reason: `${hz(a.thinBands)} ${a.thinBands.length > 1 ? 'have' : 'has'} no value at ${at}. Measure ${at} again.` };
@@ -288,56 +281,30 @@
     if (wide) return { level: 'fair', word: 'Fair', reason: `The positions differ by ${Math.round(100 * wide.spread / wide.rt60)} % at ${fmt.hz(wide.f)}. Measuring another position makes the average firmer.` };
     const fair = judged.filter(b => b.quality !== 'Good').map(b => b.f);
     if (fair.length) return { level: 'fair', word: 'Fair', reason: `At ${hz(fair)} the decay carries a note or could not be double-checked. Results shows why.` };
-    return { level: 'good', word: 'Good', reason: `Every judged pitch was measured cleanly at ${r.count} positions, and the positions agree.` };
+    return { level: 'good', word: 'Good', reason: `Every pitch of the average was measured cleanly at ${r.count} positions, and the positions agree.` };
   }
 
-  /* The six bands in three groups anyone recognises, for Results and Assessment: low sounds (125 and 250 Hz), voices
-     (500, 1000 and 2000 Hz) and high sounds (4000 Hz). Each group's RT60 is the mean of its bands that have a value
-     (AM.services.rt60Average.eligible); `missing` lists the bands that have none. A plain-language summary only: the
-     room's RT60 compared with the target stays the average over the bands. With a target, each group's status against the
-     range. null without a valid measurement. */
+  /* The six bands in three groups anyone recognises, to name a pitch in plain words (Processing) and to show how well a
+     product absorbs low, middle and high sounds (Treatment). The room's result is never given per group: it is one
+     average. */
   const GROUPS = [
     { id: 'low', label: 'Low sounds', example: 'Footsteps, AC hum', icon: 'wave', bands: [125, 250] },
     { id: 'voices', label: 'Voices', example: 'People talking', icon: 'users', bands: [500, 1000, 2000] },
     { id: 'high', label: 'High sounds', example: 'Keyboard clicks, clinking cups', icon: 'sparkles', bands: [4000] },
   ];
-  /* Each group's status comes from its bands' own verdicts (assessment().bands, the room's criterion): too echoey when
-     any of its bands is above its limit, too dull when any is below and none above, just right when the bands with a
-     limit are within; 'none' when the criterion sets no limit for any of its bands (shown without a judgement). So the
-     plain view never says "just right" for a group with a band outside its limit. */
-  function soundGroups(p) {
-    const r = room(p), t = target(p), RA = AM.services.rt60Average;
-    if (!r) return null;
-    const rows = t ? AM.services.evaluation.bandRows(Object.fromEntries(r.bands.map(b => [b.f, RA.eligible(b) ? b.rt60 : null])), t, policy(p)) : null;
-    return GROUPS.map(g => {
-      const have = g.bands.map(f => r.bands.find(b => b.f === f)).filter(b => RA.eligible(b));
-      const value = have.length ? have.reduce((s, b) => s + b.rt60, 0) / have.length : null;
-      let status = null;
-      if (rows && value != null) {
-        const st = rows.filter(x => g.bands.includes(x.f) && x.rt != null).map(x => x.status);
-        status = st.includes('above') ? 'above' : st.includes('below') ? 'below' : st.includes('within') ? 'within' : 'none';
-      }
-      return Object.assign({}, g, { value, missing: g.bands.filter(f => !have.some(b => b.f === f)), status });
-    });
-  }
-
-  // Sabine's equivalent absorption that would bring the room's summary RT60 to the target's aim (the preferred value, or
+  // Sabine's equivalent absorption that would bring the room's average RT60 to the target's aim (the preferred value, or
   // the upper limit of an upper-limit target). null without it.
   function absorptionGap(p) {
     const a = assessment(p), g = geometry(p);
     return a && a.available && g ? AM.services.prediction.absorptionNeeded(g.V, a.rt, aim(a.target)) : null;
   }
 
-  /* Amount of one item (default: the one being edited) at which the predicted summary RT60 (the average over the bands
-     the room is judged in) reaches the target's aim (preferred, or the upper limit), with the other items of the plan as they are
-     (prediction.areaForAverage: the same model and bands as the prediction). null when there is no summary or no amount
-     reaches the target. The predicted verdict (prediction().verdict) still judges every band on its own. */
-  /* The amount must meet the target as the verdict judges it: every judged band within its own limits, not only the
-     average. So: the amount that brings the average to the aim (areaForAverage), when every band is within its limits
-     there; otherwise the smallest amount at which they all are (a scan up to twice the room's surface, then bisection to
-     0.01 m²: each band's RT60 moves one way as the area grows, so the amounts that keep a band within its limits are one
-     interval, and so is their intersection). When no amount does, the average's amount with meetsBands false and the
-     bands that stay outside. { areaM2, units, meetsBands, above: [f], below: [f], itemId, withOthers } or null. */
+  /* Amount of one item (default: the one being edited) at which the room meets its target, with the other items of the plan
+     as they are: the amount that brings the predicted average to the target's aim (the preferred value, or the upper limit;
+     prediction.areaForAverage: the same model and bands as the prediction), or, where that amount does not pass (the limit
+     itself is not inside an open range), the smallest that does (a scan up to twice the room's surface, then bisection to
+     0.01 m²). null when there is no average or no amount reaches the target. meets false: no whole number of panels does it
+     (one more takes the average below the range, one fewer leaves it above): { areaM2, units, meets, itemId, withOthers }. */
   function treatmentForTarget(p, item) {
     const sel = item || treatmentSelection(p);
     if (!sel || !sel.complete) return null;
@@ -352,7 +319,7 @@
     const P = AM.services.prediction, EV = AM.services.evaluation, RA = AM.services.rt60Average, pol = policy(p), over = summaryBands(p);
     const verdictAt = x => {
       const pr = P.predict({ V: g.V, S: g.total, bands: r.bands, treatment: { items: [...others.map(input), Object.assign(input(sel), { areaM2: x })] }, referenceBand: AM.demo.REFERENCE_BAND });
-      return EV.verdict(EV.bandRows(Object.fromEntries(pr.bands.map(b => [b.f, b.predicted])), t, pol), RA.ofPrediction(pr.bands, over), t, pol);
+      return EV.verdict(RA.ofPrediction(pr.bands, over), t, pol);
     };
     const ok = x => { const v = verdictAt(x); return v.available && v.status === 'within'; };
     const avgArea = P.areaForAverage({ V: g.V, S: g.total, bands: r.bands, item: input(sel), others: others.map(input), targetRT: aim(t), over });
@@ -362,38 +329,47 @@
       let prev = 0;
       for (let k = 1; k <= n && area == null; k++) { const x = top * k / n; if (ok(x)) area = x; else prev = x; }
       if (area != null) { let a = prev; while (area - a > 0.01) { const m = (a + area) / 2; if (ok(m)) area = m; else a = m; } }
-      // Sold in whole panels: the areas that meet every band can lie between two steps above and still hold a whole
+      // Sold in whole panels: the areas that meet the target can lie between two steps above and still hold a whole
       // number of panels, so every count is tried.
       else if (sel.size) for (let k = 1, a = sel.size.areaM2; k * a <= top && area == null; k++) if (ok(k * a)) area = k * a;
     }
     const units = x => (sel.size ? Math.ceil(x / sel.size.areaM2 - 1e-9) : null), base = { itemId: sel.id, withOthers: others.some(i => i.areaM2 > 0) };
     if (area != null && sel.size) {
-      // Sold in whole panels: the whole number at or next to that area that meets every band. None may (one panel more
-      // puts a band below its limit, one fewer leaves another above): then the goal says so instead of a count that
-      // does not do it.
+      // Sold in whole panels: the whole number at or next to that area that meets the target, if one does.
       const a = sel.size.areaM2, c = units(area), n = [c, c - 1, c + 1].find(k => k >= 1 && ok(k * a));
-      if (n != null) return Object.assign({ areaM2: n * a, units: n, meetsBands: true, above: [], below: [] }, base);
-      const v = verdictAt(units(area) * a);
-      return Object.assign({ areaM2: units(area) * a, units: units(area), meetsBands: false, wholePanels: false, above: v.above.map(x => x.f), below: v.below.map(x => x.f) }, base);
+      return Object.assign({ areaM2: (n || c) * a, units: n || c, meets: n != null }, base);
     }
-    if (area != null) return Object.assign({ areaM2: area, units: units(area), meetsBands: true, above: [], below: [] }, base);
-    if (avgArea == null) return null;
-    const v = verdictAt(avgArea);
-    return Object.assign({ areaM2: avgArea, units: units(avgArea), meetsBands: false, above: v.above.map(x => x.f), below: v.below.map(x => x.f) }, base);
+    return area != null ? Object.assign({ areaM2: area, units: units(area), meets: true }, base) : null;
   }
 
   /* ---------- automatic treatment: the mounting and the amount the app suggests ----------
      The user chooses a product; the app chooses the tested mounting that does best in this room and the amount needed,
-     and both can be changed. Everything uses the same prediction and verdict as above (treatmentForTarget). */
-  /* The amounts the app suggests, for every product in the plan at once (so a mix of products is worked out together:
-     one that absorbs the low sounds and one the high ones). Products whose amount the user set stay as set; `also` (an
-     item id) is included as the app's even when the user set it (the suggestion shown beside the user's amount).
-     The best amounts are, in this order: the fewest judged bands outside their limits (and the room's Tm, for EBU); when
-     every band is within, the least material; otherwise the average closest to the aim. Each product stays within the
+     and both can be changed. Everything uses the same prediction and verdict as above: the average decides. */
+  /* The amounts the app suggests, for every product in the plan at once (so a mix of products is worked out together).
+     Products whose amount the user set stay as set; `also` (an item id) is included as the app's even when the user set it
+     (the suggestion shown beside the user's amount).
+     The best amounts are, in this order: the average within the target; then the least material; otherwise the average
+     closest to the aim.
+     Safety margin: the least amount that passes can pass by a thousandth of a second, less than any room is known to.
+     So where the target is met, the search is made again with the upper limit 5 % lower (MARGINS), then 2.5 %, and
+     that amount is taken when it costs little more: at most a quarter more material, or one panel (or 1 m²) more.
+     Otherwise the least amount stays, and the screens say that it only just passes (headroom). Each product stays within the
      free surface where it goes, shared with the others placed there. Search: a grid over the amounts (every pair of
      the app's products together when there are two or fewer, else one product at a time, a few rounds), then a finer
      step around the best: whole panels, or 0.1 m².
-     Returns { [itemId]: { areaM2, quantity, capM2, capped } } for the app's products, and best: the score reached. */
+     Returns { [itemId]: { areaM2, quantity, capM2, capped } } for the app's products, best: the score reached, and margin:
+     the safety margin kept (0.05, 0.025 or 0). */
+  const MARGINS = [0.05, 0.025], EXTRA = 1.25;
+  // The average against the target's upper limit: { value, max, by (s), share (of the limit) } or null.
+  const underLimit = (avg, t) => (isNum(avg) && isNum(t.max) ? { value: avg, max: t.max, by: t.max - avg, share: (t.max - avg) / t.max } : null);
+  // How closely the plan as it is now passes: the room left under the limit after treatment, tight under half the margin
+  // aimed at.
+  function headroom(p) {
+    const pr = prediction(p);
+    if (!pr || !pr.verdict || pr.predictedStatus !== 'within') return null;
+    const x = underLimit(pr.predicted, target(p));
+    return x ? Object.assign(x, { tight: x.share < MARGINS[MARGINS.length - 1] - 1e-9 }) : null;
+  }
   // Results are kept for the same inputs (room, target, measured values, plan), so a screen drawn again is instant.
   const planCache = new Map();
   function cached(kind, p, extra, fn) {
@@ -402,7 +378,7 @@
     if (planCache.has(key)) return planCache.get(key);
     const v = fn();
     planCache.set(key, v);
-    if (planCache.size > 40) planCache.delete(planCache.keys().next().value);
+    if (planCache.size > 80) planCache.delete(planCache.keys().next().value);
     return v;
   }
   function autoPlan(p, also, quick) {
@@ -422,13 +398,16 @@
     const SF = AM.services.surfaces, freeOf = pl => { const f = SF.coveredBy(p.room, pl).freeM2; return isNum(f) ? f : null; };
     const am = Object.fromEntries(items.map(it => [it.id, auto.includes(it) ? 0 : it.areaM2]));
     const inputs = () => items.map(i => { const c = covered(p, i); return { areaM2: am[i.id], alpha: i.alpha, coveredAlpha: c ? c.alpha : null }; });
+    let margin = 0, close = null; // the safety margin searched for, and the room left under the limit by the last plan scored
     const score = () => {
       const pr = P.predict({ V: g.V, S: g.total, bands: r.bands, treatment: { items: inputs() }, referenceBand: AM.demo.REFERENCE_BAND });
       const avg = RA.ofPrediction(pr.bands, over), total = Object.values(am).reduce((s, x) => s + x, 0);
       if (!avg.available) return [99, 9, total];
-      const v = EV.verdict(EV.bandRows(Object.fromEntries(pr.bands.map(b => [b.f, b.predicted])), t, pol), avg, t, pol);
-      const out = v.available ? v.failing.length + (v.tmFails ? 1 : 0) : 99;
-      return out === 0 ? [0, 0, total] : [out, Math.abs(avg.value - aim(t)), total];
+      const v = EV.verdict(avg, t, pol);
+      if (v.status !== 'within') return [1, Math.abs(avg.value - aim(t)), total];
+      close = underLimit(avg.value, t);
+      const short = close && margin ? margin - close.share : 0;
+      return short > 1e-9 ? [0.5, short, total] : [0, 0, total];
     };
     const better = (x, y) => (x[0] !== y[0] ? x[0] < y[0] : x[0] === 0 ? x[2] < y[2] - 1e-9 : Math.abs(x[1] - y[1]) > 1e-6 ? x[1] < y[1] : x[2] < y[2] - 1e-9);
     // The most an item can take: the free surface where it goes, less what the other products there take now; and the
@@ -443,58 +422,170 @@
     const unit = it => (it.mode === 'units' ? it.size.areaM2 : 0.1);
     const snap = (it, x) => { const u = unit(it), cap = capOf(it); const n = Math.floor(Math.min(x, cap) / u + 1e-9); return Math.max(0, n * u); };
     const steps = (it, n) => { const cap = capOf(it), u = unit(it), k = Math.max(1, Math.ceil(cap / u / n)); const out = []; for (let x = 0; x <= cap + 1e-9; x += k * u) out.push(snap(it, x)); out.push(snap(it, cap)); return [...new Set(out)]; };
-    let best = score();
+    let best;
     const tryAt = (it, x) => { const was = am[it.id]; am[it.id] = x; const s = score(); if (better(s, best)) { best = s; return true; } am[it.id] = was; return false; };
-    if (auto.length <= 2) {
-      // Every pair of amounts on a coarse grid, then each amount finely around the best.
-      const [A, B] = auto, n = quick ? 12 : B ? 20 : 40, gridA = steps(A, n), gridB = B ? steps(B, n) : [0];
-      let top = null;
-      for (const xa of gridA) for (const xb of gridB) {
-        am[A.id] = xa; if (B) am[B.id] = xb;
-        if (B && (am[B.id] > capOf(B) + 1e-9 || am[A.id] > capOf(A) + 1e-9)) continue;
-        const s = score();
-        if (!top || better(s, top.s)) top = { s, xa, xb };
+    const search = () => {
+      auto.forEach(it => { am[it.id] = 0; });
+      best = score();
+      if (auto.length <= 2) {
+        // Every pair of amounts on a coarse grid, then each amount finely around the best.
+        const [A, B] = auto, n = quick ? 12 : B ? 20 : 40, gridA = steps(A, n), gridB = B ? steps(B, n) : [0];
+        let top = null;
+        for (const xa of gridA) for (const xb of gridB) {
+          am[A.id] = xa; if (B) am[B.id] = xb;
+          if (B && (am[B.id] > capOf(B) + 1e-9 || am[A.id] > capOf(A) + 1e-9)) continue;
+          const s = score();
+          if (!top || better(s, top.s)) top = { s, xa, xb };
+        }
+        am[A.id] = top.xa; if (B) am[B.id] = top.xb; best = top.s;
+      } else {
+        for (let round = 0; round < 4; round++) {
+          let moved = false;
+          for (const it of auto) for (const x of steps(it, quick ? 12 : 30)) moved = tryAt(it, x) || moved;
+          if (!moved) break;
+        }
       }
-      am[A.id] = top.xa; if (B) am[B.id] = top.xb; best = top.s;
-    } else {
-      for (let round = 0; round < 4; round++) {
+      for (let round = 0; round < (quick ? 0 : 3); round++) {
         let moved = false;
-        for (const it of auto) for (const x of steps(it, quick ? 12 : 30)) moved = tryAt(it, x) || moved;
+        for (const it of auto) {
+          const u = unit(it), coarse = Math.max(u, capOf(it) / (auto.length === 2 ? 20 : 40) + u);
+          for (let x = Math.max(0, am[it.id] - coarse); x <= am[it.id] + coarse + 1e-9; x += u) moved = tryAt(it, snap(it, x)) || moved;
+        }
         if (!moved) break;
       }
-    }
-    for (let round = 0; round < (quick ? 0 : 3); round++) {
-      let moved = false;
-      for (const it of auto) {
-        const u = unit(it), coarse = Math.max(u, capOf(it) / (auto.length === 2 ? 20 : 40) + u);
-        for (let x = Math.max(0, am[it.id] - coarse); x <= am[it.id] + coarse + 1e-9; x += u) moved = tryAt(it, snap(it, x)) || moved;
+      score(); // so `close` is the best plan's
+      return Object.assign({}, am);
+    };
+    const put = plan => auto.forEach(it => { am[it.id] = plan[it.id]; }), used = plan => auto.reduce((s, it) => s + plan[it.id], 0);
+    let plan = search(), kept = close && best[0] === 0 && close.share >= MARGINS[0] - 1e-9 ? MARGINS[0] : 0;
+    const base = best, least = used(plan), most = Math.max(EXTRA * least, least + Math.max(1, ...auto.filter(it => it.mode === 'units').map(it => it.size.areaM2)));
+    if (base[0] === 0 && least > 0 && !kept) {
+      const near = close ? close.share : 0;
+      for (const m of MARGINS) {
+        if (near >= m - 1e-9) { kept = m; break; } // the least amount has this much already
+        if (quick) continue; // a coarse pass only ranks the mountings
+        margin = m;
+        const safer = search();
+        if (best[0] === 0 && used(safer) <= most + 1e-9) { plan = safer; kept = m; break; }
       }
-      if (!moved) break;
+      margin = 0; put(plan); best = score();
     }
-    const out = { best };
+    const out = { best, margin: kept };
     auto.forEach(it => { const cap = capOf(it); out[it.id] = { areaM2: am[it.id], quantity: it.mode === 'units' ? Math.round(am[it.id] / it.size.areaM2) : null, capM2: cap, capped: best[0] > 0 && am[it.id] >= cap - unit(it) + 1e-9 }; });
     return out;
   }
   /* The amount the app suggests for one item (autoPlan, with this item as the app's), for the screens:
      { mode, quantity, areaM2, capped, availableM2, needed, meets, goal } | null for an item without a tested
-     configuration. meets: with the app's amounts the plan meets the target (every judged band within its limits);
-     what the screens may promise for "the app's amount". goal: the amount of this product alone that meets the target
+     configuration. meets: with the app's amounts the plan meets the target;
+     what the screens may promise for "the app's amount". margin: the safety margin kept under the limit (autoPlan).
+     goal: the least of this product alone that meets the target
      (treatmentForTarget), for the written-out calculation: it can be more than the free surface allows. */
   function autoAmount(p, item) {
     if (!item || !item.complete) return null;
     const a = assessment(p), plan = autoPlan(p, item.amountBy === 'app' ? null : item.id), mine = plan[item.id];
     if (!mine) return null;
     return { mode: item.mode, quantity: mine.quantity, areaM2: mine.areaM2, capped: mine.capped, availableM2: mine.capM2,
-      needed: !!(a && a.available && a.status === 'above'), meets: !!(plan.best && plan.best[0] === 0),
+      needed: !!(a && a.available && a.status === 'above'), meets: !!(plan.best && plan.best[0] === 0), margin: plan.margin || 0,
       goal: a && a.available ? treatmentForTarget(p, item) : null };
+  }
+  /* What a product starts with when it is chosen: its panel size and, for a product made only for ceilings or only for
+     walls, where it goes. The size is the first listed one that stands upright on the room's walls, as the drawing of the
+     room places it (AM.services.placement: at most the wall height less 0.1 m): a 1200 × 2800 mm panel listed first is not
+     chosen for a 2.8 m high room when a 1200 × 2400 mm one is listed too. Without a room height, for a ceiling-only
+     product, or when no size fits, the first listed size stays (null). */
+  function startItem(p, product) {
+    const opts = product.size.options, ok = o => isNum(o.areaM2) && o.areaM2 > 0, hasSizes = opts.some(ok), cfgs = AM.services.catalog.getAcousticConfigurations(product.id);
+    const fresh = { productId: product.id, configurationId: cfgs.length === 1 ? cfgs[0].id : null, size: hasSizes ? null : 'area', areaM2: null, quantity: 0, amountBy: 'app' };
+    const where = (product.application && product.application.surfaces) || [];
+    if (where.length && where.every(x => x === 'Ceiling')) fresh.placement = 'Ceiling';
+    else if (where.length && where.every(x => x === 'Wall')) fresh.placement = 'Walls';
+    const H = p.room && p.room.H;
+    if (hasSizes && fresh.placement !== 'Ceiling' && isNum(H) && H > 0) {
+      const first = opts.findIndex(ok), stands = o => ok(o) && isNum(o.lengthMm) && o.lengthMm / 1000 <= H - 0.1, fit = opts.findIndex(stands);
+      if (fit >= 0 && fit !== first && !stands(opts[first])) fresh.size = String(fit);
+    }
+    return fresh;
+  }
+  /* Every product of the list that can meet the target on its own in this room, with the safety margin (5 %, else 2.5 %) and
+     within the free surface, where the plan's product goes now: [{ productId, areaM2 }], least material first. One product, its best
+     tested mounting, the least whole number of panels (or 0.1 m²): more of one product only shortens every band's RT60, so
+     the least amount is found by halving. Kept for the same room, target, measurement and place. */
+  const scanCache = new Map();
+  function scanProducts(p, placement) {
+    const r = room(p), t = target(p), g = geometry(p), CAT = AM.services.catalog, P = AM.services.prediction, EV = AM.services.evaluation, RA = AM.services.rt60Average, SF = AM.services.surfaces;
+    if (!r || !t || !g) return [];
+    const key = JSON.stringify([placement, p.room, t, r.bands.map(b => [b.f, b.rt60])]);
+    if (scanCache.has(key)) return scanCache.get(key);
+    const pol = policy(p), over = summaryBands(p), keys = SF.placementKeys(placement, p.room), under = SF.coveredBy(p.room, placement), cover = under.known ? under.alpha : null;
+    const needs = [keys.some(k => /^wall/.test(k)) ? 'Wall' : null, keys.some(k => /^ceiling/.test(k)) ? 'Ceiling' : null].filter(Boolean), out = [];
+    if (isNum(under.freeM2) && needs.length) CAT.getProducts().forEach(product => {
+      const where = (product.application && product.application.surfaces) || [];
+      if (!needs.every(x => where.includes(x))) return;
+      const fresh = startItem(p, product);
+      let best = null;
+      CAT.getAcousticConfigurations(product.id).forEach(c => {
+        const it = resolveItem(Object.assign({}, fresh, { configurationId: c.id, placement }), 0);
+        if (!it || !it.complete || over.some(f => it.missingBands.includes(f))) return;
+        const u = it.mode === 'units' ? it.size.areaM2 : 0.1, most = Math.floor(under.freeM2 / u + 1e-9);
+        const at = n => {
+          const pr = P.predict({ V: g.V, S: g.total, bands: r.bands, treatment: { items: [{ areaM2: n * u, alpha: it.alpha, coveredAlpha: cover }] }, referenceBand: AM.demo.REFERENCE_BAND }), avg = RA.ofPrediction(pr.bands, over);
+          if (!avg.available) return null;
+          const v = EV.verdict(avg, t, pol), x = underLimit(avg.value, t);
+          return { share: x ? x.share : -1, meets: v.status === 'within' };
+        };
+        const full = at(most), want = MARGINS.find(m => full && full.share >= m - 1e-9);
+        if (want == null) return;
+        let lo = 0, n = most;
+        while (n - lo > 1) { const m = Math.floor((lo + n) / 2), x = at(m); if (x && x.share >= want - 1e-9) n = m; else lo = m; }
+        const x = at(n);
+        if (x && x.meets && (!best || n * u < best.areaM2 - 1e-9)) best = { productId: product.id, areaM2: n * u };
+      });
+      if (best) out.push(best);
+    });
+    out.sort((x, y) => x.areaM2 - y.areaM2);
+    scanCache.set(key, out);
+    if (scanCache.size > 12) scanCache.delete(scanCache.keys().next().value);
+    return out;
+  }
+  /* A better product for this room than the one chosen, when the plan is that one product: one that meets the target where
+     it cannot, or that meets it with at most 60 % of its area (and at least 2 m² less). One of the same family (another
+     thickness or version) goes first when it needs at most a quarter more than the best; then any other finished product
+     there, then one for the other surface (walls or ceiling); polyester wool and infill, which are soft boards and no
+     finished panels, only after those (or for a plan that already is one). The amount is what the app would
+     set after the change. { kind: 'meets' | 'less', productId, name, version, soft, where, mode, quantity, areaM2,
+     insteadOf: { quantity, areaM2 } }, { kind: 'none' } when the product cannot and no product of the list can on its
+     own, or null. */
+  function betterProduct(p) {
+    const plan = treatmentPlan(p), it = plan.items.length === 1 ? plan.complete[0] : null, a = assessment(p);
+    if (!it || !a || !a.available || a.status !== 'above') return null;
+    const amt = autoAmount(p, it);
+    if (!amt) return null;
+    return cached('better', p, [it.id, it.placement], () => {
+      const SOL = AM.services.solutions, CAT = AM.services.catalog, solOf = id => SOL.ofProduct(id) || {}, mine = solOf(it.product.id), soft = id => solOf(id).category === 'wool';
+      const fits = x => x.productId !== it.product.id && (!amt.meets || (x.areaM2 <= 0.6 * amt.areaM2 + 1e-9 && amt.areaM2 - x.areaM2 >= 2));
+      // Where the product goes now, then (only when it cannot meet the target there) the other surface.
+      const here = scanProducts(p, it.placement), other = amt.meets ? null : it.placement === 'Ceiling' ? 'Walls' : 'Ceiling';
+      const there = other ? scanProducts(p, other) : [];
+      const pickOf = (list, want) => {
+        const xs = list.filter(x => fits(x) && (soft(it.product.id) || soft(x.productId) === want));
+        return xs.find(x => x.areaM2 <= 1.25 * xs[0].areaM2 && solOf(x.productId).key === mine.key) || xs[0] || null;
+      };
+      const pick = pickOf(here, false) || pickOf(there, false) || pickOf(here, true) || pickOf(there, true);
+      if (!pick) return amt.meets || here.length ? null : { kind: 'none' };
+      const product = CAT.getProduct(pick.productId), where = here.includes(pick) ? it.placement : other, raw = Object.assign({}, p.treatment.items[it.index], startItem(p, product), { placement: where }), with1 = x => Object.assign({}, p, { treatment: Object.assign({}, p.treatment, { items: [x] }) });
+      raw.configurationId = rankConfigs(with1(raw), resolveItem(raw, 0)) || raw.configurationId;
+      const q = with1(raw), now = autoAmount(q, resolveItem(raw, 0));
+      if (!now || !now.meets || (amt.meets && now.areaM2 > 0.6 * amt.areaM2 + 1e-9)) return null;
+      return { kind: amt.meets ? 'less' : 'meets', productId: product.id, name: product.name, version: solOf(product.id).products.length > 1 ? SOL.variantLabel(solOf(product.id), product, { type: false }) : '', soft: soft(product.id), where, mode: now.mode, quantity: now.quantity, areaM2: now.areaM2, insteadOf: { quantity: amt.quantity, areaM2: amt.areaM2 } };
+    });
   }
   // Whether an item's amount is the app's (it changes with the plan) rather than one the user set.
   const isAutoAmount = (p, item) => !!item && item.amountBy === 'app';
 
   /* The tested configuration (mounting) of an item's product that does best in this room, at the amount the app would
-     suggest for it: one that meets the target in every band with the least material first; else the fewest bands
-     outside their limits, then the average closest to the aim. A room that does not need treatment: the configuration
-     that absorbs most over the bands it is judged in. Only configurations with α in every judged band are considered. */
+     suggest for it: one that meets the target with the least material first; else the average closest to the aim. A room
+     that does not need treatment: the configuration that absorbs most over the bands of the average. Only configurations
+     with α in every one of those bands are considered. */
   function recommendConfig(p, item) {
     return cached('config', p, item.id, () => rankConfigs(p, item));
   }
@@ -511,13 +602,13 @@
     const scored = cands.map(c => {
       const q = Object.assign({}, p, { treatment: Object.assign({}, p.treatment, { items: p.treatment.items.map((x, k) => (k === item.index ? Object.assign({}, x, { configurationId: c.configuration.id, amountBy: 'app' }) : x)) }) });
       const plan = autoPlan(q, null, true), b = plan.best || [99, 9, Infinity]; // a coarse pass is enough to rank them
-      return { c, b, mean: meanA(c) };
+      return { c, b, margin: plan.margin || 0, mean: meanA(c) };
     });
-    scored.sort((x, y) => (x.b[0] !== y.b[0] ? x.b[0] - y.b[0] : x.b[0] === 0 ? x.b[2] - y.b[2] || y.mean - x.mean : x.b[1] - y.b[1] || y.mean - x.mean));
+    scored.sort((x, y) => (x.b[0] !== y.b[0] ? x.b[0] - y.b[0] : x.b[0] === 0 ? x.b[2] - y.b[2] || y.margin - x.margin || y.mean - x.mean : x.b[1] - y.b[1] || y.mean - x.mean));
     return scored[0].c.configuration.id;
   }
 
-  // Treatment is needed when the verdict is "above": a band the room is judged in rings longer than the target allows
+  // Treatment is needed when the verdict is "above": the room's average is longer than the target allows
   // (product flow: "room meets target"). Without an assessment, or without its summary, it is not known to be unnecessary.
   const treatmentRequired = p => { const a = assessment(p); return !a || !a.available || a.status === 'above'; };
   // The room does not need treatment and none was chosen: Predicted Result and Final Result show the measured room.
@@ -597,7 +688,7 @@
 
   /* One processed take in brief, for comparing takes made at different sweep levels: its level; at the reference band
      the usable decay, T20, T30, r² and quality; how many bands have a value; the distortion products. */
-  function takeSummary(r) {
+  function takeSummary(r, pol) {
     const ref = r.bands.find(b => b.f === r.referenceBand) || {}, meta = r.meta || {}, plan = meta.plan || {};
     return {
       position: posOf(r),
@@ -605,11 +696,11 @@
       t20: ref.t20 == null ? null : ref.t20, t30: ref.t30 == null ? null : ref.t30, r2: ref.r2 == null ? null : ref.r2,
       quality: ref.rt60 != null ? ref.quality : null, bandsValid: r.bands.filter(b => b.rt60 != null).length, bandsTotal: r.bands.length,
       distortion: meta.distortion || null,
-      // The average of this take, as the headline would have shown it (null when one of its bands failed or the take
-      // was not valid), and the bands it is taken over. Kept with superseded takes, whose bands are not stored; takes
-      // stored before the six-band average carry no averageBands and are not shown as one.
-      average: (a => (a.available ? a.value : null))(AM.services.rt60Average.of(r)),
-      averageBands: AM.services.rt60Average.SHORT,
+      // The RT60 of this take: its average over the bands the room's target is set for (pol: AM.derive.policy), by the
+      // same rule as the room's, and the bands it is over. Kept with superseded takes, whose bands are not stored; one
+      // stored before 16 December 2026 carries the average over all bands, 125–4000 Hz, and says so (averageBands).
+      average: (a => (a.available ? a.value : null))(pol ? AM.services.rt60Average.ofBands(r, pol.primary) : AM.services.rt60Average.of(r)),
+      averageBands: pol ? pol.short : AM.services.rt60Average.SHORT,
     };
   }
 
@@ -620,10 +711,10 @@
      levels (a fraction; the largest over the positions), else null: positions differ for real, so they are not compared
      here. Takes from before the sweep level existed were made at the default level. */
   function takeComparison(p) {
-    const rows = [], cur = measured(p), att = p.processing.attempt, fail = p.measurement.failed;
-    positionResults(p).forEach(e => rows.push(Object.assign({ status: cur && e.result.recordingId === cur.recordingId ? 'current' : 'in-use', takenAt: e.result.takenAt, rt60: e.result.headline.rt60, method: e.result.headline.method }, takeSummary(e.result))));
+    const rows = [], pol = policy(p), cur = measured(p), att = p.processing.attempt, fail = p.measurement.failed;
+    positionResults(p).forEach(e => rows.push(Object.assign({ status: cur && e.result.recordingId === cur.recordingId ? 'current' : 'in-use', takenAt: e.result.takenAt, rt60: e.result.headline.rt60, method: e.result.headline.method }, takeSummary(e.result, pol))));
     (p.processing.history || []).forEach(h => rows.push(Object.assign({ levelDb: 0, position: 'P1' }, h, { status: 'superseded' })));
-    if (att && att.result) rows.push(Object.assign({ status: 'invalid', takenAt: att.takenAt, rt60: null, method: null, reason: att.reason }, takeSummary(att.result)));
+    if (att && att.result) rows.push(Object.assign({ status: 'invalid', takenAt: att.takenAt, rt60: null, method: null, reason: att.reason }, takeSummary(att.result, pol)));
     if (fail && !rows.some(r => r.takenAt === fail.takenAt)) rows.push({ status: 'failed', takenAt: fail.takenAt, position: fail.position || null, levelDb: fail.levelDb == null ? 0 : fail.levelDb, rt60: null, method: null, reason: fail.reason });
     rows.sort((a, b) => (a.takenAt < b.takenAt ? 1 : a.takenAt > b.takenAt ? -1 : 0));
     const spreads = AM.demo.POSITIONS.map(x => {
@@ -666,5 +757,5 @@
     return { value: chosen == null ? suggested : chosen, chosen, suggested, volume: V };
   }
 
-  AM.derive = { takeLength, geometry, target, aim, measured, room, positions, positionResults, positionOf: posOf, policy, summaryRT60, summaryBands, headlineMeasured, averageRT60, midAverageRT60, noiseChange, treatmentItems, treatmentSelection, treatmentPlan, planProblem, overfill, prediction, predictionMissing, predictionStarted, assessment, soundGroups, SOUND_GROUPS: GROUPS, absorptionGap, treatmentForTarget, autoPlan, autoAmount, isAutoAmount, recommendConfig, treatmentRequired, noTreatment, coverage, summary, takeSummary, takeComparison, coveredBy: covered, laterTakes, diagnostics };
+  AM.derive = { takeLength, geometry, target, aim, measured, room, positions, positionResults, positionOf: posOf, policy, summaryRT60, summaryBands, headlineMeasured, averageRT60, midAverageRT60, noiseChange, treatmentItems, treatmentSelection, treatmentPlan, planProblem, overfill, prediction, predictionMissing, predictionStarted, assessment, SOUND_GROUPS: GROUPS, absorptionGap, treatmentForTarget, autoPlan, autoAmount, headroom, betterProduct, startItem, isAutoAmount, recommendConfig, treatmentRequired, noTreatment, coverage, summary, takeSummary, takeComparison, coveredBy: covered, laterTakes, diagnostics };
 })(window.AM);

@@ -14,7 +14,7 @@ Code:
 - `js/stages/measure.js`, `processing.js` and `results.js`: the guided workflow;
 - `js/report/report.js`: the PDF.
 
-Tests: `tests/multi-position.html`, with 44 checks (part A 38, part B 6).
+Tests: `tests/multi-position.html`, with 43 checks in part A (on load) and part B with one click.
 
 **What did not change.** The RT60 calculation is untouched: the sweep, filters, Lundeby, Schroeder, the T20/T30 choice
 and the quality checks. Each position's take goes through exactly the same analysis as before.
@@ -87,23 +87,24 @@ but it does not validate the device, the microphone or the result. The PDF says 
 
 ## 3. The verdict policy
 
-### Behaviour change
+### Only the average decides (16 December 2026)
 
-Until 2026.10.15, one figure decided the verdict: the all-band average (125–4000 Hz) was compared with the target range.
-On 2026.10.16 that changed:
-- **The verdict is the room's own criterion's band rule.** Every primary band the criterion sets has to lie within the
-  target range.
-- **The average over those bands** is the summary figure shown beside the verdict. It never decides alone: if a primary
-  band is outside the range, the room does not meet the target even when the average is inside ("masked").
-- **Bands with their own wider limits** in the criterion give band warnings. These are shown separately and do not
-  change the verdict. *(Changed 2026-10-19: DIN 18041's 125 Hz and 4 kHz limits are now judged, as the standard
-  requires; see the table below and docs/TARGET-CRITERIA.md. No verified criterion uses warning-only bands now.)*
-- **A primary band that could not be measured** makes the verdict "Meets the target where measured" (incomplete). It is
-  never a full pass.
-- **The treatment amount and the prediction** aim at the same bands. The predicted result is judged by the same rule.
-- **The all-band average (125–4000 Hz)** is still shown as the room's overall figure and stored in the report form
-  (`measured_rt60_avg_s`).
-- **The 500–2000 Hz average** is no longer shown on screen. It is kept in the diagnostics and in `derive.midAverageRT60`.
+Agreed with the user, for this app and for Estimate:
+- **The verdict is the average's.** The average over the bands the room's target is set for, within the target, passes the
+  room; outside it, it does not. No band passes or fails a room on its own, and none is warned about.
+- **The 3-band rule.** At least three bands measured well give a plain answer. A band that could not be measured is left
+  out; Reliability then says "Fair". With fewer than three, the app asks to measure again (docs/AVERAGE-RT60.md).
+- **The treatment amount and the prediction** use the same average over the same bands.
+- **The limits some sources set for each band are not checked**, and the details and the report say so: a verdict is a
+  guide, not an official check against DIN 18041, EBU Tech 3276 or CEDIA/CTA-RP22.
+- **Kept with the record, not shown:** the averages over 125–4000 Hz (`measured_rt60_avg_s` in the report form) and over
+  500–2000 Hz.
+
+| Until | What decided |
+|---|---|
+| 2026.10.15 | The average over all bands, 125–4000 Hz |
+| 16 October to 16 December 2026 | Every band of the criterion within its own limit; the average was only a summary, and a band not measured left the verdict "where measured" |
+| Now | The average over the bands the target is set for, and nothing else |
 
 ### Is 500–2000 Hz the right summary for meeting rooms?
 
@@ -113,7 +114,8 @@ On 2026.10.16 that changed:
 
 DIN 18041 sets the target at the mid frequencies, and requires the reverberation time to stay within ±20 % of it in
 every octave band from **250 Hz to 2 kHz**, with wider limits at 125 Hz and 4 kHz. A 500–2000 Hz average would leave out
-a band the standard judges (250 Hz, where meeting rooms often ring too long). So meeting rooms are judged in 250 Hz–2 kHz.
+a band the standard judges (250 Hz, where meeting rooms often ring too long). So a meeting room's average is taken over
+250 Hz–2 kHz. The app compares that average with the range, not each band.
 
 Sources:
 - C. Ruhe, "Akustik in Bildungsbauten", 5.2 Raumgruppe A: "im Frequenzbereich von 250 Hz bis 2000 Hz unter
@@ -125,27 +127,30 @@ Sources:
 
 Since 2026-10-19 (standards-based targets, docs/TARGET-CRITERIA.md):
 
-| Criterion (room uses) | Judged against the target range (the summary bands) | Judged against their own limits | Basis |
-|---|---|---|---|
-| DIN 18041 A1–A4: meeting, conference and board rooms, classrooms, lecture rooms, music rooms, training rooms | 250, 500, 1000, 2000 Hz | 125 Hz: 0.65–1.45 × T_soll; 4 kHz: 0.65–1.2 × T_soll (applied to the range edges: × 0.65/0.8 and × 1.45/1.2 or 1.2/1.2) | DIN 18041:2016 tolerance band, every octave band 125 Hz–4 kHz (BNB 3.1.4; Nocke 2016) |
-| DIN 18041 A5: sports halls | 250–2000 Hz | none (125 Hz and 4 kHz shown without a limit) | DIN 18041:2016, A5 tolerance 250 Hz–2 kHz only |
-| NBC 2016: offices and canteens (an upper limit) | 500 Hz, at most the limit | none (the other bands shown without a limit) | NBC 2016 Part 8 Sec. 4, cl. 8.3.2.1: all times at 500 Hz |
-| EBU Tech 3276: listening and control rooms | 250–4000 Hz, the room's measured Tm ± 0.05 s; the measured Tm itself strictly between 0.2 and 0.4 s | 125 Hz: measured Tm − 0.05 to + 0.15 s | §2.3 and the tolerance mask (Fig. 1, drawn as T − Tm), at each octave's centre frequency |
-| No verified criterion (the project's own target, entered by the user) | 500–2000 Hz | none | The app's convention, said wherever it is shown |
-| A custom target | the bands of the room's criterion | as for that criterion, on the custom range | The custom range replaces the recommended one |
+| Criterion (room uses) | The average is taken over | What its source also limits, not checked by the app |
+|---|---|---|
+| DIN 18041 A1–A4: meeting, conference and board rooms, classrooms, lecture rooms, music rooms, training rooms | 250 Hz–2 kHz | Each band: 0.8–1.2 × T_soll from 250 Hz to 2 kHz, 0.65–1.45 × at 125 Hz, 0.65–1.2 × at 4 kHz (BNB 3.1.4; Nocke 2016) |
+| DIN 18041 A5: sports halls | 250 Hz–2 kHz | Each of those bands |
+| DIN 18041 B3 as an RT60 limit: doctors' rooms, cafés | 250 Hz–2 kHz | Each of those bands |
+| NBC 2016: offices and canteens (an upper limit) | 250 Hz–2 kHz | Nothing: the code gives its number at 500 Hz only; the average over the bands of DIN 18041 group B is the app's reading |
+| EBU Tech 3276: listening and control rooms | 250 Hz–4 kHz (Tm), strictly between 0.2 and 0.4 s | Tm ± 0.05 s in every third-octave band, neighbouring bands, 63 Hz and 8 kHz |
+| Homes: living rooms and bedrooms | 250 Hz–4 kHz | Nothing: IEC TR 60268-13 gives its range for the average |
+| CEDIA/CTA-RP22: home theatres | 250 Hz–4 kHz | An upper limit across the pitches (Figure 9-2) |
+| LEED: hotel rooms | 500 Hz–2 kHz | Each of those bands |
+| The workbook's targets | Its column "Checked On", without 125 Hz where the source judges every band | Where it says "each": every one of those bands |
+| No verified criterion (the project's own target, entered by the user) | 500 Hz–2 kHz | Nothing: the app's convention, said wherever it is shown |
+| A custom target | The bands of the room's criterion | As for that criterion |
 
-- **Group B rooms, homes, cinemas and places of worship** have no recommended target (docs/TARGET-CRITERIA.md); the ANSI
+- **Most group B rooms, cinemas and places of worship** have no recommended target (docs/TARGET-CRITERIA.md); the ANSI
   classroom limit and the occupancy conversion were removed (unverified or superseded).
 - **Thresholds** are compared at 0.01 s, the precision shown (`AM.acoustics.classify`).
 
 ### In plain words (for sales representatives)
 
 Assessment and the PDF say, for example:
-- "Meets the target: every band from 250 Hz to 2 kHz rings for between 0.48 and 0.72 s."
-- "Does not meet the target: too much echo at 250 Hz (0.82 s). The average across 250 Hz–2 kHz is inside the range, but
-  every band has to be."
-- Band warnings are listed apart, saying what they mean, e.g. "low sounds will boom; panels that also absorb bass help".
-  They state that they do not change the verdict.
+- "Meets the target. The average from 250 Hz to 2 kHz is 0.46 s, between 0.36 and 0.55 s."
+- "Does not meet the target. The average from 250 Hz to 2 kHz is 0.81 s: it should be between 0.36 and 0.55 s."
+- "Please measure again: without it the room cannot be assessed against its target" when fewer than 3 bands were good.
 
 ## 4. Uncertainty: what can be established
 

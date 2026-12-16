@@ -59,26 +59,12 @@
      version). The app then chooses its mounting and the amounts (autoFill); a directly entered area belongs to the
      previous product, so it is cleared. A product made only for ceilings starts on the ceiling, one only for walls on
      the walls. */
-  function choose(ctx, id, adding, picked) {
+  function choose(ctx, id, adding, picked, placement) {
     const product = CAT.getProduct(id);
     if (!product) return;
     const t = ctx.project.treatment, sel = AM.derive.treatmentSelection(ctx.project);
-    const cfgs = CAT.getAcousticConfigurations(id), hasSizes = product.size.options.some(o => isNum(o.areaM2) && o.areaM2 > 0);
-    const fresh = { productId: id, configurationId: cfgs.length === 1 ? cfgs[0].id : null, size: hasSizes ? null : 'area', areaM2: null, quantity: 0, amountBy: 'app' };
-    const where = (product.application && product.application.surfaces) || [];
-    if (where.length && where.every(x => x === 'Ceiling')) fresh.placement = 'Ceiling';
-    else if (where.length && where.every(x => x === 'Wall')) fresh.placement = 'Walls';
-    // The panel size it starts with: the first listed size that stands upright on the room's walls, as the drawing of
-    // the room places it (AM.services.placement: at most the wall height less 0.1 m). A 1200 × 2800 mm panel listed
-    // first is not chosen for a 2.8 m high room when a 1200 × 2400 mm one is listed too. Without a room height, for a
-    // ceiling-only product, or when no size fits, the first listed size stays (null).
-    const H = ctx.project.room && ctx.project.room.H;
-    if (hasSizes && fresh.placement !== 'Ceiling' && isNum(H) && H > 0) {
-      const opts = product.size.options, ok = o => isNum(o.areaM2) && o.areaM2 > 0;
-      const first = opts.findIndex(ok), stands = o => ok(o) && isNum(o.lengthMm) && o.lengthMm / 1000 <= H - 0.1;
-      const fit = opts.findIndex(stands);
-      if (fit >= 0 && fit !== first && !stands(opts[first])) fresh.size = String(fit);
-    }
+    const fresh = AM.derive.startItem(ctx.project, product); // its panel size and, where it can go in one place only, that place
+    if (placement) fresh.placement = placement;
     let changed = null;
     if (!sel || adding) {
       const item = Object.assign(D.newTreatmentItem(t.items), fresh);
@@ -128,6 +114,8 @@
       solMount: (ctx, id) => catalogUi(ctx, { config: id || null }),
       // Kept for earlier links: a product chosen straight from a list.
       pickProduct: (ctx, id) => choose(ctx, id, !!ctx.state.ui.catalog.adding),
+      // The better product the app found for this room (AM.derive.betterProduct), in place of the one in the plan: "id|where".
+      useBetter: (ctx, v) => { const [id, where] = String(v).split('|'); choose(ctx, id, false, null, where); },
       // "Add a product": back to the categories.
       addProduct: ctx => { catalogUi(ctx, { view: 'home', query: '' }); reveal('#solutions'); },
       // Edit an item of the selection: its product page.

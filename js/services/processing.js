@@ -28,8 +28,8 @@
      Fair / Medium  no T30 check (35–45 dB usable), or a straightness or curvature warning, or any warning on the take (browser processing not
                     reported, a small gain or background change). A background that changed since the noise check is
                     information only: each band is judged on the take's own background.
-   The measurement is valid when at least half of the bands (3 of the 6, the rule the room's average RT60 uses:
-   services/rt60-average.js) have a value; any band, the reference band (1000 Hz) included, may be missing, and each is
+   The measurement is valid when at least three of the six bands (the rule the room's average RT60 uses:
+   services/rt60-average.js MIN_BANDS) have a value; any band, the reference band (1000 Hz) included, may be missing, and each is
    reported for what it is. A band that damage at one moment reached (a gap, a click, audio the browser counted lost, or
    sound that arrived late: analysis.js bandReach, lateBands) has no value (damage).
    When the browser reports that echo cancellation, noise suppression or automatic gain control stayed on during the take,
@@ -234,9 +234,9 @@
     const nc = ctx.noise, lv = take.levels;
     if (nc && lv && lv.inBand && nc.inBand && nc.inBand.leqDbfs != null) base.meta.backgroundChangeDb = r1(lv.preRollDbfs - nc.inBand.leqDbfs);
     else if (nc && lv && !lv.inBand && nc.leqDbfs != null) base.meta.backgroundChangeDb = r1(lv.preRollDbfs - nc.leqDbfs);
-    // Valid with at least half of the bands (services/rt60-average.js MIN_SHARE). The headline stays the reference band's,
+    // Valid with at least three bands (services/rt60-average.js MIN_BANDS). The headline stays the reference band's,
     // with no value when that band has none: another band's value is never put in its place.
-    const n = bands.filter(b => b.rt60 != null).length, need = Math.ceil(bands.length * AM.services.rt60Average.MIN_SHARE), valid = n >= need;
+    const n = bands.filter(b => b.rt60 != null).length, need = AM.services.rt60Average.MIN_BANDS, valid = n >= need;
     const missing = bands.filter(b => b.rt60 == null);
     // A take shorter than the longest (CRITERIA.take.lengths) that lost bands to the decay itself (it rang on past the end
     // of the recording, or stood too little above the background): a longer take gives the decay more time and more

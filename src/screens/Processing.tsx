@@ -67,7 +67,7 @@ export function ProcessingScreen({ ctx }: { ctx: Ctx }) {
   let session: ReactNode = null;
   if (finished) {
     if (res.valid && s.complete) {
-      session = <Note tone="good" icon="seal"><b>{`${here} measured. The room is now measured at ${s.count} positions`}</b>{` (at least ${s.required} are needed). Its values are the average over them, band by band; each position keeps its own.${nx ? ` You can add ${nx.id}, ${nx.name.toLowerCase()}, for a fuller picture: optional.` : ''}`}</Note>;
+      session = <Note tone="good" icon="seal"><b>{`${here} measured. The room is now measured at ${s.count} positions`}</b>{` (at least ${s.required} are needed). Its RT60 is the average over them.${nx ? ` You can add ${nx.id}, ${nx.name.toLowerCase()}, for a fuller picture: optional.` : ''}`}</Note>;
     } else if (res.valid && nx) {
       session = (
         <Note tone="info" icon="pin">
@@ -86,23 +86,23 @@ export function ProcessingScreen({ ctx }: { ctx: Ctx }) {
     const ref = res.bands.find((b: any) => b.f === res.referenceBand) || { f: res.referenceBand };
     const cell = (v: number | null) => (v != null ? fmt.s(v) : <span className="muted">—</span>);
     const notes: string[] = [...res.warnings, ...res.bands.flatMap((b: any) => (b.notes || []).map((n: string) => `${fmt.hz(b.f)}: ${n}`))];
-    const curAvg = D.averageRT60(p), own = RA.of(res);
-    const kept = cur && cur.recordingId !== rec.id ? ` The current measurement from ${fmt.when(cur.takenAt)} (average RT60, ${RA.SHORT}: ${curAvg.available ? fmt.s(curAvg.value) : 'not available'}; ${cur.headline.rt60 != null ? `${fmt.s(cur.headline.rt60)} at ${fmt.hz(cur.headline.f)}` : `no value at ${fmt.hz(cur.headline.f)}`}) stays in force.` : '';
+    const curAvg = D.summaryRT60(p), own = RA.ofBands(res, D.policy(p).primary), good = res.bands.filter((b: any) => b.rt60 != null).length;
+    const kept = cur && cur.recordingId !== rec.id ? ` The current measurement from ${fmt.when(cur.takenAt)} (average RT60 ${curAvg.available ? fmt.s(curAvg.value) : 'not available'}) stays in force.` : '';
     const reasons = res.bands.filter((b: any) => b.rt60 == null && b.reason);
     after = <>
       {!res.valid ? (
         <Note tone="critical"><b>Unable to obtain a reliable RT60 measurement.</b>{` ${res.reason || ''} RT60 is not calculated from data that cannot support it.${kept}`}
           <NoteActions><Btn action="repeat" variant="primary" size="sm" icon="refresh">Measure again</Btn></NoteActions></Note>
       ) : null}
-      {res.valid && !own.available ? <Note tone="warn" icon="alert"><b>Valid, but with no average RT60.</b>{` ${own.reason || ''} The room is compared with its target by the average of the bands that were measured, and at least half of them are needed, so without it there is no assessment, treatment amount or prediction. Measuring again (a quieter room, or a higher sweep level) can give those bands enough usable decay.`}</Note> : null}
       {notes.length ? <Note tone="warn"><b>Warnings.</b><ul className="bullets">{notes.map((n, i) => <li key={i}>{n}</li>)}</ul></Note> : null}
       <Card icon="sliders" title="Calculation method" right={<span className={ref.path ? 'method-pill' : 'method-pill is-none'}>{ref.path || 'None'}</span>}
         sub={ref.path ? `Used to work out RT60 for this take (at ${fmt.hz(ref.f)}, the reference band).` : `No RT60 at ${fmt.hz(ref.f)}: ${ref.reason || 'there was not enough sound above the background noise.'}${res.valid ? ' The other bands give the result.' : ''}`} />
-      <Card icon="bars" title="How long each pitch rings" sub="This take, from low sounds to high. A longer bar rings longer.">
+      <Card icon="bars" title="RT60 of this take" sub={`One number: the average of the pitches that were measured well. At least ${RA.MIN_BANDS} are needed.`}>
+        <RingSummary res={res} avg={own} good={good} />
+        <Details id="proc-bands-tech" summary="Show the technical details: each pitch and how it was calculated">
+        <TechH title="How long each pitch rings" note="This take, from low sounds to high. Only their average is used for the result." />
         <RingRows res={res} />
-        <RingSummary res={res} avg={own} />
-        <Details id="proc-bands-tech" summary="Show the technical details">
-        <TechH title={`Calculation path at ${fmt.hz(ref.f)}`} note="The reference band. The measurement is valid when at least half of the bands have a value." />
+        <TechH title={`Calculation path at ${fmt.hz(ref.f)}`} note={`The reference band. The measurement is valid when at least ${RA.MIN_BANDS} of the ${res.bands.length} bands have a value.`} />
         <Cascade band={ref} />
         <TableWrap>
           <table className="tbl">
@@ -167,15 +167,17 @@ function RingRows({ res }: { res: any }) {
     </ul>
   );
 }
-function RingSummary({ res, avg }: { res: any; avg: any }) {
-  const missing: number[] = res.bands.filter((b: any) => b.rt60 == null).map((b: any) => b.f), low = missing.some(f => f <= 250);
-  const left = missing.length ? ` ${missing.map(f => fmt.hz(f)).join(' and ')} ${missing.length > 1 ? 'are' : 'is'} left out.` : '';
+// The 3-band rule in one line: how many pitches were measured well, and the average they give (AM.services.rt60Average).
+function RingSummary({ res, avg, good }: { res: any; avg: any; good: number }) {
+  const total = res.bands.length, low = res.bands.some((b: any) => b.rt60 == null && b.f <= 250);
   return (
     <div className="ring-sum">
       <div className="ring-avg"><span className="ring-big-k">Average RT60, this take</span><span className="ring-big">{avg.available && avg.value != null ? <>{avg.value.toFixed(2)}<small>s</small></> : '—'}</span></div>
       <div className="ring-say">
-        <p className="small">{avg.available && avg.value != null ? `RT60 is how long sound takes to fade away in the room. This is its average over the ${avg.n} pitches that could be measured.${left}` : `Not enough pitches could be measured to give an average.${left}`}</p>
-        {low ? <p className="small muted">Deep sounds are often too quiet from a laptop speaker to measure. A quieter room or a louder test sound can help.</p> : null}
+        <p className="small">{avg.available && avg.value != null
+          ? `RT60 is how long sound takes to fade away in the room. ${good} of ${total} pitches were measured well (${RA.MIN_BANDS} are enough). This is the average of ${avg.n === good ? 'them' : `the ${avg.n} the room's target is for`}.`
+          : `Only ${good} of ${total} pitches were measured well, and at least ${RA.MIN_BANDS} are needed. Please measure again.`}</p>
+        {low && !avg.available ? <p className="small muted">Deep sounds are often too quiet from a laptop speaker to measure. A quieter room or a louder test sound can help.</p> : null}
       </div>
     </div>
   );

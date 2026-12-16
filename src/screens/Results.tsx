@@ -1,13 +1,13 @@
-/* Step 6 · Results — the room as measured: one RT60 for the room (its average over the bands the target is set for) and
-   low sounds, voices and high sounds in plain words. Folded under the technical details: RT60 band by band over every
-   measuring position, each position's own values, the decay curves of the latest take, each take, and how each value was
-   calculated. Measured values only; the target is compared in the next step. The room's values are the average over
-   the valid positions (AM.derive.room). */
+/* Step 6 · Results — the room as measured: one RT60 for the room, its average over the bands the target is set for, as soon
+   as three bands were measured well (AM.services.rt60Average). Folded under the technical details: how that average is
+   made up, RT60 band by band over every measuring position, the decay curves of the latest take, each take, and how
+   each value was calculated. Measured values only; the target is compared in the next step. The room's values are the
+   average over the valid positions (AM.derive.room). */
 import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { am, cx, D, DEMO, fmt, MEAS, PROC, RA } from '../lib';
-import type { Average, Ctx, PrimaryAction, Project, SoundGroup, TakeRow } from '../am';
+import { am, D, DEMO, fmt, MEAS, PROC, RA } from '../lib';
+import type { Average, Ctx, PrimaryAction, Project, TakeRow } from '../am';
 import { Btn, Card, Chart, Details, Icon, Kv, KvNote, Legend, Note, NoteActions, NotReliable, Pill, TableWrap, Tag, TechH, type KvRow } from '../ui/kit';
-import { AverageSummary, MeasureCheck } from '../ui/blocks';
+import { AverageSummary } from '../ui/blocks';
 import { ui } from '../lib';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -66,7 +66,6 @@ function sameWarningsOnce(ws: string[]): string[] {
   return out;
 }
 
-const bandsNote = (a: Average) => (!a.available ? 'Not available' : a.partial ? `${a.n} of ${a.total} bands · ${a.missing.map(x => fmt.hz(x.f)).join(', ')} not measured` : `All ${a.total} bands measured`);
 const HeroValue = ({ a, cls, watch }: { a: Average; cls: string; watch?: string }) => (
   <div className={cls} data-watch={watch}>{a.available && a.value != null ? <>{a.value.toFixed(2)}<small>s</small></> : '—'}</div>
 );
@@ -76,18 +75,18 @@ const TAKE_STATUS: Record<string, [string, string]> = { current: ['good', 'Lates
 function Comparison({ p }: { p: Project }) {
   const { rows, spread } = D.takeComparison(p);
   if (rows.length < 2) return null;
-  const f = fmt.hz(DEMO.REFERENCE_BAND);
+  const f = fmt.hz(DEMO.REFERENCE_BAND), short = D.policy(p).short;
   return (
     <>
-      <TechH title="Takes in this project" note={`Each take with its position and the sweep level it was made at: its own ${RA.SHORT} average, and RT60, usable decay, T20 / T30 and r² at ${f}. "In use": the latest valid take at its position, part of the room's values. "—": not available for that take.`} />
+      <TechH title="Takes in this project" note={`Each take with its position and the sweep level it was made at: its own average RT60, and RT60, usable decay, T20 / T30 and r² at ${f}. "In use": the latest valid take at its position, part of the room's values. "—": not available for that take.`} />
       <TableWrap>
         <table className="tbl">
-          <thead><tr><th>Taken</th><th>Position</th><th>Sweep level</th><th>Status</th><th className="r">{`Average ${RA.SHORT}`}</th><th className="r">{`RT60 at ${f}`}</th><th>Method</th><th className="r">Usable decay</th><th className="r">T20 / T30</th><th className="r">r²</th><th className="r">Bands with a value</th><th>Distortion · reason</th></tr></thead>
+          <thead><tr><th>Taken</th><th>Position</th><th>Sweep level</th><th>Status</th><th className="r">Average RT60</th><th className="r">{`RT60 at ${f}`}</th><th>Method</th><th className="r">Usable decay</th><th className="r">T20 / T30</th><th className="r">r²</th><th className="r">Bands with a value</th><th>Distortion · reason</th></tr></thead>
           <tbody>
             {rows.map((r, i) => (
               <tr className={r.status === 'current' ? 'is-ref' : undefined} key={i}>
                 <td>{fmt.when(r.takenAt)}</td><td>{r.position || '—'}</td><td>{ui.levelDb(r.levelDb)}</td><td><Pill tone={TAKE_STATUS[r.status][0]} text={TAKE_STATUS[r.status][1]} /></td>
-                <td className="r">{r.average != null && r.averageBands === RA.SHORT ? fmt.s(r.average) : '—'}</td><td className="r">{r.rt60 != null ? <b>{fmt.s(r.rt60)}</b> : '—'}</td><td>{r.method == null ? '—' : r.method}</td>
+                <td className="r">{r.average != null && r.averageBands ? <>{fmt.s(r.average)}{r.averageBands !== short ? <KvNote>{`over ${r.averageBands}`}</KvNote> : null}</> : '—'}</td><td className="r">{r.rt60 != null ? <b>{fmt.s(r.rt60)}</b> : '—'}</td><td>{r.method == null ? '—' : r.method}</td>
                 <td className="r">{r.decayDb != null ? `${Math.round(r.decayDb)} dB` : '—'}</td>
                 <td className="r">{`${r.t20 != null ? fmt.s(r.t20) : '—'} / ${r.t30 != null ? fmt.s(r.t30) : '—'}`}</td>
                 <td className="r">{r.r2 != null ? r.r2.toFixed(4) : '—'}</td>
@@ -152,7 +151,7 @@ function TakeCard({ p, slide, current }: { p: Project; slide: Slide; current: bo
       </ul>
       {row.rt60 != null ? (
         <div className="take-figs">
-          <div className="take-fig"><span className="label">{`Average, ${RA.SHORT}`}</span><b>{row.average != null && row.averageBands === RA.SHORT ? fmt.s(row.average) : '—'}</b></div>
+          <div className="take-fig"><span className="label">Average RT60</span><b>{row.average != null && row.averageBands ? fmt.s(row.average) : '—'}</b>{row.averageBands && row.averageBands !== D.policy(p).short ? <small>{`over ${row.averageBands}`}</small> : null}</div>
           <div className="take-fig"><span className="label">{`At ${f}`}</span><b>{fmt.s(row.rt60)}</b>{row.method ? <small>{row.method}</small> : null}</div>
         </div>
       ) : null}
@@ -262,29 +261,6 @@ export function TakeDeck({ p }: { p: Project }) {
 
 const POS: Record<string, [string, string, string?]> = { valid: ['good', 'Used', 'check'], waiting: ['neutral', 'Not processed'], invalid: ['critical', 'Not valid', 'x'], failed: ['critical', 'Not used', 'x'] };
 
-/* The three groups side by side, in plain words: which rings the longest and which fades the quickest, worked out from
-   the measured values. A group that could not be measured fully says so instead. */
-function GroupTiles({ groups }: { groups: SoundGroup[] }) {
-  const measured = groups.filter(g => g.value != null);
-  const longest = measured.length > 1 ? measured.reduce((a, b) => (b.value! > a.value! ? b : a)) : null;
-  const quickest = measured.length > 1 ? measured.reduce((a, b) => (b.value! < a.value! ? b : a)) : null;
-  return (
-    <ul className="rs-groups">
-      {groups.map(g => {
-        const miss = !g.missing.length ? null : g.value == null ? 'Could not be measured' : g.id === 'low' && g.missing.includes(125) ? 'Lowest sounds not measured' : 'Part of it not measured';
-        const word = miss || (g === longest ? 'Rings the longest' : g === quickest ? 'Fades the quickest' : 'In between');
-        return (
-          <li className={cx('rs-g', miss ? 'is-warn' : g === longest && 'is-top')} key={g.id} title={g.example}>
-            <span className="rs-gk"><Icon name={g.icon} size={15} sw={2} />{g.label}</span>
-            <span className="rs-gv">{g.value != null ? <>{g.value.toFixed(2)}<small>s</small></> : '—'}</span>
-            <span className="rs-gw">{word}</span>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
 export function ResultsScreen({ ctx }: { ctx: Ctx }) {
   const p = ctx.project, res = D.measured(p) as any, room = D.room(p) as any;
   if (!res || !room) return <Note tone="warn">There is no valid measurement yet. Go back to Processing.</Note>;
@@ -292,19 +268,19 @@ export function ResultsScreen({ ctx }: { ctx: Ctx }) {
   const sel = res.bands.find((b: any) => b.f === ctx.state.ui.band && b.curve) || ref;
   const change = D.noiseChange(p);
   const s = D.positions(p), pol = D.policy(p), here = D.positionOf(res);
-  // Two averages: over the bands the room's criterion sets (what the target is checked on: the headline), and over all bands.
-  const avg = D.averageRT60(p), sm = D.summaryRT60(p), rh = room.headline;
+  // One average: over the bands the room's target is set for. It is the room's RT60, and what the next step compares.
+  const sm = D.summaryRT60(p), rh = room.headline;
   const where = `${s.count} position${s.count > 1 ? 's' : ''}`;
   const nx = s.next ? s.rows.find(r => r.id === s.next) : null;
   const used: string[] = room.positions.map((x: any) => x.id);
-  const fit = sel.fit, mult = sel.path ? PROC.FACTOR[sel.path] : null, groups = D.soundGroups(p) || [];
+  const fit = sel.fit, mult = sel.path ? PROC.FACTOR[sel.path] : null;
   const direct = am.analysis.CRITERIA.decay.directAllowanceDb;
   const unreliable = room.bands.filter((b: any) => b.rt60 == null);
   const partialBands = room.bands.filter((b: any) => b.n < b.of && b.n > 0);
   const later = D.laterTakes(p);
-  const say = !sm.available ? `${sm.reason || ''} Without it the room cannot be assessed against its target.`
-    : `How long sound rings in this room before it fades away: ${sm.total === 1 ? `its value at ${pol.short}, the pitch` : `its average over ${pol.short}, the pitches`} the target is set for${sm.partial ? ` (${sm.missing.map(x => fmt.hz(x.f)).join(' and ')} could not be measured, so ${sm.missing.length > 1 ? 'they are' : 'it is'} left out)` : ''}.`;
-  const techSummary = `Show the technical details: all-band average ${avg.available && avg.value != null ? fmt.s(avg.value) : 'not available'}, ${fmt.hz(rh.f)} ${fmt.s(rh.rt60)}, each position and each take`;
+  const good = room.bands.length - unreliable.length;
+  const say = !sm.available ? `${sm.reason || ''} Please measure again: without it the room cannot be assessed against its target.`
+    : `How long sound rings in this room before it fades away. ${good} of ${room.bands.length} pitches were measured well (${RA.MIN_BANDS} are enough), and this is the average of ${sm.n === good ? 'them' : `the ${sm.n} the target is for`}.`;
 
   return (
     <>
@@ -321,7 +297,7 @@ export function ResultsScreen({ ctx }: { ctx: Ctx }) {
         : <Note tone="warn" key={i}><b>{`Your latest take (${fmt.when(k.takenAt)}) gave no value${k.kind === 'failed' ? ': it could not be analysed' : ''}.`}</b>{` ${k.reason || ''} Shown: the valid takes, the latest from ${fmt.when(res.takenAt)}.`}</Note>))}
       {change != null ? <Note tone="warn"><b>The background has changed.</b>{` The latest noise measurement is ${Math.abs(change)} dB ${change > 0 ? 'louder' : 'quieter'} than when this RT60 was measured. Measure again to confirm it.`}</Note> : null}
 
-      {/* One RT60 for the room, three plain groups, the rest folded away. */}
+      {/* One RT60 for the room, the rest folded away. */}
       <section className="card rs-hero" aria-label="RT60 of the room">
         <div className="rs-top">
           <div className="rs-main">
@@ -331,44 +307,35 @@ export function ResultsScreen({ ctx }: { ctx: Ctx }) {
           {s.complete ? <Pill tone="good" icon="check" text={`Measured at ${where}`} /> : <Pill tone="warn" icon="pin" text={`Incomplete: ${s.count} of ${s.required} positions`} />}
         </div>
         <p className="rs-say">{say}</p>
-        <GroupTiles groups={groups} />
         {/* Re-checking the room: any measured position can be measured again, as often as wanted (Acoustic Measurement). */}
         <div className="rs-recheck">
           <span className="small muted">Re-check the room:</span>
           {s.rows.filter(r => r.status !== 'not-measured' && r.status !== 'waiting').map(r => <Btn action="remeasure" value={r.id} size="sm" icon="mic" key={r.id}>{`Measure ${r.id} again`}</Btn>)}
         </div>
 
-        <Details id="results-tech" summary={techSummary}>
-          <TechH title={`Two averages, over ${where}`} />
-          <div className="hero-two">
-            <div className="h2"><span className="h2-k">{pol.label}</span><HeroValue a={sm} cls="hero-v hero-v2" /><span className="h2-s">{sm.available ? `What the target is checked on · ${bandsNote(sm).toLowerCase()}` : 'Not available'}</span></div>
-            <div className="h2"><span className="h2-k">{`All bands, ${RA.SHORT}`}</span><HeroValue a={avg} cls="hero-v hero-v2" watch="avg-headline" /><span className="h2-s">{bandsNote(avg)}</span></div>
-          </div>
+        <Details id="results-tech" summary="Show the technical details: each pitch, each position and each take">
+          <TechH title="How the average is worked out" note={`Over ${where}. The pitches are those this room's target is set for (${pol.short}, ${pol.criterion || "the app's default"}).`} />
+          <AverageSummary avg={sm} />
           <div className="hero-pills">
-            {sm.available ? null : <Pill tone="warn" text="No summary" icon="alert" />}
+            {sm.available ? null : <Pill tone="warn" text="No average" icon="alert" />}
             {room.status === 'warning' ? <Pill tone="warn" text="With warnings" icon="alert" /> : <Pill tone="good" text="Valid" icon="seal" />}
             <Pill tone="neutral" text={rh.rt60 != null ? `${rh.quality} · ${rh.confidence.toLowerCase()} confidence at ${fmt.hz(rh.f)}` : `No value at ${fmt.hz(rh.f)}`} />
           </div>
-          <p className="small muted">{sm.available
-            ? `The first covers the bands this room's target is set for (${pol.criterion || "the app's default"}), and is compared with it in the next step. The second covers every band. Each is the average of the positions, band by band; each position's own values are below.`
-            : "Each is the average of the positions, band by band; each position's own values are below."}</p>
-
           <TechH title={`RT60 by octave band, average over ${where}`} />
           <Chart type="bands" cls="chart-compact" spec={{ line: true, series: [{ label: 'Measured RT60', kind: 'measured', values: room.bands.map((b: any) => b.rt60) }], unit: 's', label: room.referenceBand, height: 190, yTitle: 'RT60 (s)', aria: 'Measured RT60 by octave band, averaged over the positions', missingText: 'not reliable' }} height={190} />
-          <AverageSummary avg={avg} />
           {unreliable.length ? <><p className="small muted">Bands without a value could not be measured reliably at any position:</p><ul className="bullets small">{unreliable.map((b: any) => <li key={b.f}><b>{`${fmt.hz(b.f)}:`}</b>{` ${b.reason || 'Not reliable'}`}</li>)}</ul></> : null}
 
           <TechH title={`Measured at ${where}`} note={`The room's values are the average of the valid positions, band by band. At least ${s.required} are needed.`} />
           <TableWrap>
             <table className="tbl">
-              <thead><tr><th>Position</th><th className="r">{pol.short}</th><th className="r">All bands</th><th>Status</th></tr></thead>
+              <thead><tr><th>Position</th><th className="r">Average RT60</th><th>Status</th></tr></thead>
               <tbody>
                 {s.rows.filter(r => r.status !== 'not-measured').map(r => {
-                  const pr = r.result, a = pr ? RA.ofBands(pr, pol.primary) : null, all = pr ? RA.of(pr) : null, w = POS[r.status];
+                  const pr = r.result, a = pr ? RA.ofBands(pr, pol.primary) : null, w = POS[r.status];
                   return (
                     <tr className={pr && pr.recordingId === res.recordingId ? 'is-ref' : undefined} key={r.id}>
                       <td><b>{r.id}</b>{' '}<span className="muted">{r.name}</span></td>
-                      <td className="r">{a && a.available ? fmt.s(a.value) : '—'}</td><td className="r">{all && all.available ? fmt.s(all.value) : '—'}</td>
+                      <td className="r">{a && a.available ? fmt.s(a.value) : '—'}</td>
                       <td>{w ? <Pill tone={w[0]} text={w[1]} icon={w[2]} /> : <Pill tone="neutral" text="Not measured" />}{r.issue ? <KvNote>{r.issue.reason || ''}</KvNote> : null}</td>
                     </tr>
                   );
@@ -394,8 +361,6 @@ export function ResultsScreen({ ctx }: { ctx: Ctx }) {
           </TableWrap>
           {partialBands.length ? <p className="small muted">{partialBands.map((b: any) => `${fmt.hz(b.f)}: ${b.notes[0] || ''}`).join(' ')}</p> : null}
 
-          <TechH title="Can you trust this measurement?" />
-          <MeasureCheck groups={groups} />
           <TechH title={`Latest take (${here}): decay curve at ${fmt.hz(sel.f)}`} note="The band-filtered impulse response and its backward-integrated decay." />
           <div className="chips">
             {res.bands.map((b: any) => <button type="button" className="chip" key={b.f} data-action="band" data-value={String(b.f)} aria-pressed={b.f === sel.f} disabled={b.curve ? undefined : true} title={b.rt60 == null ? b.reason || 'Not reliable' : ''}>{fmt.hz(b.f)}</button>)}

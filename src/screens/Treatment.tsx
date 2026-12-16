@@ -8,7 +8,7 @@ import { MountArt, RoomPreview, SolutionArt } from '../ui/solutions';
 import { createRoom3D, type Piece3D, type Room3D, type View3D } from '../ui/room3d';
 import { BOX, snapshotOf } from '../ui/roomSnapshot';
 import { lookOf } from '../ui/looks';
-import { AmountSlider, amountWords, Btn, Card, Chart, CoverageWarning, Icon, Kv, KvNote, Legend, More, Note, Pill, ResultPill, SelectInput, soundsAdvice, soundsText, SubH, TableWrap, whereWords } from '../ui/kit';
+import { AmountSlider, amountWords, Btn, Card, Chart, CoverageWarning, Icon, Kv, KvNote, Legend, More, Note, NoteActions, Pill, ResultPill, SelectInput, SubH, TableWrap, whereWords } from '../ui/kit';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const variantText = (p: any) => [p.category, p.finish, p.gsm.raw && `${p.gsm.raw} GSM`, p.thickness.raw && `${p.thickness.raw} mm`, p.size.raw].filter(Boolean).join(' · ');
@@ -341,6 +341,18 @@ function ProductDetails({ sel, refBand }: { sel: any; refBand: number }) {
   );
 }
 
+const many = (q: number | null, m2: number) => (q != null ? `${q} panel${q === 1 ? '' : 's'} (${fmt.m2(m2)})` : fmt.m2(m2));
+/* Another product that reaches the target where this one cannot, or with far less of it (AM.derive.betterProduct). */
+function BetterNote({ p, sel }: { p: Project; sel: any }) {
+  const x = D.betterProduct(p) as any;
+  if (!x) return null;
+  if (x.kind === 'none') return <Note tone="info">No single product in the list reaches this target on its own here. Combine two products.</Note>;
+  return (
+    <Note tone="info" icon="seal"><b>{x.kind === 'less' ? 'Another product does it with less.' : 'Another product can reach the target.'}</b>{` ${x.name}${x.version ? `, ${x.version}` : ''}: ${many(x.quantity, x.areaM2)} on ${x.where === 'Ceiling' ? 'the ceiling' : x.where === 'Walls' ? 'the walls' : x.where}${x.kind === 'less' ? `, instead of ${many(sel.mode === 'units' ? x.insteadOf.quantity : null, x.insteadOf.areaM2)}` : ''}.${x.soft ? ' It is a soft board, not a finished panel.' : ''}`}
+      <NoteActions><Btn action="useBetter" value={`${x.productId}|${x.where}`} size="sm" cls="btn-wrap">Use it instead</Btn></NoteActions></Note>
+  );
+}
+
 /* ---------- the treatment plan: every item on its own, then combined ---------- */
 function PlanCard({ p, plan, pred, a, sel }: { p: Project; plan: any; pred: any; a: any; sel: any }) {
   // α and added absorption are shown at the reference band (product data, one band); every predicted RT60 is the average.
@@ -355,9 +367,10 @@ function PlanCard({ p, plan, pred, a, sel }: { p: Project; plan: any; pred: any;
       {pred ? (
         <div className="plan-total">
           <span>{n > 1 ? 'All products together' : 'With this product'}</span>
-          <span className="plan-rt"><span className="small muted">{`RT60, average ${SHORT}`}</span>{` ${fmt.s(pred.measured)} `}<Icon name="arrowR" size={15} sw={2} />{' '}<b className="plan-pred" data-watch="plan-pred">{fmt.s(pred.predicted)}</b><ResultPill v={pred.verdict} st={pred.predictedStatus || acoustics.classify(pred.predicted, a.target)} /></span>
+          <span className="plan-rt"><span className="small muted">Average RT60</span>{` ${fmt.s(pred.measured)} `}<Icon name="arrowR" size={15} sw={2} />{' '}<b className="plan-pred" data-watch="plan-pred">{fmt.s(pred.predicted)}</b><ResultPill st={pred.predictedStatus || acoustics.classify(pred.predicted, a.target)} /></span>
         </div>
       ) : D.overfill(p) ? null : <Note tone="info">{D.planProblem(p) || 'Choose a tested configuration for each product to see the combined result.'}</Note>}
+      <BetterNote p={p} sel={sel} />
       {/* Each product in one line: what, how mounted, how much, where. */}
       <ul className="plan-list">
         {items.map(it => (
@@ -372,7 +385,7 @@ function PlanCard({ p, plan, pred, a, sel }: { p: Project; plan: any; pred: any;
         ))}
       </ul>
       <CoverageWarning cov={D.coverage(p)} />
-      <div className="sol-results"><Btn action="continue" variant="primary" iconAfter="arrowR">See predicted result</Btn><span className="small muted">Shows the RT60 after treatment, band by band, against the target.</span></div>
+      <div className="sol-results"><Btn action="continue" variant="primary" iconAfter="arrowR">See predicted result</Btn><span className="small muted">Shows the average RT60 after treatment, against the target.</span></div>
       <More summary="Show the calculation">
       {pred ? <p className="small">{`${ui.planText(plan.complete)} adds ${fmt.m2(h.addedA)} of absorption at ${fmt.hz(h.f)}, and absorption in every band.`}</p> : null}
       <TableWrap>
@@ -438,7 +451,7 @@ function PlanCard({ p, plan, pred, a, sel }: { p: Project; plan: any; pred: any;
             </tbody>
           </table>
         </TableWrap>
-        <p className="small">{`Average RT60 over ${RA.describe(pred.measuredAverage)}, ${SHORT}: measured ${fmt.s(pred.measured)}, predicted ${fmt.s(pred.predicted)} with all products. This average is a summary: the verdict judges every band on its own.`}</p>
+        <p className="small">{`Average RT60 over ${RA.describe(pred.measuredAverage)}, ${SHORT}: measured ${fmt.s(pred.measured)}, predicted ${fmt.s(pred.predicted)} with all products. The average is what the verdict compares with the target.`}</p>
         <p className="small muted">Each product adds its own area × its own octave-band α in every band (the mean of its tested one-third-octave values in that octave, at most 1.00). Where Room Setup says what finish it covers, that finish's own absorption on the same area is replaced, not counted twice: area × (α − finish α). The plan adds them up: RT60 = 0.161 × V ÷ (A₀ + ΣΔA). A band where any product has no tested α is not predicted.</p>
       </> : null}
       </More>
@@ -563,22 +576,33 @@ function PlanRoom({ p, sel, cov }: { p: Project; sel: any; cov: any }) {
   );
 }
 
+/* How safe the amount is: the average after treatment against the target's limit (AM.derive.headroom). */
+const fine = (x: any) => (Math.abs(x.by) < 0.01 ? [`${x.value.toFixed(3)} s`, `${x.max.toFixed(3)} s`] : [fmt.s(x.value), fmt.s(x.max)]);
+function AmountAdvice({ p, auto }: { p: Project; auto: boolean }) {
+  const room = D.headroom(p);
+  if (!room) return null;
+  return room.tight
+    ? <Note tone="warn"><b>It only just passes.</b>{` The average would be ${fine(room)[0]}, and the limit is ${fine(room)[1]}. A real room can differ by more than that. ${auto ? 'Much more of this product would be needed to be safe, so another product or mounting is better.' : 'Use a little more to be safe.'}`}</Note>
+    : <p className="small muted">{`Safety margin: the average would be ${fmt.s(room.value)}, and the limit is ${fmt.s(room.max)}.`}</p>;
+}
+
 function AmountCard({ p, sel, pred, a }: { p: Project; sel: any; pred: any; a: any }) {
   const title = 'How much to put up', sub = 'The app sets it for this room. Move the bar to see what more or less would do.';
   if (!sel.complete) return <Card title={title} sub={sub}><Note>Choose how it is mounted first.</Note></Card>;
   const amt = D.autoAmount(p, sel) as any, auto = D.isAutoAmount(p, sel), multi = D.treatmentPlan(p).complete.length > 1;
   const x = pred && pred.items.find((i: any) => i.id === sel.id), cov = D.coverage(p, sel.placement)[0], goal = amt ? amt.goal : null;
-  const under = SURF.coveredBy(p.room, sel.placement), f0 = pred && pred.headline ? pred.headline.f : DEMO.REFERENCE_BAND, SHORT = D.policy(p).short;
+  const under = SURF.coveredBy(p.room, sel.placement), f0 = pred && pred.headline ? pred.headline.f : DEMO.REFERENCE_BAND;
   const covers = under.known
     ? `It covers the finish of ${under.names.join(', ')} (α ${under.alpha[DEMO.REFERENCE_BAND].toFixed(2)} at ${fmt.hz(DEMO.REFERENCE_BAND)}, from Room Setup), whose own absorption on this area is replaced, not counted twice.`
-    : `The finish there is not complete in Room Setup (${under.why || 'not set'}), so its own absorption is not subtracted: the prediction may overstate the effect a little.`;
+    : `The finish there is not complete in Room Setup (${under.why || 'not set'}), so it is taken to absorb as much as the room does on average (the room's measured absorption ÷ its surface, at each band).`;
   const sizeOptions = sel.sizes.map((o: any) => ({ value: String(o.index), label: o.label }));
   const v = pred && pred.verdict, st = pred ? pred.predictedStatus : null;
   // The result in everyday words: meets the target, or what would still be wrong and what would help.
   const verdict = !pred ? null
-    : st === 'within' ? <p className="auto-say is-good"><Icon name="seal" size={16} sw={2.2} />{`${multi ? 'With the whole plan the room' : 'The room'} meets the target ${v && v.complete === false ? 'where measured (not every band it is judged in has a value).' : 'in every band.'}`}</p>
-      : st === 'below' && a.status === 'below' ? <p className="auto-say">The room was already below the target, so it would become drier still. Treatment is not recommended.</p>
-        : v ? <p className="auto-say">{`Not fully there: ${soundsText(v.above.map((r: any) => r.f), v.below.map((r: any) => r.f)) || "the room's average RT60 is outside the range"}. ${st === 'below' ? 'Use less of it.' : soundsAdvice(v.above.map((r: any) => r.f), v.below.map((r: any) => r.f))}`}</p> : null;
+    : st === 'within' ? <p className="auto-say is-good"><Icon name="seal" size={16} sw={2.2} />{`${multi ? 'With the whole plan the room' : 'The room'} meets the target.`}</p>
+      : st === 'below' && a.status === 'below' ? <p className="auto-say">{`The room ${a.verdict.dry ? 'is too dry already' : 'was already below the target'}, so it would become drier still. Treatment is not recommended.`}</p>
+        : v && v.dry && st === 'below' ? <p className="auto-say">{`Too much: the average would be ${fmt.s(v.dry.value)}, below ${fmt.s(v.dry.level)}, and the room would feel lifeless. Use less of it.`}</p>
+        : v ? <p className="auto-say">{`Not there yet: the average would be ${fmt.s(pred.predicted)}, ${st === 'below' ? 'below the target range. Use less of it.' : `above the ${fmt.s(a.target.max)} limit. Use more of it, add a second product, or choose another mounting.`}`}</p> : null;
   const amountNote = !amt ? null
     : !amt.needed && amt.areaM2 === 0 ? 'The room already meets the target, so the app suggests none. Move the bar to see what some would do.'
       : amt.areaM2 === 0 && D.treatmentPlan(p).complete.length > 1 ? 'With your other products the room needs none of this one, so the app suggests none. Move the bar to use some anyway, or remove it.'
@@ -591,9 +615,10 @@ function AmountCard({ p, sel, pred, a }: { p: Project; sel: any; pred: any; a: a
         <AmountSlider p={p} sel={sel} keyName="edit" />
         <div className="auto-use">{auto ? <Pill tone="neutral" text="Set by the app" icon="seal" /> : <><Pill tone="neutral" text="Set by you" /><Btn action="useAutoAmount" value={sel.id} size="sm" cls="btn-wrap">Go back to the app's amount</Btn></>}</div>
         {amountNote ? <p className="small muted">{amountNote}</p> : null}
-        {pred ? <div className="auto-result"><span className="small muted">{`RT60, average ${SHORT}`}</span><span className="auto-rt">{fmt.s(pred.measured)}<Icon name="arrowR" size={16} sw={2} /><b className="plan-pred" data-watch="amount-pred">{fmt.s(pred.predicted)}</b></span><ResultPill v={v} st={st} /></div>
+        {pred ? <div className="auto-result"><span className="small muted">Average RT60</span><span className="auto-rt">{fmt.s(pred.measured)}<Icon name="arrowR" size={16} sw={2} /><b className="plan-pred" data-watch="amount-pred">{fmt.s(pred.predicted)}</b></span><ResultPill st={st} /></div>
           : <Note tone="info">{D.planProblem(p) || 'The result appears once the plan is complete.'}</Note>}
         {verdict}
+        <AmountAdvice p={p} auto={auto} />
       </div>
       <More summary="More options: panel size, where it goes">
         <div className="stack-sm">
@@ -610,10 +635,9 @@ function AmountCard({ p, sel, pred, a }: { p: Project; sel: any; pred: any; a: a
           [`Added absorption at ${fmt.hz(f0)}`, x && isNum(x.addedA) ? fmt.m2(x.addedA) : '—'],
           // The amount the app sets (its plan, within the free surface, in whole panels) and whether it meets the target;
           // then what meeting it would take of this product alone, which can be more than the surface allows.
-          amt ? ['The app’s amount', `${amt.mode === 'units' && amt.quantity != null ? `${amt.quantity} panels, ` : ''}${fmt.m2(amt.areaM2)}: ${amt.meets ? `meets the target in every band ${D.policy(p).judgedShort}` : amt.capped ? 'all the free surface it can have here; the target is not reached' : 'the closest to the target the plan gets'}`] : null,
-          goal ? ['To meet the target with this product alone', goal.meetsBands ? `${goal.units != null ? `${goal.units} panels, ` : ''}${fmt.m2(goal.areaM2)}${amt && isNum(amt.availableM2) && goal.areaM2 > amt.availableM2 + 1e-9 ? `, more than the ${fmt.m2(amt.availableM2)} free where it goes` : ''}`
-            : goal.wholePanels === false ? `no whole number of panels keeps every band ${D.policy(p).judgedShort} within its limits`
-              : `not possible: the amount that brings the average to ${fmt.s(TGT.aim(a.target))} leaves ${fmt.hzList(goal.above)}${goal.above.length && goal.below.length ? ' above, ' : goal.above.length ? ' above' : ''}${goal.below.length ? `${fmt.hzList(goal.below)} below` : ''} their limits`] : null,
+          amt ? ['The app’s amount', `${amt.mode === 'units' && amt.quantity != null ? `${amt.quantity} panels, ` : ''}${fmt.m2(amt.areaM2)}: ${amt.meets ? 'meets the target' : amt.capped ? 'all the free surface it can have here; the target is not reached' : 'the closest to the target the plan gets'}`] : null,
+          goal ? ['The least that meets the target with this product alone', goal.meets ? `${goal.units != null ? `${goal.units} panels, ` : ''}${fmt.m2(goal.areaM2)}${amt && isNum(amt.availableM2) && goal.areaM2 > amt.availableM2 + 1e-9 ? `, more than the ${fmt.m2(amt.availableM2)} free where it goes` : ''}`
+            : 'no whole number of panels brings the average inside the range'] : null,
         ]} />
         <p className="small muted">{covers}</p>
       </More>
@@ -627,43 +651,33 @@ export function TreatmentScreen({ ctx }: { ctx: Ctx }) {
   if (!a.available) return <Note tone="warn" icon="alert"><b>Treatment needs the room's average RT60, which this measurement does not have.</b>{` ${a.reason || ''} Measure again in Acoustic Measurement.`}</Note>;
   const plan = D.treatmentPlan(p) as any, sel = D.treatmentSelection(p) as any, pred = D.prediction(p) as any;
   // Sabine's equivalent absorption for the average RT60: what reaching the target needs, and what the plan adds.
-  const need = D.absorptionGap(p) || 0, SHORT = a.policy.short;
+  const need = D.absorptionGap(p) || 0;
   const added = pred ? acoustics.absorptionFromRT(g.V, pred.predicted) - acoustics.absorptionFromRT(g.V, pred.measured) : 0, share = need > 0 ? added / need : 0;
   const removed = ctx.state.ui.removed as { no: number; name: string } | null | undefined;
   return (
     <>
-      {/* Chosen by the verdict (every judged band), not by the average alone. */}
+      {/* The room's average against the target's aim. */}
       {a.status === 'above' && need > 0.05 ? (
-        <Card icon="gauge" title="The goal" sub={`RT60, average ${SHORT}`} cls="card-need">
+        <Card icon="gauge" title="The goal" sub="Average RT60 of the room" cls="card-need">
           <div className="need">
             <div className="need-v"><span className="stat-v">{TGT.aim(a.target).toFixed(2)}<small>s</small></span><span className="small muted">{`${a.target.preferred != null ? `the preferred RT60 (range ${TGT.rangeText(a.target)})` : `the ${fmt.s(a.target.max)} limit`}, from ${fmt.s(a.rt)} now`}</span></div>
             <div>
               <div className={share >= 1 && !(pred && pred.predictedStatus === 'above') ? 'meter good' : 'meter'}><i style={{ width: `${Math.min(1, Math.max(0, share)) * 100}%` }} /></div>
               <div className="need-cap">{pred
-                // The meter is the average only. Where the average gets there but a band still rings too long (the
-                // prediction's own verdict), it says so, so "100 %" never stands next to "Still too echoey".
-                ? share >= 1 && (pred.predictedStatus === 'above' || pred.predictedStatus === 'below')
-                  ? <span>{(() => {
-                    const many = plan.complete.length > 1, v = pred.verdict || {}, up = (v.above || []).map((r: any) => r.f), down = (v.below || []).map((r: any) => r.f);
-                    const low = isNum(a.target.min) && isNum(pred.predicted) && pred.predicted < a.target.min - 1e-9;
-                    const avg = low ? `${many ? 'These products take' : 'This product takes'} the average to ${fmt.s(pred.predicted)}, below the target range` : `${many ? 'These products bring' : 'This product brings'} the average to the target`;
-                    const bands = [up.length ? `${fmt.hzList(up)} still ring${up.length > 1 ? '' : 's'} too long` : '', down.length ? `${fmt.hzList(down)} become${down.length > 1 ? '' : 's'} too dry` : ''].filter(Boolean).join(' and ');
-                    return `${avg}${bands ? `, but ${bands}` : low ? '' : ', but not every band meets it'}. ${low ? 'Use less of it, or see your selection below.' : 'See your selection below.'}`;
-                  })()}</span>
+                ? pred.predictedStatus === 'below'
+                  ? <span>{`${plan.complete.length > 1 ? 'These products take' : 'This product takes'} the average to ${fmt.s(pred.predicted)}, below the target range. Use less of it.`}</span>
                   : <><span>{plan.complete.length > 1 ? 'These products get the room' : 'This product gets the room'}</span><span>{`${fmt.pct(Math.min(1, share))} of the way`}</span></>
                 : <span>{plan.items.length ? D.planProblem(p) || 'Complete the plan to see how far it gets.' : 'Choose a product: the app works out how it is mounted and how much is needed.'}</span>}</div>
             </div>
           </div>
-          <More summary="Show the calculation"><p className="small muted">{`Simplified Sabine estimate from the average RT60: about ${need.toFixed(1)} m² more absorption brings it from ${fmt.s(a.rt)} to ${fmt.s(TGT.aim(a.target))}${pred ? `; the plan adds the equivalent of ${added.toFixed(1)} m²` : ''}. The amount the app suggests is worked out band by band, so every band is checked, not only this average.`}</p></More>
+          <More summary="Show the calculation"><p className="small muted">{`Simplified Sabine estimate from the average RT60: about ${need.toFixed(1)} m² more absorption brings it from ${fmt.s(a.rt)} to ${fmt.s(TGT.aim(a.target))}${pred ? `; the plan adds the equivalent of ${added.toFixed(1)} m²` : ''}. The app works the plan out in each band and compares the average of them with the target.`}</p></More>
         </Card>
       ) : a.status === 'above'
-        // The average is at the aim already, but a band rings longer than its limit.
-        ? <Note tone="warn">{a.verdict.above.length
-          ? `The average over ${SHORT} is already at the target, but ${fmt.hzList(a.verdict.above.map((r: any) => r.f))} ring${a.verdict.above.length > 1 ? '' : 's'} longer than allowed. Choose a product that absorbs most in ${a.verdict.above.length > 1 ? 'those bands' : 'that band'}; the amount suggested below meets every band where one can.`
-          : `The average over ${SHORT} is already at the target, but the room does not meet it in every band it is judged in (see Acoustic Assessment). The amount suggested below meets every band where one can.`}</Note>
+        // The average is over the limit by next to nothing: there is no amount of absorption to show a goal for.
+        ? <Note tone="warn">The average is just over the target. A small amount of treatment brings it inside.</Note>
         : a.status === 'below'
-          ? <Note tone="warn">The room is below the target range. Adding absorption would make it drier still, so treatment is not recommended. You can continue without it.</Note>
-          : <Note tone="good">{`The room already meets the target ${a.verdict.complete ? 'in every band it is judged in' : 'where measured (not every band it is judged in has a value)'}. Treatment is optional: continue without it, or choose a product to explore.`}</Note>}
+          ? <Note tone="warn">{`${a.verdict.dry ? `The room is too dry already: its average is below ${fmt.s(a.verdict.dry.level)}` : 'The room is below the target range'}. Adding absorption would make it drier still, so treatment is not recommended. You can continue without it.`}</Note>
+          : <Note tone="good">The room already meets the target. Treatment is optional: continue without it, or choose a product to explore.</Note>}
       {removed ? <div className="undo-bar" role="status"><Icon name="trash" size={15} sw={1.9} /><span>{`Removed #${removed.no} ${removed.name} from the plan.`}</span><Btn action="undoRemove" size="sm">Undo</Btn></div> : null}
       {plan.items.length ? <PlanCard p={p} plan={plan} pred={pred} a={a} sel={sel} /> : null}
       <Explorer ctx={ctx} />

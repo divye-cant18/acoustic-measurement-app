@@ -6,7 +6,8 @@
                                       floor: { type, other }, ceiling: { type, other } } } }
      #from=estimate                 the switch was pressed with no room open
    The room becomes a new measurement, filled in through Room Setup's own actions (as the voice confirm card fills it),
-   so every value is checked the same way and anything this app does not know is left out. The project keeps where it
+   so every value is checked the same way. An industry, room type or activity this app does not have is kept as it was
+   said (room.handoff) and Room Setup asks the rep to choose; it is never replaced by a guess. The project keeps where it
    came from (room.estimateBack), so the Estimate switch returns to that room in Lighter. Nothing is sent anywhere.
 
    AM.services.handoff:
@@ -51,6 +52,13 @@
     if (room().industry && D.roomTypesFor(room().industry).includes(r.type)) A.setType(ctx(), r.type);
     if (room().type === D.OTHER_TYPE && r.typeOther) S.set('room.typeOther', text(r.typeOther, 80));
     if (room().type && AM.services.target.knownUses(room().type).includes(r.use)) S.set('room.use', r.use);
+    // What this app does not have is kept as it was said (room.handoff): Room Setup shows it and asks the rep to choose.
+    // An activity it does not have is left open, not replaced by the first one of the list: it decides the target.
+    const said = {}, type = (r.type === D.OTHER_TYPE && text(r.typeOther, 80)) || text(r.type, 80), use = text(r.use, 80);
+    if (text(r.industry, 80) && !room().industry) said.industry = text(r.industry, 80);
+    if (type && !room().type) said.type = type;
+    if (use && room().use !== use) { said.use = use; if (room().use) S.set('room.use', ''); }
+    if (Object.keys(said).length) S.set('room.handoff', said);
 
     const name = text(r.name, 80);
     if (name) S.set('room.name', name);
@@ -81,7 +89,7 @@
 
     const back = safeBack(data && data.back);
     if (back) S.set('room.estimateBack', back);
-    S.toast(`${room().name || 'The room'} came from the estimate. Check Room Setup, then measure.`);
+    S.toast(`${room().name || 'The room'} came from the estimate. ${Object.keys(said).length ? 'Room Setup needs a choice from you: see the note there.' : 'Check Room Setup, then measure.'}`);
   }
 
   // Where this tab came from: Lighter's page just before this one in the browser's history. While nothing else has been

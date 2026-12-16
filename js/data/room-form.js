@@ -135,7 +135,7 @@
   const QUESTIONS = [
     { id: 'seats', label: 'Seats or places the room is laid out for', kind: 'int', industries: [I.corporate, I.education, I.hospitality, I.auditoriums] },
     { id: 'calls', label: 'Video calls in this room', kind: 'choice', options: ['Often', 'Sometimes', 'Never'], industries: [I.corporate, I.education],
-      types: ['Conference room', 'Meeting room', 'Boardroom', 'Private office', 'Training room', 'Classroom', 'Lecture hall'] },
+      types: ['Conference room', 'Meeting room', 'Boardroom', 'Private office', 'Training room', 'Classroom', 'Coaching / tuition room', 'Lecture hall'] },
     { id: 'hearing', label: 'Learners with hearing needs, or learning in a second language', kind: 'choice', options: ['Yes', 'No', 'Not sure'], industries: [I.education],
       hint: 'If yes, “Inclusive teaching” as the main activity gives the stricter target made for this.' },
     { id: 'studioRole', label: 'The room’s role in the studio', kind: 'choice', options: ['Live or recording room', 'Control or mixing room', 'Vocal or instrument booth', 'Rehearsal room', 'Several of these'], industries: [I.studios] },
@@ -378,7 +378,7 @@
   const ROOM_MATERIALS = {
     'Conference room': P.meeting, 'Meeting room': P.meeting, 'Boardroom': P.meeting, 'Private office': P.office, 'Open-plan office': P.openPlan,
     'Reception area': P.reception, 'Training room': P.training, 'Staff canteen': P.canteen,
-    'Classroom': P.classroom, 'Lecture hall': P.lecture, 'Library': P.library, 'Music room': P.music, 'Sports hall': P.sports, 'Gymnasium': P.gym,
+    'Classroom': P.classroom, 'Coaching / tuition room': P.classroom, 'Lecture hall': P.lecture, 'Library': P.library, 'Music room': P.music, 'Sports hall': P.sports, 'Gymnasium': P.gym,
     'Recording studio': P.studio, 'Control room': P.studio, 'Home studio': P.homeStudio, 'Rehearsal room': P.music,
     'Restaurant': P.restaurant, 'Café': P.restaurant, 'Bar': P.restaurant, 'Banquet hall': P.banquet, 'Hotel lobby': P.lobby,
     'Consultation room': P.health, 'Waiting area': P.health, 'Patient room': P.health, 'Therapy room': P.therapy,

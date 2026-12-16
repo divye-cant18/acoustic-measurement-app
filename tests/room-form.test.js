@@ -64,27 +64,42 @@
     status('Industries…');
     {
       const names = D.INDUSTRIES.map(i => i.name);
-      const want = ['Corporate offices and meeting rooms', 'Education and training facilities', 'Recording and music studios', 'Hospitality and restaurants', 'Healthcare facilities',
-        'Auditoriums and performance spaces', 'Industrial and commercial facilities', 'Residential spaces', 'Government and civic', 'Transport', 'Sports and recreation', 'Other / custom industry'];
-      check('The nine industries of the brief and the three added from the Vicoustic room list, in order', json(names) === json(want), names.join(' · '));
-      check('Every industry offers "Other" as a room type; the custom industry offers only it',
-        D.INDUSTRIES.every(i => i.types[i.types.length - 1] === 'Other') && json(D.roomTypesFor('Other / custom industry')) === json(['Other']), D.INDUSTRIES.map(i => i.types.length).join(', '));
+      // The app's scope (14 December 2026): only the everyday rooms it is made for are offered, in these six industries.
+      const want = ['Corporate offices and meeting rooms', 'Education and training facilities', 'Recording and music studios', 'Hospitality and restaurants', 'Healthcare facilities', 'Residential spaces'];
+      const offeredTypes = Object.fromEntries(D.INDUSTRIES.map(i => [i.name, i.types]));
+      const wantTypes = {
+        'Corporate offices and meeting rooms': ['Conference room', 'Meeting room', 'Boardroom', 'Private office', 'Open-plan office', 'Training room'],
+        'Education and training facilities': ['Classroom', 'Coaching / tuition room', 'Training room'],
+        'Recording and music studios': ['Recording studio', 'Control room', 'Home studio'],
+        'Hospitality and restaurants': ['Café', 'Hotel guest room'],
+        'Healthcare facilities': ['Consultation room', 'Examination room', 'Therapy room'],
+        'Residential spaces': ['Living room', 'Bedroom', 'Home theatre', 'Home studio', 'Home office'],
+      };
+      check('Only the six industries of the app\'s scope are offered, in order, each with only its everyday room types (no "Other")',
+        json(names) === json(want) && json(offeredTypes) === json(wantTypes) && D.INDUSTRIES.every(i => !i.types.includes('Other')), names.join(' · '));
+      const retiredNames = D.RETIRED_INDUSTRIES.map(i => i.name);
+      check('Industries no longer offered are kept for saved projects: auditoriums, industrial, civic, transport, sports and the custom industry; their room types still check out',
+        json(retiredNames) === json(['Auditoriums and performance spaces', 'Industrial and commercial facilities', 'Government and civic', 'Transport', 'Sports and recreation', 'Other / custom industry'])
+          && !D.roomTypesFor('Transport').length && D.knownTypesFor('Transport').includes('Airport / railway waiting hall') && D.knownTypesFor('Other / custom industry').includes('Other')
+          && D.knownTypesFor('Corporate offices and meeting rooms').includes('Reception area') && !D.inScope('Corporate offices and meeting rooms', 'Reception area') && D.inScope('Education and training facilities', 'Coaching / tuition room'),
+        retiredNames.join(' · '));
       const studio = D.roomTypesFor('Recording and music studios');
-      check('Room types follow the industry: studios offer studios, not classrooms', studio.includes('Recording studio') && studio.includes('Rehearsal room') && !studio.includes('Classroom'), studio.join(', '));
+      check('Room types follow the industry: studios offer studios, not classrooms; the rehearsal room is no longer offered', studio.includes('Recording studio') && !studio.includes('Rehearsal room') && !studio.includes('Classroom'), studio.join(', '));
       // Standards-based targets (2026-10-19): every room type the app knows has its categories in js/data/targets.js; each
       // category follows a verified criterion in the data or says why it has none; only types with a verified category are
       // offered (with "Other"), and "Other" has no activity and no criterion.
-      const types = [...new Set(D.INDUSTRIES.flatMap(i => i.types))].filter(t => t !== 'Other');
-      const bad = types.filter(t => { const cs = TD.CATEGORIES[t] || []; return !cs.length || cs.some(([u, rule]) => !TD.USES[u] || (rule.criterion ? !TD.CRITERIA[rule.criterion] : !rule.reason)); });
-      check('Every room type of every industry has its main activities, each with a criterion in the data or the reason it has none (none invented)', !bad.length, bad.length ? bad.join(', ') : `${types.length} room types`);
-      const offered = [...new Set(D.INDUSTRIES.flatMap(i => TS.offeredTypes(i.name)))].filter(t => t !== 'Other'), notOffered = types.filter(t => !offered.includes(t));
+      const types = [...new Set(D.ALL_INDUSTRIES.flatMap(i => [...i.types, ...i.retired]))].filter(t => t !== 'Other');
+      const bad = types.filter(t => { const cs = TD.CATEGORIES[t] || []; return !cs.length || cs.some(([u, rule]) => !TD.USES[u] || (rule.criterion ? !TD.CRITERIA[rule.criterion] : rule.sheet ? !A.rt60Reference.gaps.some(x => x.type === t && x.use === u) : !rule.reason)); });
+      check('Every room type of every industry has its main activities, each with a criterion in the data, a row of the workbook, or the reason it has none (none invented)', !bad.length, bad.length ? bad.join(', ') : `${types.length} room types`);
+      const scope = [...new Set(D.INDUSTRIES.flatMap(i => i.types))];
+      const offered = [...new Set(D.INDUSTRIES.flatMap(i => TS.offeredTypes(i.name)))], notOffered = scope.filter(t => !offered.includes(t));
       // Every room type is offered (2026-10-20): those with a verified criterion first, the others grouped as having no
       // verified RT60 target; "Other" last, with no activity.
       const res = TS.typeGroups('Residential spaces');
-      check('Every room type is offered: those with a verified criterion first, the rest grouped as having no verified RT60 target (homes: the home studio, then living room, bedroom, home theatre, home office and "Other"); "Other" offers no activity',
+      check('Every room type of the scope is offered, each with a verified criterion; the homes\' five rooms in their order, none left without a target; "Other" offers no activity',
         offered.every(t => TS.usesFor(t).length) && notOffered.every(t => !TS.usesFor(t).length) && !TS.usesFor('Other').length
-          && json(res.target) === json(['Home studio']) && json(res.none) === json(['Living room', 'Bedroom', 'Home theatre', 'Home office', 'Other']),
-        `${offered.length} with a target; without: ${notOffered.join(', ')}`);
+          && json(res.target) === json(['Living room', 'Bedroom', 'Home theatre', 'Home studio', 'Home office']) && !res.none.length,
+        `${offered.length} with a target; without: ${notOffered.join(', ') || 'none'}`);
       const moved = [['Corporate / Office', 'Conference room', 'Corporate offices and meeting rooms'], ['Media & Entertainment', 'Cinema', 'Auditoriums and performance spaces'],
         ['Media & Entertainment', 'Recording studio', 'Recording and music studios'], ['Public & Worship', 'Exhibition hall', 'Industrial and commercial facilities'],
         ['Public & Worship', 'Place of worship', 'Auditoriums and performance spaces'], ['Education', 'Classroom', 'Education and training facilities']];
@@ -120,8 +135,9 @@
       check('Named: the step can be finished', W.get('room').canContinue(p()).ok, json(W.get('room').canContinue(p())));
       act.setType(ctx(), 'Control room');
       check('Away from "Other": its typed name is cleared', p().room.typeOther === '', `"${p().room.typeOther}"`);
-      act.setIndustry(ctx(), 'Other / custom industry');
-      check('The custom industry: room type "Other" set at once; the industry and the room type must be named',
+      // A project saved with the custom industry (no longer offered) still needs its industry and room type named.
+      S.set('room', Object.assign(copy(p().room), { industry: 'Other / custom industry', type: 'Other', use: '', industryOther: '', typeOther: 'Podcast booth' }));
+      check('A saved room in the custom industry (no longer offered): the industry must still be named',
         p().room.type === 'Other' && /Name the industry/.test(W.get('room').canContinue(p()).reason), W.get('room').canContinue(p()).reason);
       act.setIndustry(ctx(), 'Corporate offices and meeting rooms');
       act.setType(ctx(), 'Conference room');
@@ -183,7 +199,7 @@
       const noData = kinds.flatMap(k => RF.SURFACE_TYPES[k].filter(t => !t.material).map(t => `${k}:${t.id}`));
       check('Every everyday type has a construction and finish that fit, and typical sound data from a library entry that describes it; only these have none: green wall, mirror, metal sheet, ACP cladding and "Something else"',
         !bad.length && json(noData) === json(['wall:green-wall', 'wall:mirror', 'wall:metal-sheet', 'wall:acp-cladding', 'wall:other', 'floor:other', 'ceiling:other']), bad.join(', ') || `no data: ${noData.join(', ')}`);
-      const types = [...new Set(D.INDUSTRIES.flatMap(i => i.types))].filter(t => t !== 'Other');
+      const types = [...new Set(D.ALL_INDUSTRIES.flatMap(i => [...i.types, ...i.retired]))].filter(t => t !== 'Other');
       const missing = types.filter(t => { const l = RF.ROOM_MATERIALS[t]; return !l || kinds.some(k => !l[k] || !l[k].length || l[k].some(id => !SF.typeOf(k, id))); });
       check('Every room type has its own list of the walls, floors and ceilings common in it, each a type in the list', !missing.length, missing.join(', ') || `${types.length} room types`);
       // The three types added from the Vicoustic room list (26 October 2026): each has six measured bands and a manufacturer source.
@@ -496,6 +512,32 @@
       check('Industry changed on the screen: the room type select is emptied and offers healthcare rooms only',
         p().room.type === '' && [...app.querySelector('#room-type').options].filter(o => o.value).every(o => D.roomTypesFor('Healthcare facilities').includes(o.value)), [...app.querySelector('#room-type').options].map(o => o.value).join(', '));
       check('The Room step names no predicted RT60', !/predicted|room model|as built/i.test(app.querySelector('#surf-card-wall1').closest('.grid.split').textContent), 'none');
+    }
+
+    // A room handed over by Estimate (js/services/handoff.js, 16 December 2026): what this app does not have is asked, never guessed or dropped.
+    status('From Estimate…');
+    {
+      const CORP = 'Corporate offices and meeting rooms', STUDIO = 'Recording and music studios', go = () => W.get('room').canContinue(S.state.project), A = W.get('room').actions, act = () => ({ project: S.state.project, state: S.state });
+      const send = async room => {
+        const bytes = new TextEncoder().encode(JSON.stringify({ v: 1, from: 'estimate', back: '', room })), code = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        history.replaceState(null, '', `${location.pathname}${location.search}#handoff=${code}`);
+        AM.services.handoff.receive(); await sleep(80);
+        return S.state.project.room;
+      };
+      const seen = () => [...document.querySelectorAll('#app .note')].map(x => x.textContent).find(t => /The estimate/.test(t)) || '';
+      const known = await send({ name: 'Board room', industry: CORP, type: 'Meeting room', use: 'Video calls and hybrid meetings', L: 6, W: 4, H: 2.5 }), kn = seen();
+      check('From Estimate, a room this app has: filled in as sent, nothing to ask', known.type === 'Meeting room' && known.use === 'Video calls and hybrid meetings' && known.L === 6 && !known.handoff && !kn && go().ok !== false, `${known.type}, ${known.use}`);
+      const rec = await send({ name: 'Voice studio', industry: STUDIO, type: 'Recording studio', use: 'Recording', L: 5, W: 4, H: 2.8 }), n1 = seen(), g1 = go(), use1 = rec.use;
+      A.setType(act(), 'Home studio'); const use2 = S.state.project.room.use;
+      A.setType(act(), 'Recording studio'); S.set('room.use', 'Recording voice'); await sleep(60);
+      check('From Estimate, “Recording”: the activity stays open (it used to become “Mixing and critical listening”), the note asks voice, music or both, and the step waits; also after another studio type is chosen; once chosen the note goes and the step goes on',
+        use1 === '' && use2 === '' && /Recording voice.*Recording music.*Recording voice and music/.test(n1) && g1.ok === false && !seen() && go().ok !== false, `${n1} | ${JSON.stringify(g1)}`);
+      const rest = await send({ name: 'City restaurant', industry: 'Hospitality and restaurants', type: 'Restaurant', use: 'Dining and socialising', L: 9, W: 7, H: 3, occupancy: 40 }), n2 = seen(), g2 = go(), t2 = rest.type, L2 = rest.L;
+      A.setType(act(), 'Café'); await sleep(60);
+      check('From Estimate, a restaurant (no target here): said by name with what to do, the step waits, size and people are kept; choosing Café takes the activity that was sent and still says what the estimate was for',
+        t2 === '' && L2 === 9 && rest.occupancy === 40 && /“Restaurant”.*no target for that kind of room/.test(n2) && g2.ok === false && S.state.project.room.use === 'Dining and socialising' && /The estimate was for “Restaurant”/.test(document.getElementById('app').textContent), n2);
+      const cin = await send({ name: 'Screen 1', industry: 'Auditoriums and performance spaces', type: 'Cinema', use: 'Film', L: 12, W: 9, H: 5 }), n3 = seen();
+      check('From Estimate, an industry this app does not have: industry and room type are both named', cin.industry === '' && cin.type === '' && /“Cinema” in “Auditoriums and performance spaces”/.test(n3) && go().ok === false, n3);
     }
 
     status('Done');

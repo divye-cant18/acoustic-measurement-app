@@ -112,15 +112,17 @@
       treatment: { items: [{ id: 'i1', productId: product.id, configurationId: cfg.id, size: String(sizeIndex), quantity: 5, placement: 'Walls' }], active: 'i1' },
     };
     const pred = AM.derive.prediction(p), alpha = CAT.getOctaveAbsorption(cfg.id, [1000]).values[1000], area = 5 * size.areaM2;
-    // RT60 = 0.161 × 189 / (0.161 × 189 / 0.7 + 5 panels × panel area × octave α at 1 kHz)
-    const expected = 30.429 / (43.47 + area * alpha);
-    check('App prediction: 5 panels × panel area × octave-band α(1 kHz), then 0.161 · V / (A0 + ΔA)', pred && close(pred.headline.predicted, expected, 1e-9) && pred.items[0].alpha[1000] === alpha,
-      pred ? `${product.name}, ${cfg.label}: 5 × ${size.areaM2} m² × ${alpha} = ${(area * alpha).toFixed(4)} m² → ${pred.headline.predicted.toFixed(4)} s (expected ${expected.toFixed(4)} s)` : 'no prediction');
+    // RT60 = 0.161 × 189 / (0.161 × 189 / 0.7 + 5 panels × panel area × (octave α at 1 kHz − the room's mean α)). The
+    // room's surfaces are not described, so the finish the panels cover absorbs as the room does on average: A0 / S,
+    // with S = 222 m² (9 × 7 × 3 m).
+    const expected = 30.429 / (43.47 + area * (alpha - 43.47 / 222));
+    check('App prediction: 5 panels × panel area × (octave-band α(1 kHz) − the room\'s mean α A0/S, the covered finish not being described), then 0.161 · V / (A0 + ΔA)', pred && close(pred.headline.predicted, expected, 1e-9) && pred.items[0].alpha[1000] === alpha,
+      pred ? `${product.name}, ${cfg.label}: 5 × ${size.areaM2} m² × (${alpha} − ${(43.47 / 222).toFixed(4)}) = ${(area * (alpha - 43.47 / 222)).toFixed(4)} m² → ${pred.headline.predicted.toFixed(4)} s (expected ${expected.toFixed(4)} s)` : 'no prediction');
     // The room-wide values. This room has no type yet, so it is judged in the middle bands, 500 Hz–2 kHz (the default
     // policy, AM.services.evaluation): measured (0.75 + 0.7 + 0.65) ÷ 3 = 0.7 s; predicted, the mean of those three bands,
     // each 30.429 / (30.429 / RT + area × α at that band), with the configuration's own α per band. Over all six bands
     // (the figure the report form stores): measured 4.4 ÷ 6 = 0.73333 s, predicted the mean of the six.
-    const al = CAT.getOctaveAbsorption(cfg.id, B).values, one = f => 30.429 / (30.429 / rts[f] + area * al[f]);
+    const al = CAT.getOctaveAbsorption(cfg.id, B).values, one = f => 30.429 / (30.429 / rts[f] + area * (al[f] - 30.429 / rts[f] / 222));
     const predHand = [500, 1000, 2000].map(one).reduce((s, v) => s + v, 0) / 3, predAll = B.map(one).reduce((s, v) => s + v, 0) / 6;
     check('App prediction, room-wide: in the bands the room is judged in (500 Hz–2 kHz, no room type yet), measured 2.1 ÷ 3 = 0.7 s and the predicted average the mean of the three bands worked out here; over all six bands 4.4 ÷ 6 = 0.7333 s measured and the mean of the six predicted',
       pred && pred.policy.id === 'default' && close(pred.measured, 2.1 / 3, 1e-12) && close(pred.predicted, predHand, 1e-9) && pred.average.n === 3
@@ -136,7 +138,7 @@
   {
     const IND = { 'Music room': 'Education and training facilities', 'Lecture hall': 'Education and training facilities', Classroom: 'Education and training facilities',
       'Sports hall': 'Education and training facilities', 'Conference room': 'Corporate offices and meeting rooms', 'Private office': 'Corporate offices and meeting rooms',
-      'Control room': 'Recording and music studios', Restaurant: 'Hospitality and restaurants', 'Living room': 'Residential spaces' };
+      'Control room': 'Recording and music studios', Restaurant: 'Hospitality and restaurants', 'Living room': 'Residential spaces', 'Place of worship': 'Auditoriums and performance spaces' };
     const room = (type, use, L, W, H, extra) => Object.assign({ industry: IND[type], type, use, L, W, H }, extra || {});
     const rec = r => TGT.recommend(r);
     // A1 music, 200 m³: 0.45 × lg 200 + 0.07 = 0.45 × 2.30103 + 0.07 = 1.10546 s; 0.8–1.2 × → 0.88–1.33
@@ -159,18 +161,22 @@
     // NBC 2016 clause 8.3.2.1: small private offices ≤ 0.75 s at 500 Hz: an upper limit only (no preferred value, no lower limit)
     const off = rec(room('Private office', 'Focused desk work', 5, 4, 3));
     check('Private office, desk work: NBC 2016 8.3.2.1, at most 0.75 s at 500 Hz, an upper limit only', off.form === 'max' && off.max === 0.75 && off.preferred === null && off.min === null && off.criterionId === 'nbc2016-small-office', `${off.form} ${off.max} s; preferred ${off.preferred}`);
-    // EBU Tech 3276: Tm = 0.25 × (105 / 100)^(1/3) = 0.25 × 1.01640 = 0.25410 s → 0.25 (0.20–0.30); 22.5 m³: 0.152 s < 0.2 s → none
+    // EBU Tech 3276: Tm = 0.25 × (105 / 100)^(1/3) = 0.25 × 1.01640 = 0.25410 s → 0.25 (0.20–0.30); 22.5 m³: 0.152 s < 0.2 s → not from this formula
     const ebu = rec(room('Control room', 'Mixing and critical listening', 7, 5, 3)), ebuSmall = TGT.availability(room('Control room', 'Mixing and critical listening', 3, 3, 2.5));
     // Changed 2026-10-20: §2.3 requires the room's MEASURED Tm between 0.2 and 0.4 s; the formula is only the guide.
-    check('EBU Tech 3276, 105 m³: guide Tm = 0.25·(V/100)^⅓ = 0.25 s; the measured Tm has to lie between 0.20 and 0.40 s; 22.5 m³ gives a guide of 0.152 s, outside 0.2–0.4 s: no target, nothing clamped', ebu.preferred === 0.25 && ebu.min === 0.2 && ebu.max === 0.4 && ebuSmall.status === 'outside' && !TGT.recommend(room('Control room', 'Mixing and critical listening', 3, 3, 2.5)),
+    check('EBU Tech 3276, 105 m³: guide Tm = 0.25·(V/100)^⅓ = 0.25 s; the measured Tm has to lie between 0.20 and 0.40 s; 22.5 m³ gives a guide of 0.152 s, outside 0.2–0.4 s: nothing clamped, BB93 instead, at most 0.50 s', ebu.preferred === 0.25 && ebu.min === 0.2 && ebu.max === 0.4 && ebuSmall.status === 'ok' && ebuSmall.criterion.id === 'bb93-control' && ebuSmall.target.form === 'max' && ebuSmall.target.max === 0.5,
       `${ebu.preferred} (${ebu.min}–${ebu.max}); small room ${ebuSmall.status}`);
-    // Outside a formula's volume range: no target, not the value at the nearest limit. A3: 3 × 3 × 2.7 = 24.3 m³ < 30 m³.
+    // Outside a formula's volume range: never the value at the nearest limit. A3: 3 × 3 × 2.7 = 24.3 m³ < 30 m³: since
+    // 16 December 2026 the City of Gothenburg's limit for school rooms below 25 m³ (RA-1897, row 6d), at most 0.40 s.
     const tiny = TGT.availability(room('Classroom', 'Teaching', 3, 3, 2.7)), big4 = TGT.availability(room('Classroom', 'Inclusive teaching', 12, 10, 4.5));
-    check('Outside the formula\'s volume range there is no target: A3 at 24.3 m³ and A4 at 540 m³ (A4 is not for rooms over 500 m³)', tiny.status === 'outside' && !tiny.target && big4.status === 'outside' && !big4.target, `${tiny.status}; ${big4.status}`);
+    check('Outside the formula\'s volume range the formula gives nothing: A3 at 24.3 m³ → Gothenburg\'s 0.40 s limit; A4 at 540 m³ → no target (A4 is not for rooms over 500 m³)', tiny.status === 'ok' && tiny.criterion.id === 'gbg-school-6d' && tiny.target.max === 0.4 && tiny.target.preferred === null && big4.status === 'outside' && !big4.target, `${tiny.status}; ${big4.status}`);
     // No verified criterion: no target at all.
-    const rest = TGT.availability(room('Restaurant', 'Dining and socialising', 15, 10, 3)), home = TGT.availability(room('Living room', 'Living and relaxing', 5, 4, 2.7));
-    check('No verified criterion, no target: a restaurant (DIN 18041 B3 gives only A/V) is incomplete, a living room unsupported', rest.status === 'incomplete' && home.status === 'unsupported' && !TGT.recommend(room('Restaurant', 'Dining and socialising', 15, 10, 3)) && !TGT.recommend(room('Living room', 'Living and relaxing', 5, 4, 2.7)),
-      `${rest.status}; ${home.status}`);
+    const rest = TGT.availability(room('Restaurant', 'Dining and socialising', 15, 10, 3)), worship = TGT.availability(room('Place of worship', 'Spoken services', 15, 10, 5));
+    check('No verified criterion, no target: a restaurant (DIN 18041 B3 gives only A/V) is incomplete, a place of worship unsupported', rest.status === 'incomplete' && worship.status === 'unsupported' && !TGT.recommend(room('Restaurant', 'Dining and socialising', 15, 10, 3)) && !TGT.recommend(room('Place of worship', 'Spoken services', 15, 10, 5)),
+      `${rest.status}; ${worship.status}`);
+    // Homes (14 December 2026), 5 × 4 × 2.7 = 54 m³: 0.255 + 0.0048 × 54 − 0.00002 × 2916 = 0.255 + 0.2592 − 0.05832 = 0.45588 s → 0.46.
+    const home = TGT.recommend(room('Living room', 'Living and relaxing', 5, 4, 2.7));
+    check('Living room, 54 m³: 0.255 + 0.0048·V − 0.00002·V² = 0.46 s, the average between 0.30 and 0.60 s', home && home.preferred === 0.46 && home.min === 0.3 && home.max === 0.6, home ? `${home.preferred} (${home.min}–${home.max})` : 'no target');
   }
 
   // ---------- measured against the target: compared at the displayed precision ----------
@@ -213,55 +219,40 @@
   {
     const EV = AM.services.evaluation, RA = AM.services.rt60Average, r2 = x => Math.round(x * 100) / 100;
     const proc = vals => ({ valid: true, bands: B.map((f, i) => ({ f, rt60: vals[i], t30: vals[i], path: vals[i] == null ? null : 'T30', quality: vals[i] == null ? 'Insufficient' : 'Good' })) });
-    const judge = (t, pol, vals) => { const rows = EV.bandRows(Object.fromEntries(B.map((f, i) => [f, vals[i]])), t, pol); return { rows, v: EV.verdict(rows, RA.ofBands(proc(vals), pol.primary), t, pol) }; };
+    const judge = (t, pol, vals) => ({ v: EV.verdict(RA.ofBands(proc(vals), pol.primary), t, pol) });
 
-    // 1. EBU Tech 3276 §2.3: Tm is the room's own measured mean (here 250 Hz–4 kHz), 0.2 s < Tm < 0.4 s, and every band
-    //    within the mask around THAT Tm (Fig. 1 is drawn as T − Tm): ±0.05 s, at 125 Hz −0.05 to +0.15 s
-    //    (0.30 − 0.25 × lg(125/63) / lg(200/63) = 0.1517 s).
+    // 1. EBU Tech 3276 §2.3: Tm is the room's own measured mean (here 250 Hz–4 kHz), 0.2 s < Tm < 0.4 s. Only that mean is
+    //    judged (16 December 2026): the standard's mask for each band around Tm is not checked.
     const ctl = { industry: 'Recording and music studios', type: 'Control room', use: 'Mixing and critical listening', L: 7, W: 5, H: 3 };
     const er = TGT.recommend(ctl), et = { preferred: er.preferred, min: er.min, max: er.max, form: er.form, source: 'recommended' }, ep = EV.policyFor(ctl, et);
     const flat = x => B.map(() => x);
     const f33 = judge(et, ep, flat(0.33));
-    // 250 Hz 0.40, the rest 0.33: Tm = (0.40 + 4 × 0.33) ÷ 5 = 0.344 s → 250 Hz limits 0.29–0.39 s, 0.40 is above.
-    const b250 = judge(et, ep, [0.33, 0.40, 0.33, 0.33, 0.33, 0.33]), f45 = judge(et, ep, flat(0.45)), f20 = judge(et, ep, flat(0.20)), f39 = judge(et, ep, flat(0.39));
-    const L = (j, f) => { const r = j.rows.find(x => x.f === f); return [r.min, r.max]; };
-    check('EBU judged around the room\'s measured Tm: flat 0.33 s in a 105 m³ room (guide 0.25 s) meets it, with 250 Hz limits 0.28–0.38 s and 125 Hz 0.28–0.48 s around Tm 0.33 s',
-      f33.v.status === 'within' && JSON.stringify(L(f33, 250)) === '[0.28,0.38]' && JSON.stringify(L(f33, 125)) === '[0.28,0.48]' && Math.abs(f33.v.tm - 0.33) < 1e-12,
-      `${f33.v.status}; 250 Hz ${L(f33, 250)}; 125 Hz ${L(f33, 125)}`);
-    check('EBU: one band off the mask (250 Hz 0.40 s, Tm 0.344 s, limits 0.29–0.39 s) does not meet it; Tm 0.45 s and Tm 0.20 s fail the 0.2 s < Tm < 0.4 s rule (strict), Tm 0.39 s passes',
-      b250.v.status === 'above' && JSON.stringify(b250.v.above.map(r => r.f)) === '[250]' && JSON.stringify(L(b250, 250)) === '[0.29,0.39]'
-        && f45.v.status === 'above' && f45.v.tmFails && f20.v.status === 'below' && f20.v.tmFails && f39.v.status === 'within',
-      `250 Hz: ${b250.v.status}; 0.45: ${f45.v.status}; 0.20: ${f20.v.status}; 0.39: ${f39.v.status}`);
+    // 250 Hz 0.40, the rest 0.33: Tm = (0.40 + 4 × 0.33) ÷ 5 = 0.344 s, inside 0.2–0.4 s: the one long band does not decide.
+    const b250 = judge(et, ep, [0.33, 0.40, 0.33, 0.33, 0.33, 0.33]), f45 = judge(et, ep, flat(0.45)), f20 = judge(et, ep, flat(0.20)), f39 = judge(et, ep, flat(0.39)), f40 = judge(et, ep, flat(0.40));
+    check('EBU judged on the room\'s own average, 250 Hz–4 kHz: flat 0.33 s in a 105 m³ room (guide 0.25 s) meets it; so does 250 Hz at 0.40 s with an average of 0.344 s (one band alone never fails a room)',
+      f33.v.status === 'within' && Math.abs(f33.v.value - 0.33) < 1e-12 && b250.v.status === 'within' && Math.abs(b250.v.value - 0.344) < 1e-12, `${f33.v.status}; ${b250.v.status} at ${b250.v.value}`);
+    check('EBU: the average has to lie inside 0.2–0.4 s, not on the limits: 0.45 s, 0.40 s and 0.20 s do not meet it, 0.39 s does',
+      f45.v.status === 'above' && f40.v.status === 'above' && f20.v.status === 'below' && f39.v.status === 'within', `0.45: ${f45.v.status}; 0.40: ${f40.v.status}; 0.20: ${f20.v.status}; 0.39: ${f39.v.status}`);
 
-    // 2. DIN 18041: the 125 Hz and 4 kHz limits are the standard's own, from T_soll itself (0.65–1.45 × and 0.65–1.2 ×),
-    //    not from the target range already rounded to 0.01 s. T_soll = k·lg V + c worked out here for every volume.
-    const crit = [['Music room', 'Music rehearsal and performance', 0.45, 0.07, 30, 1000], ['Lecture hall', 'Lectures and presentations', 0.37, -0.14, 50, 5000],
-      ['Classroom', 'Teaching', 0.32, -0.17, 30, 1000], ['Classroom', 'Inclusive teaching', 0.26, -0.14, 30, 500]];
-    let bad = [], n = 0;
-    crit.forEach(([type, use, k, c, v0, v1]) => {
-      for (let V = v0; V < Math.min(v1, 1000); V += 1.5) {
-        const rm = { industry: type === 'Music room' || type === 'Lecture hall' || type === 'Classroom' ? 'Education and training facilities' : '', type, use, L: V, W: 1, H: 1 };
-        const rec = TGT.recommend(rm); if (!rec) { bad.push(`${type} ${V}: none`); continue; }
-        const T = k * Math.log10(V) + c, tt = { preferred: rec.preferred, min: rec.min, max: rec.max, form: rec.form, source: 'recommended', tsoll: rec.tsoll }, pol = EV.policyFor(rm, tt);
-        const l125 = EV.limits(125, tt, pol), l4k = EV.limits(4000, tt, pol); n++;
-        if (l125.min !== r2(T * 0.65) || l125.max !== r2(T * 1.45) || l4k.min !== r2(T * 0.65) || l4k.max !== r2(T * 1.2)) bad.push(`${use} ${V} m³: ${l125.min}–${l125.max}, ${l4k.min}–${l4k.max} vs ${r2(T * 0.65)}–${r2(T * 1.45)}, ${r2(T * 0.65)}–${r2(T * 1.2)}`);
-      }
-    });
-    // A3 at 30 m³: T_soll = 0.32 × lg 30 − 0.17 = 0.30268 s → 125 Hz 0.65 × 0.30268 = 0.1967 → 0.20 s (from the rounded range it was 0.19 s).
-    check(`DIN 18041 edge limits from T_soll itself, for A1–A4 over ${n} volumes: 125 Hz 0.65–1.45 × T_soll and 4 kHz 0.65–1.2 × T_soll, each rounded once (e.g. A3, 30 m³: 125 Hz from 0.20 s, not 0.19 s)`, !bad.length && n > 1000, bad.slice(0, 3).join(' · ') || `${n} volumes`);
+    // 2. No band limits anywhere: no rule and no band row carries one, so nothing but the average can decide.
+    const carries = Object.values(EV.POLICIES).filter(q => ['edge', 'caps', 'floors', 'mask', 'judged', 'relative', 'capped', 'secondary'].some(k => k in q)).map(q => q.id);
+    check('No rule carries a limit for a single band, and no band row has a limit or a status: only the average is judged',
+      !carries.length && !EV.limits && EV.bandRows(Object.fromEntries(B.map(f => [f, 0.5])), ep).every(r => !('max' in r) && !('min' in r) && !('status' in r)), carries.join(', ') || `${Object.keys(EV.POLICIES).length} rules`);
 
     // 3. Eyring next to Sabine when the treated room is very absorbent. V 180 m³, S 216 m², measured 0.9 s:
     //    A0 = 0.161 × 180 ÷ 0.9 = 32.2 m²; 40 m² of α 0.9 adds 36 m² → Sabine 28.98 ÷ 68.2 = 0.42493 s.
     //    Eyring, calibrated to the same measurement: ᾱ0 = 1 − e^(−32.2/216) = 0.138495; ᾱ = 0.138495 + 36/216 = 0.305161;
     //    RT60 = 28.98 ÷ (−216 × ln(1 − 0.305161)) = 28.98 ÷ (216 × 0.364076) = 28.98 ÷ 78.6404 = 0.368513 s.
-    const ey = P.predict({ V: 180, S: 216, bands: [{ f: 1000, rt60: 0.9 }], treatment: { items: [{ areaM2: 40, alpha: { 1000: 0.9 } }] }, referenceBand: 1000 });
+    //    (The covered finish is given as α 0, so ΔA is the product's own 36 m²; an unknown finish would take the room's mean.)
+    const ey = P.predict({ V: 180, S: 216, bands: [{ f: 1000, rt60: 0.9 }], treatment: { items: [{ areaM2: 40, alpha: { 1000: 0.9 }, coveredAlpha: { 1000: 0 } }] }, referenceBand: 1000 });
     const eyc = ey.checks.find(x => x.id === 'high-absorption');
     check('Very absorbent after treatment (mean α 0.316): Sabine 0.4249 s is kept, and the check gives Eyring\'s value calibrated to the same measurement, 0.3685 s (13 % shorter)',
       close(ey.headline.predicted, 0.424927, 1e-5) && close(ey.headline.eyring, 0.368513, 1e-5) && eyc && /0\.42 s/.test(eyc.text) && /0\.37 s/.test(eyc.text) && /13 % shorter/.test(eyc.text), eyc ? eyc.text : 'no check');
 
-    // 4. The amount for the target meets the target as the verdict judges it: every band within its own limits. Meeting
-    //    room 9 × 7 × 3 m (189 m³, DIN 18041 A3): T_soll = 0.32 × lg 189 − 0.17 = 0.558474 s, range 0.45–0.67 s, 125 Hz
-    //    0.36–0.81 s, 4 kHz 0.36–0.67 s. Each band at area x is 30.429 ÷ (30.429 ÷ RT + x × α), with the product's octave α.
+    // 4. The amount for the target meets the target as the verdict judges it: the average of 250 Hz–2 kHz. Meeting room
+    //    9 × 7 × 3 m (189 m³, DIN 18041 A3): T_soll = 0.32 × lg 189 − 0.17 = 0.558474 s, range 0.45–0.67 s. Each band at area
+    //    x is 30.429 ÷ (A0 + x × (α − A0 ÷ 222)), A0 = 30.429 ÷ RT, with the product's octave α: the room's surfaces are not
+    //    described, so the finish covered absorbs as the room does on average.
     const prod = CAT.getProducts().find(q => q.size.options.some(o => o.areaM2 > 0) && CAT.getAcousticConfigurations(q.id).some(c => !CAT.getOctaveAbsorption(c.id, B).missing.length && B.every(f => CAT.getOctaveAbsorption(c.id, B).values[f] > 0.2)));
     const cfg = CAT.getAcousticConfigurations(prod.id).find(c => !CAT.getOctaveAbsorption(c.id, B).missing.length && B.every(f => CAT.getOctaveAbsorption(c.id, B).values[f] > 0.2));
     const al = CAT.getOctaveAbsorption(cfg.id, B).values, si = prod.size.options.findIndex(o => o.areaM2 > 0);
@@ -270,37 +261,41 @@
     const proj = rts => ({ id: 'amount', room: meet, target: mt, completed: [], review: [],
       processing: { result: { valid: true, referenceBand: 1000, headline: { f: 1000, rt60: rts[3] }, bands: B.map((f, i) => ({ f, rt60: rts[i], path: 'T30', quality: 'Good' })) } },
       treatment: { items: [{ id: 'i1', productId: prod.id, configurationId: cfg.id, size: String(si), quantity: 1, placement: 'Walls', mode: 'area', areaM2: 1 }], active: 'i1' } });
-    const lim = { 125: [0.36, 0.81], 250: [0.45, 0.67], 500: [0.45, 0.67], 1000: [0.45, 0.67], 2000: [0.45, 0.67], 4000: [0.36, 0.67] };
-    const within = (rts, x) => B.every((f, i) => { const v = r2(30.429 / (30.429 / rts[i] + x * al[f])); return v >= lim[f][0] && v <= lim[f][1]; });
+    const bandAt = (rt, a, x) => { const a0 = 30.429 / rt; return 30.429 / (a0 + x * (a - a0 / 222)); };
+    const avgOf = (rts, x) => [250, 500, 1000, 2000].reduce((t, f) => t + bandAt(rts[B.indexOf(f)], al[f], x), 0) / 4;
+    const within = (rts, x) => { const v = r2(avgOf(rts, x)); return v >= 0.45 && v <= 0.67; };
     const even = [0.95, 0.95, 0.95, 0.95, 0.9, 0.85], g1 = AM.derive.treatmentForTarget(proj(even));
-    // There every band is within its limits, so the amount is the one that brings the 250 Hz–2 kHz average to the preferred
-    // 0.56 s (the aim), with every band, worked out here, inside its own limits. The product is sold in panels, so it is
-    // the least whole number of panels that does: the average at that many is 0.56 s or less, at one fewer above it.
-    const avgAt = x => [250, 500, 1000, 2000].reduce((t, f) => t + 30.429 / (30.429 / even[B.indexOf(f)] + x * al[f]), 0) / 4;
+    // The amount is the one that brings the 250 Hz–2 kHz average to the preferred 0.56 s (the aim). The product is sold in
+    // panels, so it is the least whole number of panels that does: the average at that many is 0.56 s or less, at one
+    // fewer above it.
+    const avgAt = x => avgOf(even, x);
     const panel = prod.size.options[si].areaM2;
-    check('Amount for the target, every band reachable: the least whole number of panels that brings the 250 Hz–2 kHz average to the preferred 0.56 s (one fewer leaves it above, worked out here), and every band there is within its own DIN limits (worked out here)',
-      mr.min === 0.45 && mr.max === 0.67 && g1 && g1.meetsBands && close(g1.areaM2, g1.units * panel, 1e-9) && within(even, g1.areaM2) && avgAt(g1.areaM2) <= 0.56 + 1e-9 && avgAt((g1.units - 1) * panel) > 0.56,
-      g1 ? `${g1.units} panels, ${g1.areaM2.toFixed(2)} m² of ${prod.name}, ${cfg.label}: ${B.map((f, i) => (30.429 / (30.429 / even[i] + g1.areaM2 * al[f])).toFixed(3)).join(', ')} s; average ${avgAt(g1.areaM2).toFixed(4)} s, at ${g1.units - 1} panels ${avgAt((g1.units - 1) * panel).toFixed(4)} s` : 'none');
+    check('Amount for the target: the least whole number of panels that brings the 250 Hz–2 kHz average to the preferred 0.56 s (one fewer leaves it above, worked out here)',
+      mr.min === 0.45 && mr.max === 0.67 && g1 && g1.meets && close(g1.areaM2, g1.units * panel, 1e-9) && within(even, g1.areaM2) && avgAt(g1.areaM2) <= 0.56 + 1e-9 && avgAt((g1.units - 1) * panel) > 0.56,
+      g1 ? `${g1.units} panels, ${g1.areaM2.toFixed(2)} m² of ${prod.name}, ${cfg.label}: ${B.map((f, i) => bandAt(even[i], al[f], g1.areaM2).toFixed(3)).join(', ')} s; average ${avgAt(g1.areaM2).toFixed(4)} s, at ${g1.units - 1} panels ${avgAt((g1.units - 1) * panel).toFixed(4)} s` : 'none');
     // Automatic treatment (20 October 2026). The app sets the amounts of its products (amountBy 'app') together
-    // (AM.derive.autoPlan): the fewest bands outside their limits, then the least material; never more than the free
+    // (AM.derive.autoPlan): the average within the target, then the least material; never more than the free
     // surface (here the walls, 2 × (9 + 7) × 3 = 96 m², no openings recorded). Worked out here by trying every amount.
     {
       const app = rts => { const q = proj(rts); q.treatment.items[0].amountBy = 'app'; return q; };
       const pe = app(even), it = AM.derive.treatmentItems(pe)[0], per = it.size.areaM2, amt = AM.derive.autoAmount(pe, it);
-      const least = Array.from({ length: Math.floor(96 / per) + 1 }, (_, q) => q).find(q => within(even, q * per));
-      check('Automatic amount, one product: the least whole number of panels that meets the target in every band (tried here panel by panel), as the app\'s',
-        amt && amt.needed && amt.mode === 'units' && amt.quantity === least && !amt.capped && AM.derive.isAutoAmount(pe, it) && !AM.derive.isAutoAmount(proj(even), AM.derive.treatmentItems(proj(even))[0]),
-        amt ? `${amt.quantity} panels (${amt.areaM2.toFixed(2)} m²); tried here: ${least}` : 'none');
+      // With the safety margin: the least that keeps the average 5 % under its upper limit, when that costs at most a quarter
+      // more panels (or one); else 2.5 %; else the least that meets the target at all.
+      const spare = (q, m) => within(even, q * per) && (!m || avgAt(q * per) <= 0.67 * (1 - m) + 1e-9); // the margin is on the unrounded average; none asked: the target as shown
+      const first = m => Array.from({ length: Math.floor(96 / per) + 1 }, (_, q) => q).find(q => spare(q, m)), bare = first(0), ok = q => q != null && q * per <= Math.max(1.25 * bare * per, bare * per + Math.max(1, per)) + 1e-9;
+      const least = ok(first(0.05)) ? first(0.05) : ok(first(0.025)) ? first(0.025) : bare;
+      check('Automatic amount, one product: the least whole number of panels that brings the average inside the target with a safety margin (tried here panel by panel), as the app\'s',
+        amt && amt.needed && amt.mode === 'units' && amt.quantity === least && amt.quantity >= bare && !amt.capped && AM.derive.isAutoAmount(pe, it) && !AM.derive.isAutoAmount(proj(even), AM.derive.treatmentItems(proj(even))[0]),
+        amt ? `${amt.quantity} panels (${amt.areaM2.toFixed(2)} m²); tried here: ${least} (${bare} at the very least)` : 'none');
       // A very reverberant room (4 s) and only Wall 1 (9 × 3 = 27 m²) to put it on: more is better all the way, so the app
-      // fills the wall (whole panels) and says so. (On all four walls it would not: there the high sounds would get too
-      // dull before the wall is full, and the app stops where the fewest bands are outside their limits.)
+      // fills the wall (whole panels) and says so.
       const loud = app([4, 4, 4, 4, 4, 4]); loud.treatment.items[0].placement = 'Wall 1';
       const al2 = AM.derive.autoAmount(loud, AM.derive.treatmentItems(loud)[0]);
       check('Automatic amount when the room needs more than fits where it goes: all of Wall 1 (27 m²) in whole panels, and said so (capped)',
         al2 && al2.capped && al2.availableM2 === 27 && al2.quantity === Math.floor(27 / per + 1e-9), al2 ? `${al2.quantity} panels, ${al2.areaM2.toFixed(2)} of ${al2.availableM2} m²` : 'none');
-      // What the screens may promise for the app's amount (meets): the even room is within every limit at the app's amount
+      // What the screens may promise for the app's amount (meets): the even room's average is within the target at the app's amount
       // (worked out here); the 4 s room capped on Wall 1 is not, so the app's amount there is never said to reach the target.
-      check('The app\'s amount says whether it meets the target: yes for the even room (every band within, worked out here), no for the 4 s room capped on Wall 1 (bands still above, worked out here)',
+      check('The app\'s amount says whether it meets the target: yes for the even room (average within, worked out here), no for the 4 s room capped on Wall 1 (average still above, worked out here)',
         amt.meets === true && within(even, amt.areaM2) && al2.meets === false && !within([4, 4, 4, 4, 4, 4], al2.areaM2), `even: meets ${amt.meets}; capped: meets ${al2.meets}`);
       // Two products set by the app together are never worse than either one alone at its own best amount.
       const second = CAT.getProducts().find(q => q.id !== prod.id && q.size.options.some(o => o.areaM2 > 0) && CAT.getAcousticConfigurations(q.id).some(c => !CAT.getOctaveAbsorption(c.id, B).missing.length));
@@ -309,7 +304,7 @@
       const two = (by1, by2) => { const q = proj(boom); q.treatment.items = [Object.assign({}, q.treatment.items[0], { amountBy: by1, quantity: 0 }), { id: 'i2', productId: second.id, configurationId: cfg2.id, size: String(second.size.options.findIndex(o => o.areaM2 > 0)), quantity: 0, placement: 'Ceiling', amountBy: by2 }]; return q; };
       const better = (x, y) => (x[0] !== y[0] ? x[0] < y[0] : x[0] === 0 ? x[2] <= y[2] + 1e-9 : x[1] <= y[1] + 1e-6);
       const joint = AM.derive.autoPlan(two('app', 'app')).best, onlyA = AM.derive.autoPlan(two('app', 'user')).best, onlyB = AM.derive.autoPlan(two('user', 'app')).best;
-      check('Two products set together (walls and ceiling): the mix is at least as good as either product alone at its best amount (fewest bands outside their limits, then closest to the aim)',
+      check('Two products set together (walls and ceiling): the mix is at least as good as either product alone at its best amount (the target met with less material, or closer to the aim)',
         joint && onlyA && onlyB && better(joint, onlyA) && better(joint, onlyB), `together ${JSON.stringify(joint)} · ${prod.name} alone ${JSON.stringify(onlyA)} · ${second.name} alone ${JSON.stringify(onlyB)}`);
       // The recommended mounting: when any of the product's tested mountings meets the target at the app's amount, the
       // recommended one does (each tried here with its own suggested amount).
@@ -327,23 +322,46 @@
         tried.some(x => x.id === recId) && (!tried.some(x => x.meets) || tried.find(x => x.id === recId).meets),
         `${multi.name}: ${tried.map(x => `${x.label} ${x.area.toFixed(1)} m² ${x.meets ? 'meets' : 'no'}${x.id === recId ? ' ← recommended' : ''}`).join(' · ')}`);
     }
-    // 125 Hz rings far longer than the rest: when the middle bands reach the bottom of their range, 125 Hz is still above
-    // its own limit, so no amount of this product alone meets the target in every band. Said so, with the band.
-    const lowBoom = [3.0, 0.8, 0.7, 0.7, 0.7, 0.7], g2 = AM.derive.treatmentForTarget(proj(lowBoom));
-    const noArea = !Array.from({ length: 2000 }, (_, k) => k * 0.25).some(x => within(lowBoom, x));
-    check('Amount for the target when no amount meets every band (125 Hz at 3.0 s, the rest 0.7–0.8 s): said so (meetsBands false), naming 125 Hz, never offered as meeting the target',
-      noArea && g2 && g2.meetsBands === false && g2.above.includes(125), g2 ? `average amount ${g2.areaM2.toFixed(1)} m²; above ${g2.above.join(', ')}; below ${g2.below.join(', ')}` : 'none');
-    // Sold in whole panels (29 October 2026): the amount for the target agrees with the app's own prediction tried at every
-    // whole number of panels. Where only a narrow range of areas meets every band (fewer m² than one panel), the count in
-    // it is found; where no whole number does, it says so (wholePanels false) instead of a count that does not meet it.
+    // Safety margin and a better product (16 December 2026), over every product of the list in two rooms:
+    // a private office of 40 m³ (NBC 2016, 250 Hz–2 kHz at most 0.75 s) and a meeting room of 60 m³ (DIN A3, 0.40 s). Each amount is tried
+    // again here, panel by panel, with the app's own prediction.
     {
-      const at = (rts, k) => { const q = proj(rts); Object.assign(q.treatment.items[0], { quantity: k, mode: 'units' }); q.completed = ['treatment']; const pr = AM.derive.prediction(q); return !!(pr && pr.verdict && pr.verdict.status === 'within'); };
-      const rooms = [even, [0.85, 0.78, 0.7, 0.7, 0.55, 0.4], [1.15, 1.03, 0.9, 0.9, 0.79, 0.68], [1.2, 1.05, 0.9, 0.9, 0.86, 0.82], [0.75, 0.93, 1.1, 1.1, 0.78, 0.46], [1, 0.85, 0.7, 0.7, 0.62, 0.54]];
-      const rows = rooms.map(rts => { const g = AM.derive.treatmentForTarget(proj(rts)), works = Array.from({ length: 150 }, (_, k) => k + 1).filter(k => at(rts, k)); return { rts, g, works }; });
-      const agree = r => (r.g.meetsBands ? r.works.includes(r.g.units) : !r.works.length);
-      check('Whole panels: the amount for the target agrees with the app\'s prediction at every whole number of panels (1–150), finds the count in a range narrower than one panel, and says so when no whole number meets every band',
-        rows.every(agree) && rows[1].g.meetsBands && rows[1].works.length <= 2 && rows.some(r => r.g.wholePanels === false),
-        rows.map(r => `${r.rts.join('/')}: goal ${r.g.units} panels ${r.g.meetsBands ? 'meets' : r.g.wholePanels === false ? 'no whole number' : 'does not meet'}; prediction meets at ${r.works.slice(0, 4).join(', ') || 'none'}`).join(' · '));
+      const DV = AM.derive, CORP = 'Corporate offices and meeting rooms', rooms = [[{ industry: CORP, type: 'Private office', use: 'Focused desk work', L: 4, W: 4, H: 2.5 }, [1.6, 1.3, 0.9, 0.8, 0.8, 0.7]], [{ industry: CORP, type: 'Meeting room', use: 'Meetings and presentations', L: 6, W: 4, H: 2.5 }, [1.0, 0.95, 0.9, 0.85, 0.8, 0.7]]];
+      const make = (rm, rts, id, place) => { const q = proj(rts), r = TGT.recommend(rm); q.room = rm; q.completed = ['treatment']; q.target = { preferred: r.preferred, min: r.min, max: r.max, form: r.form, source: 'recommended', basis: '', tsoll: r.tsoll };
+        const it = Object.assign({ id: 'i1' }, DV.startItem(q, CAT.getProduct(id))); it.placement = place || it.placement || 'Walls'; q.treatment.items = [it]; it.configurationId = DV.recommendConfig(q, DV.treatmentItems(q)[0]) || it.configurationId; return q; };
+      const fill = q => { const a = DV.autoAmount(q, DV.treatmentItems(q)[0]); if (a) Object.assign(q.treatment.items[0], a.mode === 'units' ? { quantity: a.quantity } : { areaM2: a.areaM2 }); return a; };
+      const at = (q, k) => { const z = JSON.parse(JSON.stringify(q)); Object.assign(z.treatment.items[0], { quantity: k, amountBy: 'user' }); return { pr: DV.prediction(z), room: DV.headroom(z) }; };
+      let n = 0, tight = 0, hints = 0; const wrongM = [], wrongB = [];
+      rooms.forEach(([rm, rts]) => CAT.getProducts().forEach(pr => {
+        const q = make(rm, rts, pr.id), a = fill(q), it = DV.treatmentItems(q)[0]; if (!a || a.mode !== 'units') return;
+        const name = `${rm.type} · ${pr.id}`, hr = DV.headroom(q); n++;
+        if (a.meets) {
+          let least = 0; while (least < a.quantity && at(q, least).pr.predictedStatus !== 'within') least++;
+          if (hr.tight) tight++;
+          if (a.quantity * it.size.areaM2 > Math.max(1.25 * least * it.size.areaM2, least * it.size.areaM2 + Math.max(1, it.size.areaM2)) + 1e-6 || hr.tight !== (a.margin === 0)) wrongM.push(`${name}: ${a.quantity}, least ${least}, spare ${hr.share.toFixed(3)}, margin ${a.margin}`);
+        }
+        const b = DV.betterProduct(q);
+        if (b && b.kind !== 'none') { hints++; const z = make(rm, rts, b.productId, b.where), za = fill(z); if (!za || !za.meets || DV.prediction(z).predictedStatus !== 'within' || Math.abs(za.areaM2 - b.areaM2) > 1e-6 || (b.kind === 'less' ? !(a.meets && b.areaM2 <= 0.6 * a.areaM2 + 1e-9) : a.meets)) wrongB.push(`${name} → ${b.name}`); }
+      }));
+      check('Safety margin: no amount of the app is more than a quarter (or one panel) above the least that meets the target, and one that only just passes is always said so', !wrongM.length && n > 100, wrongM.slice(0, 4).join('; ') || `${n} plans, ${tight} only just pass`);
+      check('A better product: every product suggested meets the target on its own at the amount named, where the one in the plan cannot or needs far more', !wrongB.length && hints > 20, wrongB.slice(0, 4).join('; ') || `${hints} suggestions`);
+    }
+    // 125 Hz rings far longer than the rest (3.0 s), and is not part of the average (250 Hz–2 kHz): the amount is the one
+    // that brings the average to the aim, whatever 125 Hz still does.
+    const lowBoom = [3.0, 0.8, 0.7, 0.7, 0.7, 0.7], g2 = AM.derive.treatmentForTarget(proj(lowBoom));
+    check('Amount for the target with 125 Hz at 3.0 s: worked out from the average alone, which meets the target; 125 Hz, still long, does not change it',
+      g2 && g2.meets && within(lowBoom, g2.areaM2) && avgOf(lowBoom, g2.areaM2) <= 0.56 + 1e-9 && avgOf(lowBoom, g2.areaM2 - panel) > 0.56 && bandAt(3.0, al[125], g2.areaM2) > 0.81, g2 ? `${g2.units} panels; average ${avgOf(lowBoom, g2.areaM2).toFixed(3)} s, 125 Hz ${bandAt(3.0, al[125], g2.areaM2).toFixed(2)} s` : 'none');
+    // Sold in whole panels (29 October 2026): the amount for the target agrees with the app's own prediction tried at every
+    // whole number of panels, also for a target so narrow that one count, or none, meets it.
+    {
+      const make = (rts, t) => { const q = proj(rts); if (t) q.target = { preferred: t[0], min: t[1], max: t[2], source: 'custom', basis: 'Test' }; return q; };
+      const at = (rts, t, k) => { const q = make(rts, t); Object.assign(q.treatment.items[0], { quantity: k, mode: 'units' }); q.completed = ['treatment']; const pr = AM.derive.prediction(q); return !!(pr && pr.verdict && pr.verdict.status === 'within'); };
+      const boom = [1.2, 1.05, 0.9, 0.9, 0.86, 0.82], rooms = [[even], [[0.85, 0.78, 0.7, 0.7, 0.55, 0.4]], [[1.15, 1.03, 0.9, 0.9, 0.79, 0.68]], [boom], ...[0.5, 0.55, 0.6, 0.65, 0.7, 0.72, 0.75, 0.78, 0.8, 0.82, 0.84].map(x => [boom, [x, x, x]])];
+      const rows = rooms.map(([rts, t]) => { const g = AM.derive.treatmentForTarget(make(rts, t)), works = Array.from({ length: 150 }, (_, k) => k + 1).filter(k => at(rts, t, k)); return { rts, t, g, works }; });
+      const agree = r => (r.g && r.g.meets ? r.works.includes(r.g.units) : !r.works.length);
+      check('Whole panels: the amount for the target agrees with the app\'s prediction at every whole number of panels (1–150), finds the count where only one or two do, and says so when no whole number brings the average inside',
+        rows.every(agree) && rows.some(r => r.g && r.g.meets && r.works.length <= 2) && rows.some(r => !r.g || !r.g.meets),
+        rows.map(r => `${r.rts.join('/')}${r.t ? ` to ${r.t[0]}` : ''}: ${r.g && r.g.meets ? `${r.g.units} panels meet` : 'no whole number'}; prediction meets at ${r.works.slice(0, 4).join(', ') || 'none'}`).join(' · '));
     }
 
     // Where the plan's products go in the 3D room (AM.services.placement, 29 October 2026): whole pieces at their real
@@ -379,14 +397,16 @@
       check('Placement: a panel taller than the wall (2800 mm on a 2.7 m wall) does not fit: none placed, all 3 over', tall.items.t.placed === 0 && tall.items.t.over === 3 && !tall.pieces.length, JSON.stringify(tall.items.t));
     }
 
-    // 5. A band measured at only one of the two positions leaves the result provisional there (ISO 3382-2: two
-    //    source-microphone combinations for the survey method).
-    const res = (pos, v125) => ({ valid: true, referenceBand: 1000, headline: { f: 1000, rt60: 0.7 }, meta: { position: pos },
-      bands: B.map(f => ({ f, rt60: f === 125 ? v125 : 0.7, t30: f === 125 ? v125 : 0.7, path: f === 125 && v125 == null ? null : 'T30', quality: f === 125 && v125 == null ? 'Insufficient' : 'Good' })) });
-    const two = { id: 'thin', room: meet, target: mt, completed: [], review: [], processing: { positions: { P1: res('P1', 0.9), P2: res('P2', null) }, result: res('P2', null) }, treatment: { items: [], active: null } };
-    const at = AM.derive.assessment(two);
-    check('Two positions, 125 Hz measured at only one: the result is provisional and names 125 Hz', at && at.positions.complete && at.provisional && JSON.stringify(at.thinBands) === '[125]',
-      at ? `complete ${at.positions.complete}; provisional ${at.provisional}; thin ${at.thinBands}` : 'none');
+    // 5. A band measured at only one of the two positions (ISO 3382-2's survey method: two source-microphone combinations)
+    //    is named. The result stays firm while three bands of the average rest on both (the 3-band rule); with fewer it is
+    //    provisional. A band outside the average (125 Hz) changes nothing.
+    const res = (pos, lost) => ({ valid: true, referenceBand: 1000, headline: { f: 1000, rt60: 0.7 }, meta: { position: pos },
+      bands: B.map(f => (lost.includes(f) ? { f, rt60: null, path: null, quality: 'Insufficient' } : { f, rt60: 0.7, t30: 0.7, path: 'T30', quality: 'Good' })) });
+    const twoPos = lost => AM.derive.assessment({ id: 'thin', room: meet, target: mt, completed: [], review: [], processing: { positions: { P1: res('P1', []), P2: res('P2', lost) }, result: res('P2', lost) }, treatment: { items: [], active: null } });
+    const t1 = twoPos([125]), t2 = twoPos([250]), t3 = twoPos([250, 500]);
+    check('Two positions: 250 Hz measured at only one is named and the result stays firm (three bands of the average rest on both); with 250 and 500 Hz it is provisional; 125 Hz, not in the average, changes nothing',
+      [t1, t2, t3].every(x => x && x.positions.complete) && !t1.provisional && !t1.thinBands.length && !t2.provisional && JSON.stringify(t2.thinBands) === '[250]' && t3.provisional && JSON.stringify(t3.thinBands) === '[250,500]',
+      [t1, t2, t3].map(x => `provisional ${x.provisional}; thin ${x.thinBands}`).join(' · '));
   }
 
   /* ---------- Whole-application walkthrough, 20 October 2026 (docs/QA-WALKTHROUGH-2026-10-20.md) ---------- */
@@ -402,8 +422,8 @@
       `${U.fmt.hzList([125, 250])} | ${U.fmt.hzList([125, 250, 500])}`);
     // No room type list before an industry is chosen (item 1).
     const none = TS.typeGroups(''), some = TS.typeGroups(AM.demo.INDUSTRIES[0].name);
-    check('Before an industry is chosen the room type list is empty; after, "Other" is the last entry',
-      none.target.length === 0 && none.none.length === 0 && some.none[some.none.length - 1] === AM.demo.OTHER_TYPE, JSON.stringify(none));
+    check('Before an industry is chosen the room type list is empty; after, the industry\'s room types are listed and "Other" is no longer offered (the app\'s scope, 14 December 2026)',
+      none.target.length === 0 && none.none.length === 0 && some.target.length > 0 && ![...some.target, ...some.none].includes(AM.demo.OTHER_TYPE), JSON.stringify(none));
     // What a change puts up for review (items 2 and 9): descriptive details nothing, a wall added the predictions only.
     const aff = ['room.purpose', 'room.occupancy', 'room.context.seats', 'room.problems', 'setup.prep.doors', 'room.wallKeys', 'room.ceilingKeys', 'room.H', 'room.use'].map(k => [k, W.affects(k)]);
     check('Review flags: purpose, occupancy, questions, problems and the checklist flag nothing; adding a wall or ceiling section flags Treatment, Predicted and Final only; size and use flag every later step',
@@ -415,9 +435,9 @@
     check('No tested α at 1000 Hz: the written-out calculation moves to the first band with a prediction (125 Hz), and 1000 Hz has no value',
       pr.headline && pr.headline.f === 125 && pr.headline.predicted != null && pr.bands.find(b => b.f === 1000).predicted === null,
       pr.headline ? `headline ${pr.headline.f} Hz, ${pr.headline.predicted && pr.headline.predicted.toFixed(3)} s` : 'none');
-    // A one-band average (NBC, 500 Hz) is "one band", not "all 1 bands" (item 32).
+    // The 3-band rule: one good band is no average, and nothing is made up for it.
     const one = AM.services.rt60Average.ofBands({ valid: true, bands: [{ f: 500, rt60: 0.8, path: 'T30', quality: 'Good', n: 2, of: 2 }] }, [500]);
-    check('A one-band average is described as "one band"', AM.services.rt60Average.describe(one) === 'one band', AM.services.rt60Average.describe(one));
+    check('One band measured is not an average: no RT60, with the reason', !one.available && one.value === null && !!one.reason && AM.services.rt60Average.describe(one) === 'not available', one.reason || '');
   }
 
   /* ---------- Acoustic solutions: the catalogue grouped for choosing (js/services/solutions.js) ---------- */

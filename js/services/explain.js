@@ -36,7 +36,7 @@
         rec
           ? `${p.target.source === 'custom' ? 'The project target was set by hand. The recommendation' : 'It'} follows ${rec.reference.short}, ${rec.criterion.name}: ${rec.clause} ${rec.criterion.inputs.length ? 'The room\'s volume sets the value.' : 'It is a fixed value for this room use.'} Condition: ${rec.condition}`
           : `No target is generated for this room. ${av.message}`,
-        'A target comes only from a verified standard that covers the room\'s category and use, with the inputs it needs and within the conditions it states. The app never substitutes a generic value or another room\'s target; where no standard applies, the project\'s own target can be entered with its source.',
+        `A target comes only from a published source that covers the room's category and use, with the inputs it needs and within the conditions it states: a standard where there is one.${rec && rec.about ? ` ${rec.about}` : ''} Where no source covers a room of this size, the app uses the closest similar source and always marks the number as a guide value; where there is none at all, the project's own target can be entered with where it comes from.`,
         'The target is a decision made before measuring. Keeping it separate from the measured value keeps the comparison honest.',
       ];
     },
@@ -58,13 +58,13 @@
     processing: () => [
       'The impulse response is split into octave bands. In each band the device\'s direct sound is separated from the room\'s reverberant decay, the recording background noise and the point where the decay meets it are found (Lundeby\'s method), and the decay curve is built by backward integration (Schroeder).',
       'For every band it asks how much of the room\'s own decay sits above the recording background noise. With 35 dB it fits 20 dB and extrapolates (T20, the value given, as ISO 3382-2 prefers). With 45 dB it also fits 30 dB (T30) to check that the decay is one straight line. With less than 35 dB, that band has no value.',
-      'A value is also rejected when the decay is not a straight line. A take is valid when at least half of the bands have a value; a band without one is left out and named, and nothing is estimated in its place.',
+      'A value is also rejected when the decay is not a straight line. When at least three bands have a value, their average is the RT60; a band without one is left out, and nothing is estimated in its place. With fewer than three the app asks you to measure again.',
     ],
     results: p => {
-      const m = AM.derive.measured(p), r = AM.derive.room(p), avg = AM.derive.averageRT60(p), sm = AM.derive.summaryRT60(p), pol = AM.derive.policy(p), s = AM.derive.positions(p);
+      const m = AM.derive.measured(p), r = AM.derive.room(p), sm = AM.derive.summaryRT60(p), pol = AM.derive.policy(p), s = AM.derive.positions(p);
       return [
         r ? `The room is measured at ${s.count} position${s.count > 1 ? 's' : ''}${s.complete ? '' : ` (at least ${s.required} are needed)`}. In each octave band its RT60 is the average of the positions that measured that band; each position keeps its own values.` : '',
-        r ? (sm.available ? `Over the bands its target is checked on, ${pol.short}, the room takes ${fmt.s(sm.value)} on average for sound to fall by 60 dB${avg.available ? `, and ${fmt.s(avg.value)} over all bands, 125 to 4000 Hz` : ''}. A band no position could measure is left out and named, and at least half of the bands are needed. These are summaries: the next step judges every band on its own.` : `There is no average for the ${pol.name.toLowerCase()}, ${pol.short}: ${sm.reason} Without it the room cannot be compared with its target. The bands that have a value are listed on their own.`) : 'No valid result yet.',
+        r ? (sm.available ? `On average the room takes ${fmt.s(sm.value)} for sound to fall by 60 dB: the average over ${sm.missing.length || sm.added.length ? fmt.hzList(sm.included.map(b => b.f)) : pol.short}. That is the room's RT60, and the next step compares it with the target. At least three pitches have to be measured reliably; one that could not be measured is left out.` : `There is no RT60 for the room yet: ${sm.reason} Without it the room cannot be compared with its target.`) : 'No valid result yet.',
         r ? `At ${r.headline.f} Hz, the reference band, ${r.headline.rt60 != null ? `it takes ${fmt.s(r.headline.rt60)} averaged over the positions` : 'no position could measure it, so the other bands give the result'}; the latest take was recorded ${fmt.when(m.takenAt)}.` : '',
         'Low frequencies usually ring longest, because most surfaces absorb bass poorly. A laptop speaker produces little low-frequency sound: those bands may show "Not reliable" rather than a guess.',
         'This is a browser-based measurement with the device\'s built-in speaker and microphone. The RT60 comes from the room\'s measured decay, but neither the microphone nor the speaker is calibrated, so it is not a laboratory-grade measurement.',
@@ -74,8 +74,7 @@
     assessment: p => {
       const a = AM.derive.assessment(p);
       return [
-        !a ? 'No assessment yet.' : a.available ? `${a.explanation.headline}. ${a.explanation.lines.join(' ')} The verdict follows the room's criterion: ${a.policy.basis} The average over ${a.policy.short}, ${fmt.s(a.rt)} against ${a.target.preferred != null ? `a preferred ${fmt.s(a.target.preferred)}` : `an upper limit of ${fmt.s(a.target.max)}`}, is a summary and never passes the room on its own.` : `The room cannot be assessed: ${a.reason} The room is judged in the bands its criterion sets, and no single band is used in their place.`,
-        a && a.warnings.length ? `Band warnings, apart from the verdict: ${a.explanation.warnings.join(' ')}` : '',
+        !a ? 'No assessment yet.' : a.available ? `${a.explanation.headline}. ${a.explanation.lines.join(' ')} Only the average decides. Where it comes from: ${a.policy.basis}` : `The room cannot be assessed: ${a.reason} No single band is used in its place.`,
         'The assessment only compares two things that already exist: the target you set and the value you measured. It does not change either of them.',
         'A room above its range sounds boomy and blurs speech. A room below its range sounds dead and tiring.',
       ].filter(Boolean);
@@ -83,7 +82,7 @@
     treatment: () => [
       'Treatment adds absorption. Each square metre contributes its absorption coefficient (α), which changes with frequency.',
       'The same product absorbs differently depending on how it is mounted. A panel fixed directly to the wall and the same panel on a 50 mm air gap are separate tested configurations, each with its own test certificate and α values. Choose the one that matches the installation.',
-      'NRC is the average of α at 250, 500, 1000 and 2000 Hz. It is handy for comparing products, but the per-band values decide the result.',
+      'NRC is the average of α at 250, 500, 1000 and 2000 Hz. It is handy for comparing products; the prediction uses the value of every band.',
       'A plan can combine several products, for example wall panels and ceiling tiles. Each keeps its own configuration and α; their absorption adds up band by band in the prediction.',
     ],
     prediction: () => [

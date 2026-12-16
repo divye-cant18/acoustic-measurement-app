@@ -21,6 +21,10 @@ later; `npm ci` once):
 npm run build
 ```
 
+After changing `RT60 Reference Database.xlsx`, run `npm run rt60`: it checks the workbook and copies its targets and
+sources into the app (docs/TARGET-CRITERIA.md; `npm run rt60:check` only checks). Then update the Estimate app too: its README
+("Rooms and targets come from Measure") has the command, so both apps keep the same rooms and targets.
+
 `npm run build` type-checks (`tsc --noEmit`) and writes `js/app/univicoustic-ui.js`; `npm run watch` rebuilds on every
 save. Nothing else changes: the measurement, calculations, report and server are the scripts in `js/` and `server/`.
 
@@ -66,6 +70,7 @@ js/data/brand.js              application name, tagline, descriptor and logo fil
 js/data/report-form.js        the report form's fields and the database columns (the server reads the same file)
 assets/brand/                 the supplied Univicoustic icon and wordmark
 js/data/targets.js            RT60 target criteria: references, verified criteria, room categories and their status
+js/data/rt60-reference.generated.js   targets and sources from RT60 Reference Database.xlsx (made by npm run rt60)
                               (docs/TARGET-CRITERIA.md)
 js/data/guides.js             videos: How the app works, How to measure, How to measure the room, What is RT60?
                               (chapters and their narration: each caption is spoken by the device's voice as it
@@ -83,7 +88,8 @@ js/measurement/               LIVE measurement (real microphone audio only)
   live.js                     what the microphone is doing now; runs measurements; writes results to the project
 js/services/                  engines the stages talk to, each with its contract at the top of the file
   acoustics.js                geometry + plain Sabine relations
-  target.js                   recommended RT60 target from the room (reads js/data/targets.js)
+  target.js                   recommended RT60 target from the room (reads js/data/targets.js, then the workbook's rows)
+  reference.js                what the workbook says besides the target: usual size, other sources, notes, links
   measurement.js              LIVE: access, monitoring, background-noise measurement, RT60 take; calibration hook
   processing.js               LIVE: decision cascade (T30 → T20 → not reliable) and validity rules
   rt60-average.js             AVERAGE RT60 across the measured bands: the one calculation every summary and the report
@@ -128,11 +134,15 @@ tests/                        development only, never loaded by the app (see Tes
 
 The app works with three RT60 values, never one in place of another:
 
-1. **Target RT60**: only from a verified standard that applies to the room's category (room type and main activity),
-   with the inputs it needs and within its stated conditions (Target step; `services/target.js`, docs/TARGET-CRITERIA.md):
+1. **Target RT60**: only from a verified published source, a standard where there is one, that applies to the room's
+   category (room type and main activity), with the inputs it needs and within its stated conditions (Target step; `services/target.js`, docs/TARGET-CRITERIA.md):
    DIN 18041:2016 group A (meeting, teaching, lecture, music and sports rooms), NBC 2016 (offices and canteens, an upper
-   limit at 500 Hz), EBU Tech 3276 (listening and control rooms of at least 30 m² of floor and at most 300 m³; the
-   verdict says its neighbouring-band rule and its 63 Hz and 8 kHz limits are not checked). A room type the reference
+   limit given at 500 Hz, checked from 250 Hz to 2 kHz), EBU Tech 3276 (listening and control rooms of at least 30 m² of floor and at most 300 m³; the
+   verdict says its neighbouring-band rule and its 63 Hz and 8 kHz limits are not checked). Rooms no standard covers
+   (14 December 2026): living rooms and bedrooms of 10–100 m³ from a study with IEC TR 60268-13's range; home theatres of 25–250 m³ from CEDIA/CTA-RP22; hotel rooms from LEED (below 0.6 s at 500 Hz–2 kHz); home
+   offices from NBC 2016's small office. The app says they are not standards. From 25 to 30 m³ the small-room rule slides
+   into DIN 18041, so a small change of size is a small change of target; and a room far below an upper limit is "Too dry",
+   not a pass (both docs/TARGET-CRITERIA.md). A room type the reference
    does not name (a gymnasium, studio mixing, lecture-hall teaching, a boardroom) gets the use type that fits its use,
    and the target says the reference does not name it. A category without a verified criterion gets no
    target, says why, and the project's own target can be entered with its source. Nothing is extrapolated, clamped or
@@ -141,63 +151,64 @@ The app works with three RT60 values, never one in place of another:
    user adjusted from a recommendation says "adjusted earlier … for the room as it was then" once the room changes.
 2. **Measured RT60**: from the microphone measurement only (background check, sweep, deconvolution, octave bands,
    decay analysis, T20 per band with T30 as a check), at two or more measuring positions. Per band, the room's RT60 is the mean of
-   the positions (docs/MULTI-POSITION.md). The room is judged by its target criterion's own band rule: for a meeting
-   room under DIN 18041 group A, every band from 125 Hz to 4 kHz within its limits (250 Hz–2 kHz the target range,
-   125 Hz and 4 kHz the standard's own), with the average over 250 Hz–2 kHz as its summary. The average over all bands,
-   125–4000 Hz, is shown as the overall figure (docs/AVERAGE-RT60.md). DIN 18041 sets its targets for the room in use
+   the positions (docs/MULTI-POSITION.md). **Only the average decides** (16 December 2026, the same in Estimate): the room's
+   RT60 is one number, the average over the bands its target is set for (250 Hz–2 kHz for a meeting room under DIN 18041),
+   and that number within the target passes the room. No single band passes or fails it, and none is warned about. The
+   limits some sources also set for each band (DIN 18041, EBU Tech 3276, CEDIA/CTA-RP22) are not checked, and the details
+   say so. **The 3-band rule:** when at least 3 of the 6 bands were measured well, the app averages the good ones and gives
+   the answer; with fewer it asks to measure again (docs/AVERAGE-RT60.md). DIN 18041 sets its targets for the room in use
    (80 % occupancy); the app measures the room as it is, usually empty, and converts nothing, so a verdict against a DIN
    target is a guide, not an official DIN check. Target, Assessment and the PDF say so in one line. An empty room reads
-   longer than in use: meeting an upper limit empty holds in use too, but a band close to its lower limit may read too
+   longer than in use: meeting an upper limit empty holds in use too, but an average close to the lower limit may read too
    short once the room is in use.
    Acoustic Assessment shows the room's RT60, the target, the difference (room minus target, from the values as shown,
    with where the average lies in the range) and how far the result can be relied on, in one word and its first reason
-   (`derive.assessment().reliability`, which changes no value): **Limited** with fewer positions than needed or a judged
-   band not measured; **Fair** with a judged band at fewer positions than needed, positions more than 20 % apart in a
-   judged band (ISO 3382-2 expects the survey method within about 10 % in octave bands, so two positions can differ by
-   up to 20 %), or a judged band whose decay carries a note or lacks the T30 check; **Good** otherwise.
+   (`derive.assessment().reliability`, which changes no value): **Limited** with fewer positions than needed;
+   **Fair** with a band of the average left out because it could not be measured, one at fewer positions than needed,
+   positions more than 20 % apart in one (ISO 3382-2 expects the survey method within about 10 % in octave bands, so two
+   positions can differ by up to 20 %), or one whose decay carries a note or lacks the T30 check; **Good** otherwise.
 3. **Predicted RT60 after treatment**: from the measured RT60 and the chosen products (Treatment, Predicted Result).
 
 The room's own (untreated) RT60 is not estimated from its dimensions or surfaces: it is measured. Room configuration,
 target, measurement, comparison with the target, treatment, the prediction after treatment and the report follow in
 that order.
 
-## Average RT60, 125–4000 Hz (the room's RT60)
+## Average RT60 (the room's RT60)
 
-The room's RT60 is the **mean RT60 of the octave bands from 125 to 4000 Hz that were measured reliably**
-(`services/rt60-average.js`, read through `AM.derive`). It is the one value used wherever the app means the room as a
-whole: Current measurement on the Measure step, the Results headline, the top bar, Home, Measurement History, the
-assessment against the target, whether treatment is needed, the absorption needed, the treatment amount for the target,
-the predicted value after treatment (the mean of the predicted bands over the same bands), Final Result, the PDF report
-and the report form's database row:
+The room's RT60 is the **mean RT60 of the octave bands its target is set for, as far as they were measured reliably**
+(`services/rt60-average.js` `ofBands`, read through `AM.derive.summaryRT60`): 250 Hz–2 kHz for DIN 18041 and NBC 2016 rooms,
+250 Hz–4 kHz for homes, home theatres and control rooms, 500 Hz–2 kHz for hotel rooms and a target the user enters. It is
+the one number the app gives for a room, and the only one it judges by: Current measurement on the Measure step, the
+Results headline, the top bar, Home, Measurement History, the assessment against the target, whether treatment is needed,
+the absorption needed, the treatment amount, the predicted value after treatment (the mean of the predicted bands over the
+same bands), Final Result and the PDF report:
 
     average = (sum of RT60 over the bands with a value) ÷ (how many there are)
 
-- A band the device could not measure is left out and named wherever the average is shown ("5 of 6 bands · 125 Hz not
-  measured"); nothing is put in its place. At least half of the bands are needed (3 of 6); with fewer there is no
-  average, the room is not assessed (Assessment, Treatment and Predicted Result say why and do not continue), and no
-  single band, 1000 Hz included, is used instead.
-- **The 500–2000 Hz average** (the middle bands, where voices are, which every device measures best; at least 2 of its
-  3 bands) is shown beside it on Results and Assessment, with its own status against the target, as a check
-  (`AM.derive.midAverageRT60`). It does not decide anything: the assessment, the amount and the prediction use the
-  average over all the bands measured.
-- Leaving a band out means the same room can read a little differently on a device that loses a band (one that
-  loses 125 Hz leaves out the band that usually rings longest); the band count and the 500–2000 Hz value beside it make
-  that visible.
+- **The 3-band rule.** At least three bands measured well give an answer. A band the device could not measure is left out
+  and named in the details; nothing is put in its place. When fewer than three of the target's own bands have a value but
+  at least three of all six do, every good band is counted (`added`), and the details name them. With fewer than three good
+  bands there is no average: the room is not assessed, the screen asks to measure again, and no single band, 1000 Hz
+  included, is used instead.
+- Leaving a band out means the same room can read a little differently on a device that loses a band. The verdict stays a
+  plain one; Reliability then says "Fair" and which band was left out.
+- **Kept with the record only:** the average over all six bands, 125–4000 Hz (`averageRT60`, the report form's
+  `measured_rt60_avg_s`), and the 500–2000 Hz average (`midAverageRT60`). Neither is shown or decides anything.
 - A band counts when the processing engine gave it a value (finite, above 0, T30 or T20, not Insufficient). Its own RT60
   is used; its T20 or T30 is never taken in its place.
 - The stored band values (to 1 ms) are averaged; the value is rounded only where it is shown. Only the current valid
   measurement has one.
 - The treatment amount for the target is the area at which the predicted average reaches the preferred target
   (`prediction.areaForAverage`: the same model as the prediction, solved by bisection). For a product sold in panels it
-  is the whole number of panels at or next to that area that keeps every judged band within its limits; when the areas
-  that do are narrower than the search step, every whole count is tried; when no whole number does, it says so.
+  is the whole number of panels at or next to that area that keeps the average within the target; when no whole number does,
+  it says so.
 
-Every band keeps its own value: the band tables and charts, the per-band comparison with the target range, and the
-prediction per band. A take is valid when at least 3 of the 6 bands have a value, the same rule as the average (30
+Every band keeps its own value in the tables and charts under the technical details, as information: none is compared with
+a limit. The prediction is worked out per band and then averaged. A take is valid when at least 3 of the 6 bands have a value, the same rule as the average (30
 October 2026; before, a take was valid only when 1000 Hz had one). 1000 Hz stays the reference band, the band quality and
 confidence are given at, and, when it has no value, it says so and is left empty (never another band's value); the Sabine calculation is written out at 1000 Hz as
 an example. It is a summary across the bands, not a standardised single-number rating. The report form's database row
-holds `measured_rt60_avg_s` (this average; app versions before 2026.10.15 stored the 500–2000 Hz mean there, and the
+holds `measured_rt60_avg_s` (the average over all six bands; app versions before 2026.10.15 stored the 500–2000 Hz mean there, and the
 app_version column tells them apart), `measured_rt60_s` (1000 Hz), `predicted_rt60_avg_s` (the predicted average) and
 `predicted_rt60_s` (the prediction at 1000 Hz). See docs/AVERAGE-RT60.md.
 
@@ -234,7 +245,12 @@ left, the system mutes the microphone, the AudioContext stops running, or the se
 
 ## Room information and surfaces
 
-Room Setup records the room (name and reference, industry and room type, each industry with "Other"; room types and
+The app is made for everyday rooms of about 25–300 m³ (14 December 2026): offices and meeting rooms, classrooms and
+coaching rooms, homes and home theatres, small studios, doctors' and therapy rooms, small cafés and hotel rooms. Room
+Setup offers only those; outside 25–300 m³ it warns (and so does the report) but lets the user continue. A project
+saved with a room type no longer offered still opens and keeps its target (docs/TARGET-CRITERIA.md, "Room categories").
+
+Room Setup records the room (name and reference, industry and room type; room types and
 main activities with a verified RT60 criterion are listed first, the others grouped as having no verified RT60 target
 and still measurable; the main activity, which the target follows; purpose; the industry's own questions), its size and shape, occupancy and
 furnishing, current problems and the outcome wanted, and its surfaces: by default four walls going round the room
@@ -266,10 +282,8 @@ under "More details". Each type has its own colour and pattern, always with its 
 in 3D as it is entered (the floor once the length and width are in, then the walls), turning to the surface being
 edited; a tap on a wall names it (its type, parts and area) with Edit to open its card, and the page does not move. On
 narrower screens (up to 1180 px) the 3D room is its own card after Floor and ceiling, and there a finger moved sideways
-turns it while up and down scrolls the page. Without WebGL it keeps the flat sketch. The industries and room types
-include those of the Vicoustic room list
-(26 October 2026: government and civic, transport, sports and recreation, and rooms such as council chambers, swimming
-pool halls and examination rooms), each with a target only where a reference sets one (docs/TARGET-CRITERIA.md).
+turns it while up and down scrolls the page. Without WebGL it keeps the flat sketch. Each room type has a target only
+where a reference sets one (docs/TARGET-CRITERIA.md).
 
 The library holds 233 materials from 32 sources (50 manufacturer test reports, 20 from published tables with a citation,
 162 from engineering compilations, 1 by definition), each with its source link, conditions and notes; a band a source
@@ -305,15 +319,13 @@ are wrong); laboratory α on the installed product (edge effects and placement a
 A0 and unchanged by treatment. Only a measurement after installation confirms the result.
 
 Predicted Result leads with one card, in the same form as Assessment's verdict: after treatment, "Meets the target",
-"Nearly on target" (the average is inside the range but a judged band is not), "Still above the target" or "Drier than
-the target"; one sentence saying what the plan does and which sounds stay off; one tip (the app's amount, a second
-product, or less treatment); and three figures (now, measured; after, estimated, drawn apart; target) on the RT60 scale.
-"Try more or less" follows. **Show the technical details** holds one result line (the bands outside their limits after
-treatment, the bands not measured, and the recommendation), the room's absorption at 1000 Hz as one bar (what is already
-in the room and what the products add, with the RT60 before and after), and every band now (black) and after treatment
-(red) on its allowed range (`src/ui/bands.tsx`, shared with Assessment). Folded below: the calculation written out at
-1000 Hz ("Show the calculation"), the checks above and the assumptions ("Assumptions and limits"), and the band-by-band
-verdict and table ("Show the numbers").
+"Still above the target", "Drier than the target" or "Too dry", from the predicted average alone; one sentence saying what
+the plan does to it; one tip (the app's amount, a second product, or less treatment); and three figures (now, measured;
+after, estimated, drawn apart; target) on the RT60 scale. "Try more or less" follows. **Show the technical details** holds
+the room's absorption at 1000 Hz as one bar (what is already in the room and what the products add, with the RT60 before
+and after). Folded below: the calculation written out at 1000 Hz ("Show the calculation"), the checks above and the
+assumptions ("Assumptions and limits"), and each band now and after treatment, with the average worked out from them
+("Show the numbers").
 
 **Choosing products (20 October 2026).** Treatment opens on the acoustic solutions: the catalogue grouped for choosing
 (`services/solutions.js`), in three views that keep the selection throughout (screen state `ui.catalog`; the selection is
@@ -333,13 +345,13 @@ the plan, saved with the project):
   tested NRC. On hover the card lifts, light passes over the drawing and clouds sway (no motion with reduced motion).
 - **A product:** a catalogue header (category and range, name, where it goes, a row of facts from the data: finish,
   thickness, tested NRC, tested ways of mounting), its drawing drawn deeper for a thicker version, its versions (a version
-  whose tests have no value in a band the room is judged in is marked and cannot be added: its effect cannot be predicted),
+  whose tests have no value in a band of the room's average is marked and cannot be added: its effect cannot be predicted),
   then **How it is mounted**: every tested way of that version side by side, each with a cut-through drawing (wall, air
   gap, filling, backing, panel), its name in plain words, how much of low sounds, voices and high sounds it absorbs (its
   octave-band α) and its NRC. Before the product is added, "Let the app choose" is preselected, or a mounting can be picked
   and is used when it is added; in the selection a pick changes the mounting at once and the amounts are worked out again,
   the app's best for the room stays marked, and "Use the app's choice" goes back to it. A mounting without a test value in a
-  judged band cannot be picked. Then "Add to my selection", and how much, with the result. "How much" shows the Room Setup
+  band of the average cannot be picked. Then "Add to my selection", and how much, with the result. "How much" shows the Room Setup
   room in 3D with every product of the plan as whole pieces at their real size (js/services/placement.js): on the walls
   side by side, clear of doors, windows, glass and treatment already fitted; clouds hung from the ceiling; dotted, the
   free spots where more of the product being edited would go. It follows the slider and every change at once, with three
@@ -351,20 +363,27 @@ the plan, saved with the project):
 
 **Choosing treatment (automatic, 20 October 2026).** The user chooses a product; the app does the rest, with the same
 prediction and verdict (`AM.derive`):
-- **Mounting** (`recommendConfig`): of the product's tested configurations with α in every band the room is judged in,
-  the one with which the whole plan does best at the app's amounts: the fewest judged bands outside their limits, then
-  the least material (or, when some band stays outside, the average closest to the aim). Chosen when the product is
+- **Mounting** (`recommendConfig`): of the product's tested configurations with α in every band of the room's average,
+  the one with which the whole plan does best at the app's amounts: the average within the target with the least material
+  (or, when it stays outside, the average closest to the aim). Chosen when the product is
   picked, marked "Recommended for this room"; any other can be chosen.
-- **Amounts** (`autoPlan`): the app's products are worked out together, so a mix can take the low sounds with one product
-  and the high ones with another: the fewest bands outside their limits, then the least material; within the free surface
+- **Amounts** (`autoPlan`): the app's products are worked out together, the average within
+  the target first, then the least material; within the free surface
   where each goes (shared with the others there, and Wall 1 counting towards the walls and the walls towards the walls
   and ceiling); whole panels. A product whose amount the user set keeps it
   (`amountBy: 'user'`) and the app's products are worked out again around it; "Go back to the app's amount" hands it back.
   When the room already meets the target, the app suggests none.
+- **Safety margin** (`autoPlan`, `headroom`, 16 December 2026). The least amount that passes can pass by a thousandth of a
+  second. So the amount keeps the average 5 % under the upper limit, or else 2.5 %, when that costs at most a quarter more
+  material or one more panel. Otherwise the least amount stays and the screens and the PDF say "It only just passes".
+- **A better product** (`betterProduct`): when the one product chosen cannot reach the target, or needs far more than
+  another (that one needs at most 60 % of the area), the selection card names the other with its amount and a "Use it
+  instead" button: the same family first, then other finished products, then the other surface; soft wool boards last.
+  When no single product can, it says to combine two.
 - **No areas on screen.** The amount is a slider in panels ("4 panels, covering about 14 % of the walls") or, for a
   product sold without a panel size, a share of the surface ("57 % of the ceiling"), with the app's amount marked on it.
-  The result follows as it moves: echo time now → predicted, a tag in everyday words, and what would still be wrong (low
-  sounds, voices, high sounds) and what would help. Mounting list, test data and the calculation (m², α, coverage) are
+  The result follows as it moves: the average now → predicted, a tag in everyday words, and what would help when it is not
+  yet on target. Mounting list, test data and the calculation (m², α, coverage) are
   folded away. The Final Result and the PDF use the same words; the PDF keeps the areas, α and the calculation in its
   last section, "Details for your acoustic consultant".
 - Results are cached for the same inputs (room, target, measured values, plan), so redrawing is instant.
@@ -388,24 +407,15 @@ Processing          direct sound separated, decision cascade per band → CURREN
 Results …           every later step reads only the CURRENT measurement
 ```
 
-**Plain-language views.** Results and Assessment lead with what a sales person can read at a glance, built from the
-same band values (`AM.derive.soundGroups`): **low sounds** (125 and 250 Hz: footsteps, AC hum), **voices** (500, 1000 and
-2000 Hz: people talking, marked the most important) and **high sounds** (4000 Hz: keyboard clicks, clinking cups), each the
-mean of its bands that have a value, with a note when part of a group could not be measured. Results leads with one
-card: the **RT60 of the room** (its average over the bands the target is set for), how many positions it rests on, one
-sentence on what it means, and the three groups side by side, each with its value and which rings the longest or fades
-the quickest (worked out from the values; a group not fully measured says so instead). Everything else on Results (the
-two averages, the band chart, each position, "Can you trust this measurement?", the decay curve, each take and the takes
-table) is under **Show the technical details** in that card, whose summary names the all-band average and the 1000 Hz
-value. Assessment leads with the verdict and one sentence of advice, voices first, then "What to fix": each group with
-its value, too dull / just right / too echoey, and the bands that are off. Its **Show technical details** holds one result
-line (each band outside its limits, with its value and the limit it misses, and the bands not measured) and every band as
-a row: its allowed range as a dashed box, the measured value as a dot coloured by status, the value and its status in
-words, and the preferred value as a dashed line through the rows. The formal explanation and band warnings are folded
-under "How is this judged?", the averages and the band table under "Show the numbers". Elsewhere, the decay curve, the
-RT60 by octave band chart and table are unchanged under **Show technical details** (`ui.details`, which stays open
-across re-renders and draws its charts when opened). The groups are a summary for reading; the room's RT60 compared
-with the target is still the six-band average.
+**Plain-language views.** Results and Assessment lead with one number: the **RT60 of the room**, its average. Results
+shows it in one card with how many positions and how many good pitches it rests on, and what to do when there are fewer
+than three. Everything else on Results (how the average is worked out, the band chart, each position, the decay curve, each
+take and the takes table) is under **Show the technical details** in that card. Assessment leads with the verdict and one
+sentence of advice, and the figures beside it: the room's RT60, the target, the difference and the reliability. Its
+**Show the technical details** says how the room is judged (the bands of the average, where the target comes from, and
+which of the source's own limits are not checked) and lists the measured pitches the average is made of, without any
+verdict on one of them. Elsewhere, the decay curve and the RT60 by octave band chart are under **Show technical details**
+(`ui.details`, which stays open across re-renders and draws its charts when opened).
 
 **Results and newer takes.** Results, the top bar and the report always show the CURRENT measurement. When a newer take
 is not it (recorded and not processed yet, processed and not valid, or not analysable), Results says so beside the value
@@ -674,16 +684,15 @@ download prompt saves it; elsewhere it is a normal browser download. Filename:
 
 - **Page 1:** header (brand icon and name, generation time, project and measurement references, project status),
   key figures (measured, target, measured vs target, predicted or treatment), 1 Room, 2 Measurement (positions, device,
-  browser processing, the two averages and the background in plain words; every band as a row on its allowed range, as
-  in the app: a dashed box, a dot coloured by status, the value and "just right / too echoey / too dull"; the notes said
-  once, the same note at several positions on one line), 3 Target and assessment (target, standard, verdict, the bands
-  too long or too short, band warnings, and the plain explanation; for a DIN 18041 target, one line that it is a guide,
-  not an official DIN check). Without a treatment plan the report then ends with
+  browser processing, the average and the background in plain words; the average as one row on its target range, as in
+  the app; the notes on the measurement said once, the same note at several positions on one line), 3 Target and assessment
+  (target, standard, the verdict of the average and the plain explanation; for a DIN 18041 target, one line that it is a
+  guide, not an official DIN check). Without a treatment plan the report then ends with
   the summary in short lines (found, next), the limitations, and the details for an acoustic consultant in small print.
 - **Then (only with a treatment plan), in everyday words first:** 4 Your treatment (each product on its own row: name,
   range and variant, the tested mounting and its certificate, and how much: panels, and how much of the wall or ceiling
-  they cover), 5 Predicted outcome (labelled a model estimate: RT60 measured → predicted, the predicted verdict and which
-  sounds would still be wrong, and every band now and after treatment on its allowed range), 6 Summary and next steps
+  they cover), 5 Predicted outcome (labelled a model estimate: the average measured → predicted, on its
+  target range, and the predicted verdict), 6 Summary and next steps
   (found, with the plan, next), 7 Assumptions and limitations (three plain lines), 8 Details for your acoustic consultant
   (each position's band values, the microphone, test signal, background level and reference band's result, how the room
   is judged and the target condition, treatment areas in m² and coverage, each configuration's octave-band α and NRC,
@@ -843,12 +852,12 @@ Vercel address.
   and a take with browser processing reported on (no value). Also: a double-slope room read as ISO 3382-2 reads it, the
   same room giving the same value in a noisy and a very quiet moment, gaps of one render block and of 20 ms rejected with
   their position, no false gap in a quiet 16-bit take, and a decay cut off 26 dB down given no value.
-- `tests/multi-position.html`: the measuring positions and the verdict policy (46 checks). Part A (on load): the room
+- `tests/multi-position.html`: the measuring positions and how the room is judged (43 checks in part A). Part A (on load): the room
   per band as the mean of the positions, worked out by hand; bands missing at some or all positions; one position equal
   to its take; valid, replaced, invalid and unusable takes through the Processing step; the two-position gate; the
-  policy for each room category (DIN 18041's limits at 125 Hz and 4 kHz judged, NBC's upper limit at 500 Hz, EBU's
-  mask); an average inside the range that does not pass a room with a band outside it; upper-limit targets never
-  "below"; incomplete and unavailable verdicts; the PDF and the report form's record against the room; the report lock
+  bands of the average for each room category; an average inside the range that passes a room with a band outside it, and one
+  outside it that does not; upper-limit targets "below" only when the room is too dry; the 3-band rule and a room with
+  fewer good bands; the PDF and the report form's record against the room; the report lock
   (a stored receipt alone unlocks nothing; the server is asked before every download); the migration of a project
   measured at one position. Part B (one click, virtual device): the guided workflow with a background check at each
   position, an invalid take and its retry, an optional third position, and reopening the project. See
@@ -888,15 +897,15 @@ Vercel address.
   review flags only on Treatment/Predicted/Final, no reference to the surfaces in the 12 measurement files); projects
   saved before the surfaces migrated by the app's own load; the report and PDF; walls in parts. Runs on open. 68 checks. See
   docs/ROOM-SURFACES.md.
-- `tests/room-form.html`: the Room information form, in the whole app (its own storage prefix): the twelve industries and
-  their room types, "Other" everywhere, every activity with a criterion in the data or the reason it has none and only
+- `tests/room-form.html`: the Room information form, in the whole app (its own storage prefix): the six industries of
+  the app's scope and their room types, the retired ones kept for saved projects, every activity with a criterion in the data or the reason it has none and only
   verified ones offered, earlier industry names moved;
   every dependent choice (industry, room type, construction, finish, data, equipment kind) through the step's actions;
   walls and ceiling sections added, duplicated and removed (asked first, numbers kept); equipment ticked per wall (no
   sizes, no area taken); openings, coverings and the area free for treatment worked by hand; materials not in the
   library (no value anywhere, sent once with the report form, in the report); invalid entries; saved, reopened and
   edited; the everyday surface types (each one's typical library entry checked, a list per room type, sound in words
-  worked out by hand); the screen. Runs on open. 79 checks. See docs/ROOM-FORM.md.
+  worked out by hand); the screen; rooms handed over by Estimate. Runs on open. 91 checks. See docs/ROOM-FORM.md.
 - `tests/rt60-responsiveness.html`: does the measured RT60 follow the room, and only the room? Part A (on load, 18
   checks) runs the production analysis and processing on known rooms: six RT60s, repeatability with a new background
   each take, a noise ladder, band slopes, insufficient decay, no reuse between takes, determinism, a wrong reference,
@@ -915,12 +924,12 @@ Vercel address.
   assessment, whether treatment is needed, the absorption needed, the treatment amount and the prediction on the average
   (a target 1000 Hz meets and the average does not), each band still on its own value; a changed band moving the average
   and everything that depends on it; a band left out (the average of the others, named, over the same bands for the
-  prediction and the amount, with the 500–2000 Hz average beside it on Results and Assessment); too few bands (no
-  assessment, amount or prediction, nothing in its place, no NaN anywhere); the plain-language views (low sounds, voices,
-  high sounds) with the technical charts kept under Show technical details; the report with no treatment still one page,
+  prediction and the amount); the 3-band rule (three good bands give the answer, also when they are not all the target's
+  own; two do not); too few bands (no assessment, amount or prediction, nothing in its place, no NaN anywhere); the
+  plain-language views with one number, the technical charts kept under Show technical details; the report with no treatment still one page,
   with a treatment plan two; a new take processed by the Processing step replacing the average without mixing takes; a
   later take that is not valid changing nothing; products that do not fit on their surfaces (Wall 1 counting towards
-  the walls) giving no prediction, and the app's own amount leaving room for them. Runs on open, about 15 s. 64 checks.
+  the walls) giving no prediction, and the app's own amount leaving room for them. Runs on open, about 15 s. 67 checks.
 - `tests/real-take.html`: what this device's real speaker and microphone do to a take. Press the button (about 90 s, the
   test sound plays out loud): three takes at the default sweep level, one with no test sound, two at −12 dB, through the
   application's own recording and analysis, each saved as a WAV (the application itself never stores audio). With
@@ -944,7 +953,11 @@ Vercel address.
   1.00 limit, missing bands), the prediction through `AM.derive`, the targets (DIN 18041 A1–A5, NBC 2016's office
   limit, EBU Tech 3276; occupancy never converts; outside a formula's range and without a verified criterion, none) and
   the target classification (at the digits shown), and a prediction refused where the covered finishes' library
-  absorption exceeds what the room measured, each against values worked out by hand in the test. 35 checks.
+  absorption exceeds what the room measured, each against values worked out by hand in the test; the app's amounts with
+  their safety margin and the better product, over every product of the list. 68 checks.
+- `tests/rt60-reference.html`: the targets from the workbook, in the whole app: every offered room from 25 to 300 m³,
+  values worked out by hand, how each is judged, guide values, no jump from 24 to 31 m³,
+  too dry, saved projects and the screens (25 checks).
 - `tests/target-criteria.html`: the standards-based targets, in the whole app (its own storage prefix): the register
   complete and traceable (references, criteria, 66 room categories with stable ids and a status); every kind of
   criterion against hand-worked values; the six checks and the record kept with the target; no target for incomplete
@@ -952,7 +965,7 @@ Vercel address.
   limits at and beyond each boundary; what Room Setup offers; the Target step (empty without a criterion, the project's
   own target only with its source, no made-up starting value); projects saved earlier (room kept, an unverified target
   kept apart and not used, review flagged); no target from a room size Room Setup refuses; Developer tools hidden unless
-  turned on and never filling in a project of the user's; the Target and Room Setup screens. Runs on open. 54 checks. See
+  turned on and never filling in a project of the user's; the Target and Room Setup screens. Runs on open. 77 checks. See
   docs/TARGET-CRITERIA.md.
 - `tests/virtual-room.html`: the whole application with a virtual device in a virtual room in place of the microphone and
   speaker (`tests/virtual-room.js`): getUserMedia returns the room's output; what the app plays is convolved with a

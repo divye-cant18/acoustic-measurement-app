@@ -206,9 +206,8 @@
     }
 
     /* ===== A5 the verdict policy by room category ===== */
-    // Changed 2026-10-19 (standards-based targets): DIN 18041 judges every octave band from 125 Hz to 4 kHz, 125 Hz and
-    // 4 kHz against 0.65–1.45 × and 0.65–1.2 × T_soll (BNB 3.1.4), not as warnings at 0.6–1.4 ×; group B rooms and
-    // dwellings get no RT60 target; the ANSI/ASA S12.60-2010 classroom limit is no longer applied.
+    // Changed 16 December 2026: every room is judged on its average RT60 over the bands its target is set for, and on nothing
+    // else. No rule has a limit for a single band (docs/TARGET-CRITERIA.md).
     status('Policies…');
     {
       const IND = { 'Meeting room': 'Corporate offices and meeting rooms', 'Conference room': 'Corporate offices and meeting rooms', 'Private office': 'Corporate offices and meeting rooms',
@@ -217,25 +216,14 @@
       const pol = (r, t) => EV.policyFor(r, t || null);
       const meet = pol(room('Meeting room', 'Meetings and presentations')), hyb = pol(room('Conference room', 'Video calls and hybrid meetings'));
       const office = pol(room('Private office', 'Focused desk work')), listen = pol(room('Control room', 'Mixing and critical listening'));
-      const home = pol(room('Living room', 'Living and relaxing')), none = pol({}), cls = pol(room('Classroom', 'Teaching'));
-      check('A5 Meeting and conference rooms (DIN 18041 A3, and A4 for video calls) are judged in every band from 125 Hz to 4 kHz: 250 Hz–2 kHz against the target range, 125 Hz and 4 kHz against the standard\'s own limits',
-        meet.id === 'din-a' && json(meet.primary) === json([250, 500, 1000, 2000]) && json(meet.judged) === json(B) && json(Object.keys(meet.edge).map(Number)) === json([125, 4000]) && hyb.id === 'din-a'
-          && meet.label === 'Speech range, 250 Hz–2 kHz' && meet.judgedShort === '125 Hz–4 kHz' && /DIN 18041 names meeting/.test(AM.services.target.category('Meeting room', 'Meetings and presentations').why),
-        `${meet.label}; judged ${meet.judgedShort}; hybrid ${hyb.criterion}`);
-      check('A5 Offices (NBC 2016) are judged at 500 Hz only; listening rooms (EBU Tech 3276) 250 Hz–4 kHz and 125 Hz; a dwelling and a room without a criterion have no recommendation (the app\'s default bands, said to be its convention); a classroom DIN 18041 A',
-        office.id === 'nbc-500' && json(office.primary) === json([500]) && json(office.judged) === json([500]) && listen.id === 'ebu' && json(listen.primary) === json([250, 500, 1000, 2000, 4000]) && json(listen.judged) === json(B)
-          && home.id === 'default' && !home.criterion && home.interpretation && json(home.primary) === json([500, 1000, 2000]) && none.id === 'default' && cls.id === 'din-a',
-        [office, listen, home, none, cls].map(x => `${x.id}: ${x.judgedShort}`).join(' · '));
-      // Limits for T_soll = 0.60 s (target 0.48–0.72 s): 125 Hz 0.65 × 0.6 = 0.39 to 1.45 × 0.6 = 0.87; 4 kHz 0.39 to 1.2 × 0.6 = 0.72.
-      // EBU, around the room's MEASURED Tm (here 0.25 s): 125 Hz from Tm − 0.05 = 0.20 to Tm + 0.30 − 0.25 × lg(125/63)/lg(200/63)
-      // = 0.25 + 0.152 = 0.40; without a measured Tm a band has no limits.
-      // NBC: 500 Hz at most 0.75 s, no lower limit; 1 kHz not judged.
-      const t = { preferred: 0.6, min: 0.48, max: 0.72 }, L = f => EV.limits(f, t, meet);
-      const te = { preferred: 0.25, min: 0.2, max: 0.4 }, tn = { form: 'max', preferred: null, min: null, max: 0.75 };
-      check('A5 Band limits: DIN 18041 for T_soll 0.60 s, 250 Hz–2 kHz 0.48–0.72 s, 125 Hz 0.39–0.87 s, 4 kHz 0.39–0.72 s (all judged); EBU 125 Hz 0.20–0.40 s around Tm 0.25 s; NBC 500 Hz at most 0.75 s',
-        json([125, 250, 1000, 4000].map(f => [L(f).role, L(f).min, L(f).max])) === json([['edge', 0.39, 0.87], ['primary', 0.48, 0.72], ['primary', 0.48, 0.72], ['edge', 0.39, 0.72]])
-          && json(EV.limits(125, te, listen, 0.25)) === json({ role: 'edge', min: 0.2, max: 0.4 }) && EV.limits(125, te, listen).min === null && json(EV.limits(500, tn, office)) === json({ role: 'primary', min: null, max: 0.75 }) && EV.limits(1000, tn, office).role === 'info',
-        json([125, 250, 1000, 4000].map(f => [f, L(f).min, L(f).max])) + ` · EBU 125 ${json(EV.limits(125, te, listen, 0.25))}`);
+      const home = pol(room('Living room', 'Living and relaxing', { L: 6, W: 4, H: 2.5 })), none = pol({}), cls = pol(room('Classroom', 'Teaching'));
+      check('A5 Meeting and conference rooms (DIN 18041 A3, and A4 for video calls) are judged on their average from 250 Hz to 2 kHz, and the rule says that the bands are not checked one by one',
+        meet.id === 'din-a' && json(meet.primary) === json([250, 500, 1000, 2000]) && hyb.id === 'din-a' && meet.label === 'Speech range, 250 Hz–2 kHz' && /not each band on its own/.test(meet.basis) && /DIN 18041 names meeting/.test(AM.services.target.category('Meeting room', 'Meetings and presentations').why),
+        `${meet.label}; hybrid ${hyb.criterion}`);
+      check('A5 Offices (NBC 2016, a limit given at 500 Hz): the average from 250 Hz to 2 kHz; listening rooms (EBU Tech 3276) and homes: from 250 Hz to 4 kHz; a room without a criterion has no recommendation (the app\'s default bands, said to be its convention); a classroom DIN 18041 A',
+        office.id === 'nbc-office' && json(office.primary) === json([250, 500, 1000, 2000]) && /500 Hz/.test(office.basis) && listen.id === 'ebu' && json(listen.primary) === json([250, 500, 1000, 2000, 4000])
+          && home.id === 'home' && json(home.primary) === json([250, 500, 1000, 2000, 4000]) && none.id === 'default' && !none.criterion && none.interpretation && json(none.primary) === json([500, 1000, 2000]) && cls.id === 'din-a',
+        [office, listen, home, none, cls].map(x => `${x.id}: ${x.short}`).join(' · '));
       // 9 × 7 × 3.2 = 201.6 m³: 0.32 × lg 201.6 − 0.17 = 0.32 × 2.30449 − 0.17 = 0.56744 s → 0.57 (0.45–0.68); nothing narrows it.
       const rec = AM.services.target.recommend(room('Classroom', 'Teaching', { L: 9, W: 7, H: 3.2 }));
       check('A5 A classroom\'s target is DIN 18041 A3\'s own, 0.57 s (0.45–0.68 s) for 201.6 m³: no other standard\'s limit is added (ANSI/ASA S12.60-2010 is superseded)',
@@ -244,78 +232,70 @@
       check('A5 A custom target keeps the bands of the room\'s criterion and says it was set by hand', custom.id === 'din-a' && custom.custom, custom.label);
     }
 
-    /* ===== A6 the verdict: masked averages, edge bands, missing bands, upper limits ===== */
+    /* ===== A6 the verdict: only the average, the 3-band rule, upper limits ===== */
     status('Verdict…');
     {
       const t = { preferred: 0.6, min: 0.48, max: 0.72 }, pol = EV.policyFor({ industry: 'Corporate offices and meeting rooms', type: 'Meeting room', use: 'Meetings and presentations', L: 8, W: 6, H: 3 }, t);
-      const judgeWith = (tt, pp) => vals => { const rows = EV.bandRows(Object.fromEntries(B.map((f, i) => [f, vals[i]])), tt, pp); const res = { valid: true, bands: B.map((f, i) => band(f, vals[i])) }; const v = EV.verdict(rows, RA.ofBands(res, pp.primary), tt, pp); return { rows, v, ex: EV.explain(v, rows, tt, pp), sm: RA.ofBands(res, pp.primary) }; };
+      const judgeWith = (tt, pp) => vals => { const sm = RA.ofBands({ valid: true, bands: B.map((f, i) => band(f, vals[i])) }, pp.primary), v = EV.verdict(sm, tt, pp); return { v, ex: EV.explain(v, tt, pp), sm }; };
       const judge = judgeWith(t, pol);
-      // 250 Hz 0.80 above 0.72; the other range bands 0.58, 0.56, 0.62: average (0.80 + 0.58 + 0.56 + 0.62) ÷ 4 = 0.64,
-      // inside the range. The room does NOT meet the target.
+      // 250 Hz 0.80 s, longer than the range's 0.72; the average (0.80 + 0.58 + 0.56 + 0.62) ÷ 4 = 0.64 s is inside it.
       const m = judge([0.65, 0.80, 0.58, 0.56, 0.62, 0.55]);
-      check('A6 An average inside the range (2.56 ÷ 4 = 0.64 s) does not pass the room when a judged band is outside it (250 Hz 0.80 s > 0.72 s): verdict "above", masked, and the explanation says every judged band has to be',
-        close(m.sm.value, 2.56 / 4, 1e-12) && m.v.summaryStatus === 'within' && m.v.status === 'above' && m.v.masked && json(m.v.above.map(r => r.f)) === json([250]) && m.ex.headline === 'Does not meet the target' && /every judged band has to be/.test(m.ex.lines.join(' ')) && /250 Hz \(0\.80 s\)/.test(m.ex.lines.join(' ')),
-        `${m.ex.headline}: ${m.ex.lines.join(' ')}`);
-      // 125 Hz 0.90 above its own limit (0.87) with 250 Hz–2 kHz inside: the room does not meet the target (DIN 18041 judges 125 Hz).
-      const e = judge([0.90, 0.62, 0.58, 0.56, 0.62, 0.55]), e2 = judge([0.85, 0.62, 0.58, 0.56, 0.62, 0.55]);
-      check('A6 125 Hz 0.90 s above its own limit (0.87 s) decides the verdict: "Does not meet the target", naming 125 Hz and its limit; 0.85 s is within it although above the 0.72 s range',
-        e.v.status === 'above' && json(e.v.above.map(r => r.f)) === json([125]) && /125 Hz \(0\.90 s, limit 0\.39–0\.87 s\)/.test(e.ex.lines.join(' ')) && !e.v.warnings.length && e2.v.status === 'within' && e2.rows.find(r => r.f === 125).status === 'within',
-        `${e.ex.lines.join(' ')} · 0.85 s: ${e2.v.status}`);
-      // 4 kHz 0.36 below its own lower limit (0.39): "below"; 0.42 is within its own limit although below the 0.48 s range.
-      const w2 = judge([0.65, 0.62, 0.58, 0.56, 0.62, 0.36]), w3 = judge([0.65, 0.62, 0.58, 0.56, 0.62, 0.42]);
-      check('A6 4 kHz below its own lower limit (0.36 < 0.39 s) makes the room "Drier than the target"; 0.42 s is inside its own limit although below the 0.48 s range',
-        w2.v.status === 'below' && json(w2.v.below.map(r => r.f)) === json([4000]) && w3.v.status === 'within' && w3.rows.find(r => r.f === 4000).status === 'within', `${w2.ex.headline}; 0.42 s: ${w3.v.status}`);
-      // A judged band not measured: incomplete, never a full pass (a range band and an edge band).
-      const g = judge([0.65, null, 0.58, 0.56, 0.62, 0.55]), g2 = judge([null, 0.62, 0.58, 0.56, 0.62, 0.55]);
-      check('A6 250 Hz (judged) not measured: "Meets the target where measured", naming 250 Hz, with the average of the other three range bands; 125 Hz not measured: also incomplete (it is judged)',
-        g.v.status === 'within' && !g.v.complete && json(g.v.missing) === json([250]) && g.ex.headline === 'Meets the target where measured' && close(g.sm.value, 1.76 / 3, 1e-12)
-          && !g2.v.complete && json(g2.v.missing) === json([125]) && g2.ex.headline === 'Meets the target where measured',
-        `${g.ex.headline}: ${g.ex.lines.join(' ')} · ${g2.ex.lines.join(' ')}`);
-      // Too few range bands (1 of 4): not assessed, no status.
-      const f = judge([0.6, null, null, 0.56, null, 0.55]);
-      check('A6 Only 1 of the 4 range bands measured: not assessed (no status), with the reason', !f.v.available && f.v.status === null && f.ex.headline === 'Not assessed' && /at least 2 of the 4 bands/.test(f.v.reason), f.v.reason);
-      // Drier than the target in a range band, none above: "below", treatment not recommended.
-      const d = judge([0.55, 0.50, 0.46, 0.50, 0.53, 0.50]);
-      check('A6 A range band below the range and none above: "Drier than the target"', d.v.status === 'below' && d.ex.headline === 'Drier than the target' && json(d.v.below.map(r => r.f)) === json([500]), d.ex.lines.join(' '));
-      // NBC 2016 upper limit (0.75 s at 500 Hz): judged at 500 Hz only, and never "below".
+      check('A6 The average decides: 2.56 ÷ 4 = 0.64 s is inside 0.48–0.72 s, so the room meets the target although 250 Hz is 0.80 s; nothing is said about that band',
+        close(m.sm.value, 2.56 / 4, 1e-12) && m.v.status === 'within' && m.ex.headline === 'Meets the target' && !/0\.80 s/.test(m.ex.lines.join(' ')), `${m.ex.headline}: ${m.ex.lines.join(' ')}`);
+      // Three bands well inside the range and one very long: (1.20 + 0.60 + 0.58 + 0.62) ÷ 4 = 0.75 s, above.
+      const m2 = judge([0.65, 1.20, 0.60, 0.58, 0.62, 0.55]);
+      check('A6 The average decides the other way too: 3.00 ÷ 4 = 0.75 s is above 0.72 s, so the room does not meet the target although three of its four bands are inside the range',
+        close(m2.sm.value, 0.75, 1e-12) && m2.v.status === 'above' && m2.ex.headline === 'Does not meet the target' && /0\.75 s/.test(m2.ex.lines[0]), m2.ex.lines.join(' '));
+      // 125 Hz and 4 kHz are not in this room's average: 3.0 s or 0.1 s there changes nothing.
+      const e = judge([3.0, 0.62, 0.58, 0.56, 0.62, 0.55]), e2 = judge([0.65, 0.62, 0.58, 0.56, 0.62, 0.1]);
+      check('A6 A band outside the average (125 Hz at 3.0 s, 4 kHz at 0.1 s) changes neither the RT60 nor the verdict', close(e.sm.value, 0.595, 1e-12) && e2.sm.value === e.sm.value && e.v.status === 'within' && e2.v.status === 'within', `${e.sm.value}; ${e2.sm.value}`);
+      // The 3-band rule. 250 Hz not measured: (0.58 + 0.56 + 0.62) ÷ 3 = 0.5867 s. 250 and 500 Hz not measured: two of the
+      // target's bands are left, so every band with a value counts: (0.65 + 0.56 + 0.62 + 0.55) ÷ 4 = 0.595 s.
+      const g = judge([0.65, null, 0.58, 0.56, 0.62, 0.55]), g2 = judge([0.65, null, null, 0.56, 0.62, 0.55]), g3 = judge([null, null, null, 0.56, 0.62, 0.55]);
+      check('A6 The 3-band rule: three good bands give the RT60 and a plain answer, "Meets the target", naming the band left out; where fewer than three of the target\'s own are good, the others count as well (125 Hz and 4 kHz here)',
+        g.v.status === 'within' && json(g.v.leftOut) === json([250]) && g.ex.headline === 'Meets the target' && /250 Hz could not be measured/.test(g.ex.lines.join(' ')) && close(g.sm.value, 1.76 / 3, 1e-12)
+          && g2.v.status === 'within' && close(g2.sm.value, 2.38 / 4, 1e-12) && json(g2.sm.added) === json([125, 4000]) && g2.ex.headline === 'Meets the target' && close(g3.sm.value, 1.73 / 3, 1e-12) && g3.v.available,
+        `${g.ex.lines.join(' ')} · ${g2.ex.lines.join(' ')} · ${g3.ex.lines.join(' ')}`);
+      const f = judge([0.6, null, null, 0.56, null, null]);
+      check('A6 Two good bands are not enough: not assessed (no RT60, no status), with the reason', !f.v.available && f.v.status === null && f.v.value === null && f.ex.headline === 'Not assessed' && /at least 3 of the/.test(f.v.reason), f.v.reason);
+      // (0.46 + 0.46 + 0.47 + 0.45) ÷ 4 = 0.46 s, under 0.48.
+      const d = judge([0.55, 0.46, 0.46, 0.47, 0.45, 0.50]);
+      check('A6 An average below the range: "Drier than the target"', d.v.status === 'below' && d.ex.headline === 'Drier than the target' && close(d.sm.value, 0.46, 1e-12), d.ex.lines.join(' '));
+      // NBC 2016 upper limit (0.75 s) for the average from 250 Hz to 2 kHz; an average under 0.2 s is too dry.
       const tn = { form: 'max', preferred: null, min: null, max: 0.75 }, pn = EV.policyFor({ industry: 'Corporate offices and meeting rooms', type: 'Private office', use: 'Focused desk work', L: 5, W: 4, H: 3 }, tn);
-      const nb = judgeWith(tn, pn), n1 = nb([1.2, 0.9, 0.70, 0.95, 0.9, 0.8]), n2 = nb([0.5, 0.5, 0.80, 0.5, 0.5, 0.5]), n3 = nb([0.3, 0.2, 0.15, 0.2, 0.2, 0.2]);
-      check('A6 An upper-limit target (NBC 2016, 0.75 s at 500 Hz): 0.70 s at 500 Hz meets it whatever the other bands; 0.80 s does not; 0.15 s is within it, never "below"',
-        n1.v.status === 'within' && n1.v.complete && n2.v.status === 'above' && n3.v.status === 'within' && n1.rows.filter(r => r.role !== 'info').map(r => r.f).join() === '500' && /500 Hz band rings for at most 0\.75 s/.test(n1.ex.lines.join(' ')),
-        `${n1.ex.lines.join(' ')} · ${n2.ex.headline} · ${n3.ex.headline}`);
+      const nb = judgeWith(tn, pn), n1 = nb([1.2, 0.74, 0.70, 0.75, 0.6, 0.8]), n2 = nb([0.5, 0.5, 0.80, 0.5, 0.5, 0.5]), n3 = nb([0.3, 0.2, 0.15, 0.2, 0.2, 0.2]), n4 = nb([1.6, 1.3, 0.70, 0.7, 0.7, 0.7]), n5 = nb([1.6, 0.9, 0.70, 0.7, 0.7, 0.7]);
+      check('A6 An upper-limit target (NBC 2016, 0.75 s): an average of 0.70, 0.575 or exactly 0.75 s meets it, whatever one band does; 0.85 s does not; an average of 0.1875 s is too dry',
+        n1.v.status === 'within' && n2.v.status === 'within' && n5.v.status === 'within' && close(n5.sm.value, 0.75, 1e-12) && n4.v.status === 'above' && close(n4.sm.value, 0.85, 1e-12) && n3.v.status === 'below' && n3.ex.headline === 'Too dry',
+        `${n1.ex.lines.join(' ')} · ${n2.ex.headline} · ${n4.ex.lines.join(' ')} · ${n3.ex.headline}`);
     }
-    // The same rule in the app, on the project: Assessment shows the verdict over every judged band.
+    // The same rule in the app, on the project: Assessment shows the verdict on the average.
     {
       p.target = { source: 'custom', basis: 'Test', preferred: 0.55, min: 0.45, max: 0.62 };
       p.completed = W.STAGES.map(s => s.id);
       S.emit();
       const a = D.assessment(p), at = textOf(W.get('assessment').view(ctx()).body);
-      const judged = a.bands.filter(b => b.role === 'primary' || b.role === 'edge'), above = judged.filter(b => b.status === 'above').map(b => b.f), below = judged.filter(b => b.status === 'below').map(b => b.f);
-      check('A6 On the project (two positions): the verdict follows every judged band of the room averaged over the positions, the summary is the average of its range bands, and Assessment shows the verdict',
-        a.available && a.positions.valid === 2 && !a.provisional && a.status === (above.length ? 'above' : below.length ? 'below' : 'within') && close(a.rt, a.policy.primary.reduce((x, f2) => x + D.room(p).bands.find(b => b.f === f2).rt60, 0) / a.policy.primary.length, 1e-12)
-          && /Result against the target/.test(at) && !bad(at),
-        `${a.policy.id}: verdict ${a.status} (above: ${above.join(', ') || 'none'}; below: ${below.join(', ') || 'none'}); summary ${a.rt.toFixed(3)} s`);
-      const groups = D.soundGroups(p), low = groups.find(g2 => g2.id === 'low');
-      const lowRows = a.bands.filter(b => [125, 250].includes(b.f) && b.status && b.status !== 'insufficient').map(b => b.status);
-      check('A6 The plain "low sounds" status follows its bands\' own limits (any band above its limit: too echoey)', low.status === (lowRows.includes('above') ? 'above' : lowRows.includes('below') ? 'below' : lowRows.length ? 'within' : 'none'), `${low.status} from ${lowRows.join(', ')}`);
+      const byHand = a.policy.primary.reduce((x, f2) => x + D.room(p).bands.find(b => b.f === f2).rt60, 0) / a.policy.primary.length, shown = Math.round(byHand * 100);
+      check('A6 On the project (two positions): the RT60 is the average of the target\'s bands, each averaged over the positions, and the verdict is that average against 0.45–0.62 s; Assessment shows it',
+        a.available && a.positions.valid === 2 && !a.provisional && close(a.rt, byHand, 1e-12) && a.status === (shown > 62 ? 'above' : shown < 45 ? 'below' : 'within')
+          && /RT60 of the room/.test(at) && at.includes(`${a.rt.toFixed(2)}s`) && !bad(at), `${a.policy.id}: ${a.rt.toFixed(3)} s → ${a.status}`);
     }
 
-    /* ===== A6b reliability, the difference from the target, and "where measured" (29 October 2026) ===== */
+    /* ===== A6b reliability, the difference from the target, and a pitch that could not be measured ===== */
     status('Reliability…');
     {
       const keep = { processing: copy(p.processing), target: copy(p.target), room: copy(p.room), treatment: copy(p.treatment) };
       const dom = h => { const d = document.createElement('div'); d.innerHTML = h; return d; };
       const set = (v1, v2) => { p.processing.positions = Object.assign({ P1: result('r1', 'P1', v1) }, v2 ? { P2: result('r2', 'P2', v2) } : {}); p.processing.result = p.processing.positions[v2 ? 'P2' : 'P1']; S.emit(); return D.assessment(p); };
-      // Target 0.55 s (0.45–0.62 s); 500 Hz is judged by every criterion, so the cases below change only 500 Hz.
+      // Target 0.55 s (0.45–0.62 s); 500 Hz is in the average of every criterion, so the cases below change only 500 Hz.
       const base = [0.58, 0.56, 0.55, 0.54, 0.52, 0.50], with500 = (v, x) => v.map((y, i) => (i === 2 ? x : y));
       const good = set(base, base.map(x => x * 1.05)), one = set(base), gone = set(with500(base, null), with500(base, null)), thin = set(base, with500(base, null));
       // 500 Hz: 0.55 and 0.70 s, mean 0.625 s, apart 0.15 s = 24 % of it (more than 20 %); 0.55 and 0.62 s: 12 %.
       const wide = set(base, with500(base, 0.70)), near = set(base, with500(base, 0.62)), fair = set(base, with500(base, band(500, 0.55, { quality: 'Fair', confidence: 'Medium' })));
       const same = set(base, base);
-      check('A6b Reliability, in one word and one reason: Good when every judged band is measured cleanly at two positions that agree; Limited at one position, or with a judged band not measured; Fair with a judged band at one position (naming it), positions 24 % apart (more than 20 %), or a judged band without the T30 check; 12 % apart is Good',
+      check('A6b Reliability, in one word and one reason: Good when every band of the average is measured cleanly at two positions that agree; Limited at one position; Fair with a band left out (naming it) or measured at one position, positions 24 % apart (more than 20 %), or a band without the T30 check; 12 % apart is Good',
         good.reliability.level === 'good' && /measured cleanly at 2 positions/.test(good.reliability.reason)
           && one.reliability.level === 'limited' && /Measured at 1 position only/.test(one.reliability.reason)
-          && gone.reliability.level === 'limited' && /500 Hz could not be measured/.test(gone.reliability.reason)
+          && gone.reliability.level === 'fair' && /500 Hz could not be measured, so the average is over the other 3 pitches/.test(gone.reliability.reason)
           && thin.reliability.level === 'fair' && /500 Hz has no value at P2\. Measure P2 again/.test(thin.reliability.reason)
           && wide.reliability.level === 'fair' && /differ by 24 % at 500 Hz/.test(wide.reliability.reason) && near.reliability.level === 'good'
           && fair.reliability.level === 'fair' && /At 500 Hz/.test(fair.reliability.reason),
@@ -331,25 +311,25 @@
           && relEl && relEl.querySelector('.av-n').textContent === 'Fair' && relEl.textContent.includes(aw.reliability.reason),
         `${diffEl && diffEl.textContent} · ${relEl && relEl.textContent}`);
 
-      // A judged band not measured, every other judged band within: "where measured" on every screen that gives the verdict.
+      // A band of the average not measured, the rest fine: a plain answer on every screen that gives the verdict.
       const prod = AM.services.catalog.getProducts().find(q => q.size.options.some(o => o.areaM2 > 0) && AM.services.catalog.getAcousticConfigurations(q.id).some(c => !AM.services.catalog.getOctaveAbsorption(c.id, B).missing.length));
       const cfg = AM.services.catalog.getAcousticConfigurations(prod.id).find(c => !AM.services.catalog.getOctaveAbsorption(c.id, B).missing.length);
       p.treatment = { items: [{ id: 'w1', productId: prod.id, configurationId: cfg.id, size: String(prod.size.options.findIndex(o => o.areaM2 > 0)), quantity: 1, placement: 'Walls', amountBy: 'user' }], active: 'w1' };
       const wm = set(with500(base, null), with500(base, null)), pr = D.prediction(p);
       const views = ['assessment', 'treatment', 'prediction', 'final'].map(id => [id, textOf(W.get(id).view(ctx()).body)]);
-      check('A6b A judged band not measured (500 Hz), the rest within: Assessment, Treatment, Predicted Result and the final page say "meets the target where measured", never a plain "meets the target"',
-        wm.status === 'within' && !wm.verdict.complete && pr && pr.predictedStatus === 'within' && pr.verdict.complete === false
-          && views.every(([, t]) => /meets the target where measured/i.test(t)) && !bad(views.map(v => v[1]).join(' ')),
-        views.map(([id, t]) => `${id}: ${(t.match(/meets the target[^.·]{0,40}/i) || ['—'])[0]}`).join(' · '));
+      const av3 = [250, 1000, 2000].reduce((x, f2) => x + base[B.indexOf(f2)], 0) / 3;
+      check('A6b 500 Hz not measured: the RT60 is the average of the other three, and Assessment, Treatment, Predicted Result and the final page give a plain answer, never "where measured" or "not confirmed"',
+        wm.status === 'within' && close(wm.rt, av3, 1e-12) && !wm.provisional && pr && close(pr.measured, av3, 1e-12) && pr.average.n === 3 && pr.predictedStatus === pr.verdict.status
+          && views.every(([, t]) => !/where measured|not confirmed/i.test(t)) && /Meets the target/.test(views[0][1]) && !bad(views.map(v => v[1]).join(' ')),
+        `${wm.rt.toFixed(3)} s → ${wm.status}; predicted ${pr && pr.predictedStatus}`);
 
-      // An office (NBC 2016: 500 Hz only): low and high sounds are measured but not judged, "No target here", never "Not measured".
-      p.room = Object.assign(copy(p.room), { type: 'Private office', use: 'Focused desk work', L: 5, W: 4, H: 3 });
-      p.target = { form: 'max', preferred: null, min: null, max: 0.75, source: 'custom', basis: 'Test' };
-      set(base, base);
-      const rows = [...dom(W.get('assessment').view(ctx()).body).querySelectorAll('.fix-row')].map(r => r.textContent.replace(/\s+/g, ' '));
-      const low = rows.find(t => /Low sounds/.test(t)) || '', high = rows.find(t => /High sounds/.test(t)) || '';
-      check('A6b A measured group the target sets no limit for (an office judged at 500 Hz only) says "No target here", not "Not measured"',
-        /No target here/.test(low) && /No target here/.test(high) && !/Not measured/.test(low + high) && /0\.\d\ds/.test(low), `${low} | ${high}`);
+      // A big bedroom (LEED: the average of 500 Hz–2 kHz) with low sounds ringing for 1.30 s: they are not in its average, so
+      // they change nothing and nothing is said about them; the pitches table shows them as not in the average.
+      p.room = Object.assign(copy(p.room), { industry: 'Residential spaces', type: 'Bedroom', use: 'Sleeping and relaxing', L: 8, W: 6, H: 3 });
+      p.target = { form: 'max', preferred: null, min: null, max: 0.59, source: 'custom', basis: 'Test' };
+      const boomy = [1.3, 1.3, 0.55, 0.54, 0.52, 0.5], av = set(boomy, boomy), vb = dom(W.get('assessment').view(ctx()).body), text = vb.textContent.replace(/\s+/g, ' ');
+      const row = [...vb.querySelectorAll('details.tech table.tbl tbody tr')].map(r => [...r.children].map(x => x.textContent.trim())).find(r => /^125 Hz/.test(r[0]));
+      check('A6b Low sounds that ring long and are not in the average: the verdict is the average\'s, no warning about them, and the table says they are not in it', av.status === 'within' && close(av.rt, (0.55 + 0.54 + 0.52) / 3, 1e-12) && row && row[1] === '1.30 s' && row[2] === 'No' && !/Rings long|Low sounds/i.test(text), row ? row.join(' · ') : 'no row');
 
       Object.assign(p, keep);
       S.emit();
@@ -364,9 +344,9 @@
         json(M.measurement.bands.map(b => b.rt60)) === json(room.bands.map(b => b.rt60)) && json(M.measurement.room.positions.map(x => x.id)) === json(['P1', 'P2']) && M.measurement.id === p.processing.result.recordingId && M.measurement.summary.value === a.rt,
         `positions ${M.measurement.room.positions.map(x => x.id).join(', ')}; latest take ${M.measurement.id}`);
       const posVals = [P1, P2].flatMap(r => r.bands.filter(b => RA.eligible(b)).map(b => fmt.s(b.rt60)));
-      check('A7 The PDF lists the positions (P1, P2) with each position\'s band values and the room\'s band values, the verdict box with the judged range, and the key figure with the room\'s summary',
+      check('A7 The PDF lists the positions (P1, P2) with each position\'s band values and the room\'s band values, the verdict on the average, and the key figure with the room\'s average',
         built.doc.pages.length <= 2 && txt.includes('Positions') && txt.includes('P1, P2') && posVals.every(v => txt.includes(v)) && room.bands.filter(b => b.rt60 != null).every(b => txt.includes(fmt.s(b.rt60)))
-          && txt.includes('VERDICT · BAND BY BAND') && txt.includes(`MEASURED RT60 · ${a.policy.short}`) && txt.includes(fmt.s(a.rt)) && txt.includes('Average of 2 positions') && !bad(txt),
+          && txt.includes('VERDICT · ON THE AVERAGE') && txt.includes(`MEASURED RT60 · ${a.policy.short}`) && txt.includes(fmt.s(a.rt)) && txt.includes('Average of 2 positions') && !bad(txt),
         `${built.doc.pages.length} page(s)`);
       check('A7 The PDF separates measured, target, estimated and recommended content and states its limits: no conformity with ISO 3382-2 and no uncertainty claimed',
         txt.includes('MEASURED') && txt.includes('TARGET') && txt.includes('RECOMMENDATION') && /no conformity with ISO 3382-2 and no measurement uncertainty are claimed/.test(txt), 'labels and limitations present');

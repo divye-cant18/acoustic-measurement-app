@@ -103,30 +103,29 @@ export interface Workflow {
 
 /* ---------- derived values ---------- */
 export interface Average {
-  available: boolean; value: number | null; n: number; total: number; required: number[]; partial: boolean; reason: string | null;
+  available: boolean; value: number | null; n: number; total: number; required: number[]; partial: boolean; reason: string | null; added: Band[];
   included: { f: Band; rt60: number; path?: string; quality?: string }[]; excluded: { f: Band }[]; missing: { f: Band; reason: string }[];
   recordingId?: string | null;
 }
 export interface AvailableAverage extends Average { available: true; value: number }
 export interface Geometry { L: number; W: number; H: number; V: number; floor: number; ceiling: number; walls: number; total: number }
-export interface Policy { id: string; name: string; label: string; short: string; span: string; primary: Band[]; judged: Band[]; judgedShort: string; judgedSpan: string; basis: string; brief: string; interpretation: boolean; criterion: string | null; custom: boolean }
-export interface BandRow { f: Band; rt: number | null; role: 'primary' | 'edge' | 'secondary' | 'info'; min: number | null; max: number | null; status: Status | 'insufficient' | null; diff: number | null; n?: number; of?: number }
-export interface Verdict { available: boolean; status: Status | null; summaryStatus: Status | null; complete: boolean; missing: Band[]; failing: BandRow[]; above: BandRow[]; below: BandRow[]; warnings: BandRow[]; masked: boolean; reason: string | null }
-export interface Explanation { headline: string; tone: string; lines: string[]; warnings: string[] }
+export interface Policy { id: string; name: string; label: string; short: string; span: string; primary: Band[]; basis: string; brief: string; interpretation: boolean; criterion: string | null; custom: boolean; open: boolean; dry: { level: number; why: string } | null }
+export interface BandRow { f: Band; rt: number | null; inMean: boolean; n?: number; of?: number }
+export interface Verdict { available: boolean; status: Status | null; value: number | null; used: Band[]; leftOut: Band[]; dry: { level: number; why: string; value: number } | null; reason: string | null }
+export interface Explanation { headline: string; tone: string; lines: string[] }
 export interface Assessment {
-  target: ValidTarget; policy: Policy; summary: Average; average: Average; mid: Average; midStatus: Status | null; available: boolean; reason: string | null;
-  bands: BandRow[]; verdict: Verdict; warnings: BandRow[]; explanation: Explanation; above: number;
+  target: ValidTarget; policy: Policy; summary: Average; average: Average; mid: Average; available: boolean; reason: string | null;
+  bands: BandRow[]; verdict: Verdict; explanation: Explanation; thinBands: Band[];
   ref: { f: Band; rt: number; method: string; confidence: string }; positions: { valid: number; required: number; complete: boolean }; provisional: boolean;
-  rt: number | null; diff: number | null; status: Status | null; summaryStatus: Status | null; blocked?: string;
+  rt: number | null; diff: number | null; status: Status | null; blocked?: string;
   reliability: { level: 'good' | 'fair' | 'limited'; word: string; reason: string } | null;
 }
 export interface RoomBand { f: Band; rt60: number | null; n: number; of: number; path: string | null; quality: string; confidence: string; reason: string | null; notes: string[]; spread: number | null; values: { position: string; rt60: number | null; path: string | null; quality: string | null; reason: string | null }[] }
 export interface RoomResult { valid: true; count: number; minimum: number; complete: boolean; positions: { id: string; name: string; recordingId: string; takenAt: string }[]; referenceBand: Band; headline: { f: Band; rt60: number; method: string; quality: string; confidence: string }; bands: RoomBand[]; status: string; warnings: string[] }
 export interface PositionRow { id: string; name: string; detail: string; no: number; result: Result | null; issue: { kind: 'invalid' | 'failed'; takenAt: string; reason: string | null } | null; waiting: boolean; status: 'valid' | 'waiting' | 'invalid' | 'failed' | 'not-measured'; current: boolean }
 export interface Positions { rows: PositionRow[]; count: number; required: number; need: number; complete: boolean; next: string | null }
-export interface SoundGroup { id: 'low' | 'voices' | 'high'; label: string; example: string; icon: string; bands: Band[]; value: number | null; missing: Band[]; status: Status | 'none' | null }
 export interface Summary {
-  id: string; name: string; industry: string; type: string; geometry: Geometry | null; measured: number | null; average: number | null; summary: number | null;
+  id: string; kind: string; name: string; industry: string; type: string; geometry: Geometry | null; measured: number | null; average: number | null; summary: number | null;
   summaryLabel: string; summaryName: string; summaryShort: string; positions: number; positionsRequired: number; measuredAt: string | null; target: number | null; targetText: string | null; status: Status | null; provisional: boolean;
   treatment: { items: number; predicted: number | null; predictedStatus: Status | null; required: boolean };
   done: number; total: number; next: string | null; review: number; reviewNext: string | null; pinned: boolean; updatedAt: string;
@@ -138,11 +137,11 @@ export interface PlanItem {
   complete: boolean; mode: 'units' | 'area'; sizes: { index: number; label: string; areaM2: number }[]; size: { index: number; label: string; areaM2: number } | null;
   quantity: number; areaM2: number; alpha: Record<number, number | null>; missingBands: number[]; alphaThirds: Record<number, number[]>; alphaCapped: number[];
 }
-export interface PredictionBand { f: Band; measured: number | null; predicted: number | null; alpha: number | null; missingAlpha: boolean; coveredExceedsMeasured?: boolean; existingA: number | null; addedA: number | null; totalA: number | null; items: { addedA: number | null; coveredKnown: boolean; coveredAlpha: number | null }[] }
+export interface PredictionBand { f: Band; measured: number | null; predicted: number | null; alpha: number | null; missingAlpha: boolean; coveredExceedsMeasured?: boolean; existingA: number | null; addedA: number | null; totalA: number | null; items: { addedA: number | null; coveredKnown: boolean; coveredEstimated?: boolean; coveredAlpha: number | null }[] }
 export interface Prediction {
   model: string; bands: PredictionBand[]; headline: (PredictionBand & { f: Band; predicted: number; measured: number; existingA: number; totalA: number }) | null;
   checks: { id: string; text: string; bands: number[] }[]; average: Average; measured: number; predicted: number; policy: Policy;
-  verdict?: Verdict; verdictRows?: BandRow[]; predictedStatus?: Status | null; plan: { items: PlanItem[]; complete: PlanItem[]; areaM2: number };
+  verdict?: Verdict; predictedStatus?: Status | null; plan: { items: PlanItem[]; complete: PlanItem[]; areaM2: number };
   items: (PlanItem & { addedA: number | null; alonePredicted: number | null })[];
 }
 
@@ -152,11 +151,12 @@ export interface Derive {
   geometry(p: Project | null): Geometry | null; target(p: Project | null): ValidTarget | null; measured(p: Project | null): Result | null;
   room(p: Project | null): RoomResult | null; positions(p: Project): Positions; positionOf(r: unknown): string; policy(p: Project | null): Policy;
   summaryRT60(p: Project | null): Average; averageRT60(p: Project | null): Average; midAverageRT60(p: Project | null): Average;
-  noiseChange(p: Project): number | null; assessment(p: Project | null): Assessment | null; soundGroups(p: Project): SoundGroup[] | null;
+  noiseChange(p: Project): number | null; assessment(p: Project | null): Assessment | null;
   prediction(p: Project): Prediction | null; predictionMissing(p: Project): string | null; predictionStarted(p: Project, current: string): boolean; planProblem(p: Project): string | null; overfill(p: Project): string | null;
   treatmentPlan(p: Project): { items: PlanItem[]; complete: PlanItem[]; incomplete: PlanItem[]; areaM2: number }; treatmentItems(p: Project): PlanItem[];
-  treatmentSelection(p: Project): PlanItem | null; treatmentForTarget(p: Project, item?: PlanItem): { areaM2: number; units: number | null; itemId: string; withOthers: boolean; meetsBands: boolean; above: number[]; below: number[] } | null;
-  autoAmount(p: Project, item: PlanItem): { mode: string; quantity: number | null; areaM2: number; capped: boolean; availableM2: number | null; needed: boolean; goal: { areaM2: number; meetsBands: boolean; above: number[]; below: number[] } | null } | null;
+  treatmentSelection(p: Project): PlanItem | null; treatmentForTarget(p: Project, item?: PlanItem): { areaM2: number; units: number | null; itemId: string; withOthers: boolean; meets: boolean } | null;
+  autoAmount(p: Project, item: PlanItem): { mode: string; quantity: number | null; areaM2: number; capped: boolean; availableM2: number | null; needed: boolean; meets: boolean; margin: number; goal: { areaM2: number; units: number | null; meets: boolean } | null } | null;
+  headroom(p: Project): { value: number; max: number; by: number; share: number; tight: boolean } | null; betterProduct(p: Project): unknown;
   isAutoAmount(p: Project, item: PlanItem): boolean; recommendConfig(p: Project, item: PlanItem): string | null; summaryBands(p: Project): number[];
   treatmentRequired(p: Project): boolean; noTreatment(p: Project): boolean; absorptionGap(p: Project): number | null; coverage(p: Project, placement?: string): { placement: string; label: string; surfaceM2: number; areaM2: number; fraction: number; count: number; over: boolean }[];
   summary(p: Project): Summary; laterTakes(p: Project): { kind: 'unprocessed' | 'invalid' | 'failed'; takenAt: string; reason: string | null }[];
@@ -183,7 +183,7 @@ export interface AMRoot {
   util: Util; workflow: Workflow; store: Store; derive: Derive; ui: UiHelpers;
   brand: { name: string; tagline: string; descriptor: string; icon: string; wordmark: string; links: { catalogue: string; configurator: string } };
   demo: { BANDS: Band[]; REFERENCE_BAND: Band; POSITIONS: { id: string; name: string; detail: string; x: number; y: number }[]; DEVICE: { name: string; noun: string; place: string; support: string; checks: string[] }; deviceName(kind: string | null | undefined): string | null; [k: string]: unknown };
-  services: { rt60Average: { SHORT: string; LABEL: string; METHOD: string; describe(a: Average): string; of(r: unknown): Average; ofBands(r: unknown, set: number[]): Average; eligible(b: unknown): boolean }; explain: { forStage(id: string, p: Project | null): { title: string; paragraphs: string[] } }; [k: string]: unknown };
+  services: { rt60Average: { SHORT: string; LABEL: string; METHOD: string; MIN_BANDS: number; describe(a: Average): string; of(r: unknown): Average; ofBands(r: unknown, set: number[]): Average; eligible(b: unknown): boolean }; explain: { forStage(id: string, p: Project | null): { title: string; paragraphs: string[] } }; [k: string]: unknown };
   charts: { hydrate(root: ParentNode): void; BUILDERS: Record<string, (spec: unknown, width: number) => string> };
   guide: { html(id: string): string; sync(root: HTMLElement, sheet: UiState['sheet']): void; poster(id: string): string };
   guides: Record<string, { title: string; lengthLabel: string; closeLabel?: string; [k: string]: unknown }>;

@@ -100,16 +100,16 @@ function TopBar({ stage }: { stage: Stage }) {
   const p = S.state.project, n = W.stepNo(stage.id);
   let facts: ReactNode = null;
   if (p && stage.id !== 'home') { // Home is the application's page; project values belong to project steps
-    // Measured and Predicted: the room's summary RT60 over the bands its criterion sets, over the measured positions.
-    const g = D.geometry(p), t = D.target(p), avg = D.summaryRT60(p), all = D.averageRT60(p), RA = am.services.rt60Average;
+    // Measured and Predicted: the room's RT60, its average over the bands the target is set for, over the measured positions.
+    const g = D.geometry(p), t = D.target(p), avg = D.summaryRT60(p), RA = am.services.rt60Average;
     const pol = D.policy(p), pos = D.positions(p);
     const pr = D.predictionStarted(p, S.state.current) ? D.prediction(p) : null;
     const later = D.laterTakes(p)[0];
-    const measuredTip = `${avg.available ? `Average RT60, ${pol.short}: the mean of ${RA.describe(avg)}, over ${pos.count} position${pos.count === 1 ? '' : 's'}${pos.complete ? '' : ` (at least ${pos.required} needed)`}${all.available ? ` · all bands, ${RA.SHORT}: ${fmt.s(all.value)}` : ''}` : avg.reason || ''}${later ? ` · From an earlier take: the latest take (${fmt.when(later.takenAt)}) ${later.kind === 'unprocessed' ? 'has not been processed yet' : 'gave no value'}.` : ''}`;
+    const measuredTip = `${avg.available ? `Average RT60, ${pol.short}: the mean of ${RA.describe(avg)}, over ${pos.count} position${pos.count === 1 ? '' : 's'}${pos.complete ? '' : ` (at least ${pos.required} needed)`}` : avg.reason || ''}${later ? ` · From an earlier take: the latest take (${fmt.when(later.takenAt)}) ${later.kind === 'unprocessed' ? 'has not been processed yet' : 'gave no value'}.` : ''}`;
     facts = (
       <div className="facts" aria-label="Project values">
         <Fact cls="room" icon="room" k="Room" v={g ? fmt.m3(g.V) : null} />
-        <Fact cls="target" icon="target" k="Target" v={t && (W.isDone(p, 'target') || stage.id === 'target') ? (am.services.target as any).valueText(t) : null} tip={t && t.preferred == null ? `Target RT60: an upper limit, judged at ${pol.judgedShort}` : `Preferred target RT60; every band ${pol.judgedShort} is judged against its limits`} />
+        <Fact cls="target" icon="target" k="Target" v={t && (W.isDone(p, 'target') || stage.id === 'target') ? (am.services.target as any).valueText(t) : null} tip={t && t.preferred == null ? `Target RT60: an upper limit for the average, ${pol.short}` : `Preferred target RT60; the range is for the average, ${pol.short}`} />
         <Fact cls="measured" icon="mic" k="Measured" v={avg.available ? fmt.s(avg.value) : null} tip={measuredTip} stale={!!later} />
         <Fact cls="predicted" icon="trend" k="Predicted" v={pr ? fmt.s(pr.predicted) : null} tip={`Predicted average RT60, ${pol.short}, after treatment (model estimate)`} />
       </div>

@@ -210,9 +210,10 @@
     const PRIM = [250, 500, 1000, 2000], bv = (r, f) => r.bands.find(b => b.f === f).rt60;
     const smOf = r => PRIM.reduce((x, f) => x + bv(r, f), 0) / PRIM.length, smA = smOf(resA), topA = Math.max(...PRIM.map(f => bv(resA, f)));
     const r2 = x => Math.round(x * 100) / 100;
-    // A target whose range holds the average over the judged bands but not the longest of them (in room A): the
-    // verdict must fail the room even though the average passes. 1000 Hz alone would pass too.
-    const tgt = { preferred: r2(smA - 0.02), min: r2(smA - 0.15), max: r2((smA + topA) / 2) };
+    // A target the average (250 Hz–2 kHz) is just above: treatment is needed. And one whose range holds the average but not
+    // the longest band of it: only the average decides, so the room meets it.
+    const tgt = { preferred: r2(smA - 0.08), min: r2(smA - 0.16), max: r2(smA - 0.03) };
+    const oneOver = { preferred: r2(smA - 0.02), min: r2(smA - 0.15), max: r2((smA + topA) / 2) };
     // A target every judged band meets: no treatment needed (Final Result without a treatment plan).
     const meets = { preferred: r2(smA), min: r2(Math.min(...PRIM.map(f => bv(resA, f))) - 0.05), max: r2(topA + 0.05) };
     p.measurement.recording = copy(takeA);
@@ -246,31 +247,18 @@
       check('8 Processing: the "Band by band" table still lists all six bands with their own RT60', json(proc) === json(want), proc.map(r => r.join(' ')).join(' · '));
       check('8 Showing the average changes nothing in the stored result', json(p.processing.result) === before, 'unchanged');
 
-      // The plain-language view: low sounds (125, 250 Hz), voices (500, 1000, 2000 Hz), high sounds (4000 Hz), each the
-      // mean of its bands, summed here from the result's own values; the technical chart and table stay, folded away.
-      const v = f => resA.bands.find(b => b.f === f).rt60, mean = fs => fs.reduce((s, f) => s + v(f), 0) / fs.length;
-      const g = D.soundGroups(p), want3 = [mean([125, 250]), mean([500, 1000, 2000]), v(4000)];
-      // Each group's status, worked out here from its bands' own limits (DIN 18041 group A): 250–2000 Hz the target
-      // range; 125 Hz 0.75 × min to 1.4/1.2 × max; 4000 Hz 0.75 × min to max. Any band above → too echoey.
-      const t0 = p.target, lim = f => (f === 125 ? [r2(t0.min * 0.75), r2(t0.max * 1.4 / 1.2)] : f === 4000 ? [r2(t0.min * 0.75), t0.max] : [t0.min, t0.max]);
-      const stOf = f => A.classify(v(f), { min: lim(f)[0], max: lim(f)[1] }), gst = fs => { const x = fs.map(stOf); return x.includes('above') ? 'above' : x.includes('below') ? 'below' : 'within'; };
-      const want3s = [gst([125, 250]), gst([500, 1000, 2000]), gst([4000])];
-      check('8 Low sounds, voices and high sounds are the means of their own bands (125–250, 500–2000, 4000 Hz); each status follows its bands\' own limits (any band above its limit: too echoey), never the group mean alone',
-        g && json(g.map(x => x.id)) === json(['low', 'voices', 'high']) && g.every((x, i) => close(x.value, want3[i], 1e-12) && !x.missing.length && x.status === want3s[i]),
-        g ? g.map(x => `${x.label} ${x.value.toFixed(3)} s ${x.status} (worked out here: ${want3s[g.indexOf(x)]})`).join(' · ') : 'none');
+      // One RT60 in plain words; the decay curve, the band chart and the tables stay, folded away.
       const rh = W.get('results').view(ctx()).body, rt = textOf(rh), rd = dom(rh);
       const techTable = [...rd.querySelectorAll('details.tech table.tbl thead')].some(h => /RT60/.test(h.textContent));
-      check('8 Results shows the three in plain words ("How long sound rings", "Can you trust this measurement?"); the decay curve, the band chart and the table are still there, under "Show technical details"',
-        /How long sound rings in this room/.test(rt) && /Low sounds/.test(rt) && /Voices/.test(rt) && /High sounds/.test(rt) && /Can you trust this measurement\?/.test(rt) && /Measured clearly/.test(rt)
+      check('8 Results shows one RT60, the average, in plain words (how many pitches were measured well, and that 3 are enough); no group of sounds has a figure of its own; the decay curve, the band chart and the table are still there, under "Show technical details"',
+        new RegExp(`${smA.toFixed(2)}s`).test(rt) && /6 of 6 pitches were measured well \(3 are enough\)/.test(rt) && !/Low sounds|High sounds/.test(rt)
           && techTable && !!rd.querySelector('details.tech [data-chart="decay"]') && !!rd.querySelector('details.tech [data-chart="bands"]') && !bad(rt),
         `technical table ${techTable}; decay chart ${!!rd.querySelector('details.tech [data-chart="decay"]')}`);
       const ah = W.get('assessment').view(ctx()).body, at = textOf(ah), ad = dom(ah);
-      const fixRows = [...ad.querySelectorAll('.fix-row')];
-      const bandRows = [...ad.querySelectorAll('details.tech .br-list .br-row')];
-      check('8 Assessment leads with the verdict and one sentence of advice, then "What to fix": one row per group with its value and status; every band against its allowed range and the table are under "Show technical details"',
-        /What to fix/.test(at) && fixRows.length === 3 && fixRows.every(r => /\d\.\d\ds(Tooechoey|Toodull|Justright)|Notmeasured/.test(r.textContent.replace(/\s+/g, '')))
-          && !!ad.querySelector('.av-hero .av-verdict') && (ad.querySelector('.av-say') || {}).textContent.trim().length > 20
-          && bandRows.length === 6 && bandRows.every(r => /\d\.\d\ds(justright|tooechoey|toodull|nolimithere)|notmeasured/.test(r.textContent.replace(/\s+/g, ''))) && !!ad.querySelector('details.tech table.tbl') && !bad(at),
+      const rows = [...ad.querySelectorAll('details.tech table.tbl tbody tr')].map(r => [...r.children].map(td => td.textContent.trim()));
+      check('8 Assessment gives one verdict on the average, with a sentence of advice; no pitch or group of sounds is judged or warned about; the six pitches, and which are in the average, are under "Show the technical details"',
+        !!ad.querySelector('.av-hero .av-verdict') && (ad.querySelector('.av-say') || {}).textContent.trim().length > 20 && !/What to fix|Low sounds|High sounds|too long at|too dull at/i.test(at)
+          && rows.length === 6 && json(rows.map(r => r[2])) === json(B.map(f => (PRIM.includes(f) ? 'Yes' : 'No'))) && json(rows.map(r => r[1])) === json(resA.bands.map(b => fmt.s(b.rt60))) && !bad(at),
         (ad.querySelector('.av-say') || {}).textContent);
     }
 
@@ -281,26 +269,22 @@
       const pp = S.state.project, avg = D.averageRT60(pp), sm = D.summaryRT60(pp), pol = D.policy(pp), out = {};
       const v2 = avg.value.toFixed(2), vs = fmt.s(avg.value), s2 = sm.value.toFixed(2), ss = fmt.s(sm.value);
       const resultsHtml = W.get('results').view(ctx()).body, aText = textOf(W.get('assessment').view(ctx()).body);
-      // The all-band average, 125–4000 Hz.
-      out.resultsAll = (resultsHtml.match(/data-watch="avg-headline">([\d.]+)<small>/) || [])[1];
+      // The room's one RT60: the average over the bands the target is set for.
       out.resultsSummaryBox = (resultsHtml.match(/class="avg-v">([\d.]+)<small>/) || [])[1];
       out.processing = (W.get('processing').view(ctx()).body.match(/class="avg-v">([\d.]+)<small>/) || [])[1];
-      out.assessmentAll = (aText.match(/Average, all bands([\d.]+)s/) || [])[1];
-      // The average over the judged bands, 250 Hz–2 kHz: the figure beside the verdict.
       out.resultsHero = (resultsHtml.match(/data-watch="summary-headline">([\d.]+)<small>/) || [])[1];
-      out.measure = (W.get('measure').view(ctx()).body.match(new RegExp(`class="stat-v">([\\d.]+)<small>s</small></span><span class="muted">${reEsc(pol.label)}`)) || [])[1];
-      out.assessmentSummary = (aText.match(new RegExp(`Average, ${reEsc(pol.short)}(?:Measured)?([\\d.]+)s`)) || [])[1];
+      out.measure = (W.get('measure').view(ctx()).body.match(/class="stat-v">([\d.]+)<small>s<\/small><\/span><span class="muted">average RT60 over/) || [])[1];
+      out.assessmentSummary = (aText.match(/RT60 of the room([\d.]+)saverage/) || [])[1];
       S.state.current = 'results'; AM.app.render();
       const fv = document.querySelector('#app [data-watch="fact-measured"] .fact-v');
       out.topBar = fv ? fv.textContent.trim() : null;
       out.home = pairs(ui.projectCard(D.summary(pp)), '.pc-stat', '.pc-k', '.pc-v')['Measured'] || null;
-      out.history = (textOf(ui.historyList([D.summary(pp)], pp.id)).match(/RT60 ([\d.]+ s) speech range/) || [])[1];
-      out.explain = (AM.services.explain.forStage('results', pp).paragraphs.join(' ').match(/the room takes ([\d.]+ s) on average/) || [])[1];
+      out.history = (textOf(ui.historyList([D.summary(pp)], pp.id)).match(/RT60 ([\d.]+ s)/) || [])[1];
+      out.explain = (AM.services.explain.forStage('results', pp).paragraphs.join(' ').match(/On average the room takes ([\d.]+ s)/) || [])[1];
       const M = AM.report.model(pp);
-      const allShown = [out.resultsAll, out.resultsSummaryBox, out.processing, out.assessmentAll].every(x => x === v2);
-      const smShown = [out.resultsHero, out.measure, out.assessmentSummary].every(x => x === s2) && [out.topBar, out.home, out.history, out.explain].every(x => x === ss);
-      check(`7 ${label}: the all-band average ${vs} on Results (beside the headline and under the band table), Processing and Assessment; the average over ${pol.short}, ${ss}, as the Results headline, on the Measure step, Assessment, the top bar, Home, Measurement History and in the explanation`,
-        allShown && smShown, Object.entries(out).map(([k, x]) => `${k} ${x}`).join(' · '));
+      const smShown = [out.resultsHero, out.resultsSummaryBox, out.processing, out.measure, out.assessmentSummary].every(x => x === s2) && [out.topBar, out.home, out.history, out.explain].every(x => x === ss);
+      check(`7 ${label}: one RT60, the average over ${pol.short}, ${ss}, on Results (the headline and how it is worked out), Processing, the Measure step, Assessment, the top bar, Home, Measurement History and in the explanation`,
+        smShown, Object.entries(out).map(([k, x]) => `${k} ${x}`).join(' · '));
       const exact = [RA.of(res).value, D.averageRT60(pp).value, M.measurement.average.value, D.summary(pp).average, D.assessment(pp).average.value];
       const exactS = [RA.ofBands(res, PRIM).value, D.summaryRT60(pp).value, M.measurement.summary.value, D.summary(pp).summary, D.assessment(pp).rt];
       check(`7 ${label}: before rounding, the service, AM.derive, the report model, the project summary and the assessment hold exactly the same two values, from the same measurement, as summed here`,
@@ -311,10 +295,10 @@
       const raw = pdf && pdf.bytes ? Array.from(pdf.bytes, c => String.fromCharCode(c)).join('') : '';
       const txt = [...raw.matchAll(/<([0-9A-F]+)> Tj/g)].map(m => m[1].replace(/../g, h => String.fromCharCode(parseInt(h, 16)))).join(' ').replace(/\x96/g, '–').replace(/\s+/g, ' ');
       const said = AM.report.summary(M).join(' ');
-      check(`7 ${label}: the PDF shows the same values: the key figure "MEASURED RT60 · ${pol.short}" ${ss}, the row "Average RT60, all bands" ${vs} (125–4000 Hz), every band value, the verdict box, and the summary with the average over ${pol.short}`,
-        raw.length > 1000 && txt.includes(`MEASURED RT60 · ${pol.short}`) && txt.includes(ss) && txt.includes('Average RT60, all bands') && txt.includes(`${vs} (125`)
-          && res.bands.filter(b => b.rt60 != null).every(b => txt.includes(fmt.s(b.rt60))) && txt.includes('VERDICT · BAND BY BAND')
-          && said.includes(`The average over ${pol.short} is ${ss}`) && !bad(txt) && ![...(pdf.doc.unsupported || [])].length,
+      check(`7 ${label}: the PDF shows the same values: the key figure "MEASURED RT60 · ${pol.short}" ${ss}, every band value among the details, the verdict on the average, and the summary`,
+        raw.length > 1000 && txt.includes(`MEASURED RT60 · ${pol.short}`) && txt.includes(ss) && !txt.includes('all bands')
+          && res.bands.filter(b => b.rt60 != null).every(b => txt.includes(fmt.s(b.rt60))) && txt.includes('VERDICT · ON THE AVERAGE') && !txt.includes('BAND BY BAND')
+          && said.includes(`the average, ${ss}`) && !bad(txt) && ![...(pdf.doc.unsupported || [])].length,
         pdf ? `${pdf.bytes.length} bytes, ${pdf.doc.pages.length} page(s); unsupported characters: ${[...(pdf.doc.unsupported || [])].join(' ') || 'none'}` : err);
       // The report form's record (Supabase row): the all-band average, and the 1000 Hz value under its own name.
       const rec = AM.reportGate.projectSummary(pp);
@@ -330,7 +314,7 @@
       S.emit();
       const fin = pairs(W.get('final').view(ctx()).body, '.kv-r', 'dt', 'dd');
       const vs = fmt.s(smA);
-      check('7 Final Result (no treatment needed: every judged band meets the target): the project record shows the average over 250 Hz–2 kHz and, separately, the reference band\'s value at 1000 Hz',
+      check('7 Final Result (no treatment needed: the average meets the target): the project record shows the average over 250 Hz–2 kHz and, separately, the reference band\'s value at 1000 Hz',
         D.assessment(p).status === 'within' && fin['Average RT60'] === `${vs}250 Hz–2 kHz, compared with the target` && (fin['RT60 at 1000 Hz'] || '').startsWith(`${fmt.s(r1k)} · ${resA.headline.method}`),
         `Average RT60: ${fin['Average RT60']} · RT60 at 1000 Hz: ${fin['RT60 at 1000 Hz']}`);
       // Final Result promises a one-page report when no treatment is needed: with up to three short notes it stays on one page.
@@ -349,25 +333,26 @@
     const sizeIndex = product.size.options.findIndex(o => o.areaM2 > 0);
     {
       const a = D.assessment(p);
-      const above = PRIM.filter(f => A.classify(bv(resA, f), p.target) === 'above');
-      check('9 The verdict is decided band by band: the average over 250 Hz–2 kHz is inside the range, but a judged band (worked out here) is above it, so the room does not meet the target ("masked"); the 1000 Hz value alone would pass too',
-        a.available && a.rt === smA && a.summaryStatus === 'within' && a.status === 'above' && a.verdict.masked && above.length > 0 && json(a.verdict.above.map(r => r.f)) === json(above)
-          && A.classify(r1k, p.target) === 'within' && a.ref.f === 1000 && a.ref.rt === r1k && /Does not meet the target/.test(a.explanation.headline) && /every judged band has to be/.test(a.explanation.lines.join(' ')),
-        `average ${a.rt.toFixed(4)} s → ${a.summaryStatus}; above its range: ${a.verdict.above.map(r => `${r.f} Hz ${r.rt}`).join(', ')} → verdict ${a.status}; 1000 Hz ${r1k} s alone ${A.classify(r1k, p.target)}`);
-      // Changed 2026-10-19: DIN 18041 judges 125 Hz and 4 kHz too, against their own limits (0.65–1.45 × and 0.65–1.2 × T_soll,
-      // BNB 3.1.4), applied to the target range's edges: 125 Hz min × 0.65/0.8 to max × 1.45/1.2; 4 kHz min × 0.65/0.8 to max.
-      check('9 The assessment\'s band table compares each band\'s own RT60, with its own limits and role (250–2000 Hz the target range; 125 Hz and 4 kHz the standard\'s own limits, also judged)',
-        json(a.bands.map(b => b.rt)) === json(resA.bands.map(b => b.rt60)) && json(a.bands.map(b => b.role)) === json(['edge', 'primary', 'primary', 'primary', 'primary', 'edge'])
-          && a.bands.filter(b => b.role === 'primary').every(b => b.min === p.target.min && b.max === p.target.max) && a.bands.find(b => b.f === 125).max === r2(p.target.max * 1.45 / 1.2)
-          && a.bands.find(b => b.f === 125).min === r2(p.target.min * 0.65 / 0.8) && a.bands.find(b => b.f === 4000).max === r2(p.target.max),
-        a.bands.map(b => `${b.f}: ${b.rt} ${b.role} ${b.min}–${b.max} ${b.status}`).join(', '));
+      check('9 The verdict is the average over 250 Hz–2 kHz against the target, and nothing else: just above the range, so the room does not meet it, in words and with no pitch named',
+        a.available && a.rt === smA && a.status === 'above' && a.status === A.classify(smA, p.target) && a.ref.f === 1000 && a.ref.rt === r1k && a.explanation.headline === 'Does not meet the target' && !/\d+ Hz \(/.test(a.explanation.lines.join(' ')),
+        `average ${a.rt.toFixed(4)} s → ${a.status}: ${a.explanation.lines.join(' ')}`);
+      const over = PRIM.filter(f => A.classify(bv(resA, f), oneOver) === 'above');
+      p.target = Object.assign({ source: 'custom', basis: 'Test' }, oneOver); S.emit();
+      const a1 = D.assessment(p), t1 = textOf(W.get('assessment').view(ctx()).body);
+      check('9 A target whose range holds the average but not the longest pitch of it: the room meets the target, plainly, and nothing is said about that pitch',
+        over.length > 0 && a1.status === 'within' && a1.explanation.headline === 'Meets the target' && /VerdictMeets the target/.test(t1) && !/Too much echo|where measured|rings? long|250 Hz \(/i.test(t1) && D.treatmentRequired(p) === false,
+        `${over.map(f => `${f} Hz ${bv(resA, f)} s`).join(', ')} over ${oneOver.max} s; average ${a1.rt.toFixed(3)} s → ${a1.status}`);
+      p.target = Object.assign({ source: 'custom', basis: 'Test' }, tgt); S.emit();
+      check('9 The pitches are listed with their own measured values and whether they are in the average (250 Hz–2 kHz); none has a limit or a status',
+        json(a.bands.map(b => b.rt)) === json(resA.bands.map(b => b.rt60)) && json(a.bands.map(b => b.inMean)) === json(B.map(f => PRIM.includes(f))) && a.bands.every(b => !('max' in b) && !('status' in b)),
+        a.bands.map(b => `${b.f}: ${b.rt} ${b.inMean ? 'in' : 'out'}`).join(', '));
       check('9 Treatment is needed when the verdict is "above", and the absorption needed is worked out from the 250 Hz–2 kHz average: 0.161 V ÷ target − 0.161 V ÷ average',
         D.treatmentRequired(p) === true && close(D.absorptionGap(p), Math.max(0, A.absorptionFromRT(V, tgt.preferred) - A.absorptionFromRT(V, smA)), 1e-9),
         `required ${D.treatmentRequired(p)}; needed ${D.absorptionGap(p).toFixed(3)} m²`);
       const ah = textOf(W.get('assessment').view(ctx()).body);
-      check('9 Assessment shows the verdict apart from the average: "Does not meet the target" with the bands above, the average with its own status, and how the verdict is decided (DIN 18041, every band 125 Hz–4 kHz)',
-        /VerdictDoes not meet the target/.test(ah) && /Result against the target/.test(ah) && /Too much echo at/.test(ah) && /DIN 18041:2016, use types A1–A4/.test(ah) && /average alone does not pass the room/.test(ah) && !bad(ah),
-        ah.slice(ah.indexOf('Result against the target'), ah.indexOf('Result against the target') + 220));
+      check('9 Assessment shows the verdict, "Does not meet the target", the room\'s RT60 beside its target, and how it is judged (DIN 18041, the average from 250 Hz to 2 kHz)',
+        /VerdictDoes not meet the target/.test(ah) && new RegExp(`RT60 of the room${smA.toFixed(2)}s`).test(ah) && /DIN 18041:2016, use types A1–A4/.test(ah) && /The app judges the average from 250 Hz–2 kHz/.test(ah) && !/band by band|every judged band/i.test(ah) && !bad(ah),
+        ah.slice(0, 260));
 
       S.set('treatment', { items: [{ id: 't1', productId: product.id, configurationId: cfg.id, size: String(sizeIndex), quantity: 6, placement: 'Walls' }], active: 't1' });
       // The "how much" slider for a product sold without a panel size: a share of the free surface, rounded down to 0.1 m²,
@@ -388,9 +373,9 @@
       check('9 The prediction starts from each band\'s measured RT60 (never the average): every band\'s "measured" is that band\'s value; at 1000 Hz A₀ = 0.161 V ÷ the 1000 Hz RT60',
         pred && json(pred.bands.map(b => b.measured)) === json(resA.bands.map(b => b.rt60)) && pred.headline.f === 1000 && pred.headline.measured === r1k && close(pred.headline.existingA, A.absorptionFromRT(V, r1k), 1e-9),
         pred ? `measured ${pred.bands.map(b => b.measured).join(', ')}; A₀ at 1000 Hz ${pred.headline.existingA.toFixed(3)} m²` : 'no prediction');
-      check('9 The predicted value is the average of the four judged predicted bands (summed here), next to the measured 250 Hz–2 kHz average; the predicted verdict judges each band by the same rule',
+      check('9 The predicted value is the average of the four judged predicted bands (summed here), next to the measured 250 Hz–2 kHz average; the predicted verdict judges that average by the same rule',
         pred && pred.measured === smA && close(pred.predicted, predMean, 1e-12) && pred.predicted !== pred.headline.predicted && pred.average.n === 4
-          && pred.verdict && pred.verdict.status === (pred.verdictRows.filter(r => r.role === 'primary').some(r => r.status === 'above') ? 'above' : pred.verdictRows.filter(r => r.role === 'primary').some(r => r.status === 'below') ? 'below' : 'within'),
+          && pred.verdict && pred.verdict.status === A.classify(predMean, p.target) && pred.predictedStatus === pred.verdict.status,
         pred ? `predicted average ${pred.predicted.toFixed(4)} s (summed here ${predMean.toFixed(4)}); verdict ${pred.verdict && pred.verdict.status}; at 1000 Hz ${pred.headline.predicted.toFixed(4)} s` : 'no prediction');
 
       // The amount for the target: the area at which the predicted 250 Hz–2 kHz average reaches the preferred target.
@@ -398,8 +383,8 @@
       const tf = D.treatmentForTarget(p), item = D.treatmentSelection(p), cov = D.coveredBy(p, item) ? D.coveredBy(p, item).alpha : null;
       const avgWith = area => RA.ofPrediction(P.predict({ V, S: A.geometry(p.room).total, bands: resA.bands, treatment: { items: [{ areaM2: area, alpha: item.alpha, coveredAlpha: cov }] }, referenceBand: 1000 }).bands, PRIM).value;
       const atRef = P.areaFor({ V, bands: resA.bands, alpha: item.alpha, referenceBand: 1000, targetRT: p.target.preferred, addedA: 0, coveredAlpha: cov });
-      check('9 The amount of treatment for the target brings the predicted 250 Hz–2 kHz average to the target (the same model and bands as the prediction), not the 1000 Hz value',
-        tf && tf.areaM2 > 0.5 && close(avgWith(tf.areaM2), p.target.preferred, 1e-3) && avgWith(Math.max(0, tf.areaM2 - 0.01)) > p.target.preferred && atRef < tf.areaM2,
+      check('9 The amount of treatment for the target brings the predicted 250 Hz–2 kHz average to the target, with the fewest whole panels: one fewer leaves it above (the same model and bands as the prediction), not the 1000 Hz value',
+        tf && tf.meets && tf.areaM2 > 0.5 && avgWith(tf.areaM2) <= p.target.preferred + 1e-9 && avgWith(tf.areaM2 - item.size.areaM2) > p.target.preferred && atRef < tf.areaM2,
         tf ? `${tf.areaM2.toFixed(3)} m² → predicted average ${avgWith(tf.areaM2).toFixed(4)} s (target ${p.target.preferred.toFixed(4)} s); at 1000 Hz alone ${atRef.toFixed(3)} m²` : 'none');
       // The plan's figures on Treatment, Predicted Result and the top bar are the same predicted average.
       S.state.current = 'prediction'; AM.app.render();
@@ -494,48 +479,55 @@
     status('A band left out…');
     {
       // 125 Hz without a value: the take stays valid (1000 Hz decides that); the all-band average is of the other five
-      // bands, summed here; the 250 Hz–2 kHz average, the prediction and the amount are unchanged. 125 Hz is a judged band
-      // (DIN 18041 sets its limits), so the verdict says it could not be confirmed there.
+      // bands, summed here; the 250 Hz–2 kHz average, the verdict, the prediction and the amount are unchanged: 125 Hz is not part of it.
       const gap = copy(resA);
       Object.assign(gap.bands.find(b => b.f === 125), { rt60: null, t30: null, t20: null, path: null, quality: 'Insufficient', reason: NR });
       p.processing.result = gap;
       S.set('treatment', { items: [{ id: 't1', productId: product.id, configurationId: cfg.id, size: String(sizeIndex), quantity: 6, placement: 'Walls' }], active: 't1' });
       const five = [250, 500, 1000, 2000, 4000], avg5 = five.reduce((s2, f) => s2 + gap.bands.find(b => b.f === f).rt60, 0) / 5;
       const a = D.assessment(p), avg = D.averageRT60(p);
-      check('12 125 Hz without a value: the take is still valid, the all-band average is that of the other five bands (summed here), 125 Hz named as left out; the 250 Hz–2 kHz average and the verdict are unchanged, and the verdict names 125 Hz as not measured',
-        D.measured(p) && avg.available && avg.partial && close(avg.value, avg5, 1e-12) && json(avg.missing.map(x => x.f)) === json([125]) && a.available && a.rt === smA && !a.verdict.complete && json(a.verdict.missing) === json([125]) && a.status === 'above',
+      check('12 125 Hz without a value: the take is still valid, the all-band average is that of the other five bands (summed here), 125 Hz named as left out; the 250 Hz–2 kHz average and the verdict are unchanged',
+        D.measured(p) && avg.available && avg.partial && close(avg.value, avg5, 1e-12) && json(avg.missing.map(x => x.f)) === json([125]) && a.available && a.rt === smA && !a.verdict.leftOut.length && a.status === 'above',
         `${avg.value && avg.value.toFixed(4)} s over ${RA.describe(avg)}; 250 Hz–2 kHz ${a.rt && a.rt.toFixed(4)} s, verdict ${a.status}`);
-      const gg = D.soundGroups(p), low = gg && gg.find(x => x.id === 'low'), rtx = textOf(W.get('results').view(ctx()).body);
-      check('12 The plain view says it simply: low sounds from 250 Hz alone with "Lowest sounds not measured", and "The lowest sounds could not be measured" with what to do',
-        low && close(low.value, resA.bands.find(b => b.f === 250).rt60, 1e-12) && json(low.missing) === json([125]) && /Lowest sounds not measured/.test(rtx) && /The lowest sounds could not be measured/.test(rtx) && /measure again/.test(rtx),
-        low ? `low ${low.value} s, missing ${low.missing.join(', ')}` : 'none');
+      const rtx = textOf(W.get('results').view(ctx()).body);
+      check('12 The plain view says how many pitches were measured well: "5 of 6 pitches were measured well (3 are enough)", with the average of the 4 the target is for',
+        /5 of 6 pitches were measured well \(3 are enough\), and this is the average of the 4 the target is for/.test(rtx), rtx.slice(rtx.indexOf('How long sound rings'), rtx.indexOf('How long sound rings') + 160));
       const pred = D.prediction(p), predHand = pred ? PRIM.reduce((s2, f) => s2 + pred.bands.find(b => b.f === f).predicted, 0) / 4 : null;
       const tf = D.treatmentForTarget(p), item = D.treatmentSelection(p), cov = D.coveredBy(p, item) ? D.coveredBy(p, item).alpha : null;
       const avgWith = area => RA.ofPrediction(AM.services.prediction.predict({ V, S: A.geometry(p.room).total, bands: gap.bands, treatment: { items: [{ areaM2: area, alpha: item.alpha, coveredAlpha: cov }] }, referenceBand: 1000 }).bands, PRIM).value;
       check('12 The prediction and the treatment amount use the judged bands: the predicted average is the mean of the four predicted bands 250 Hz–2 kHz, and the amount brings that average to the target',
-        pred && pred.average.n === 4 && close(pred.predicted, predHand, 1e-12) && pred.measured === a.rt && tf && close(avgWith(tf.areaM2), p.target.preferred, 1e-3),
+        pred && pred.average.n === 4 && close(pred.predicted, predHand, 1e-12) && pred.measured === a.rt && tf && tf.meets && avgWith(tf.areaM2) <= p.target.preferred + 1e-9 && avgWith(tf.areaM2 - item.size.areaM2) > p.target.preferred,
         pred ? `predicted ${pred.predicted.toFixed(4)} s (by hand ${predHand.toFixed(4)}); amount ${tf && tf.areaM2.toFixed(2)} m²` : 'no prediction');
       const rh = W.get('results').view(ctx()).body, ah = W.get('assessment').view(ctx()).body;
-      check('12 Results shows both values: the 250 Hz–2 kHz average ("all 4 bands") as the headline and the all-band average of the five bands beside it ("5 of 6 bands · 125 Hz not measured"); Assessment the same two',
-        (rh.match(/data-watch="summary-headline">([\d.]+)<small>/) || [])[1] === smA.toFixed(2) && (rh.match(/data-watch="avg-headline">([\d.]+)<small>/) || [])[1] === avg5.toFixed(2) && /5 of 6 bands · 125 Hz not measured/.test(textOf(rh))
-          && textOf(ah).includes(`Average, all bands${avg5.toFixed(2)}s`) && textOf(ah).includes(`Average, 250 Hz–2 kHzMeasured${smA.toFixed(2)}s`) && !bad(textOf(rh)) && !bad(textOf(ah)),
-        `hero ${(rh.match(/data-watch="summary-headline">([\d.]+)<small>/) || [])[1]} / ${(rh.match(/data-watch="avg-headline">([\d.]+)<small>/) || [])[1]}`);
+      check('12 Results and Assessment show the one RT60, the 250 Hz–2 kHz average, unchanged by the pitch left out',
+        (rh.match(/data-watch="summary-headline">([\d.]+)<small>/) || [])[1] === smA.toFixed(2) && textOf(ah).includes(`RT60 of the room${smA.toFixed(2)}s`) && !textOf(rh).includes('all bands') && !bad(textOf(rh)) && !bad(textOf(ah)),
+        `headline ${(rh.match(/data-watch="summary-headline">([\d.]+)<small>/) || [])[1]}`);
       const rec = AM.reportGate.projectSummary(p);
       check('12 The report form records the all-band average of the five bands, the 1000 Hz value under its own name', rec.measuredRt60Avg === Number(avg5.toFixed(2)) && rec.measuredRt60 === Number(r1k.toFixed(2)),
         `measuredRt60Avg ${rec.measuredRt60Avg}`);
 
-      // 250 Hz without a value: a JUDGED band missing. The verdict is incomplete: it never says the room meets the target
-      // without saying where it could not be measured; the average is of the other three judged bands.
+      // 250 Hz without a value: a band of the average missing. Three of its four are left, which is enough (the 3-band
+      // rule): the average is of those three, and the answer is a plain one, with the band left out named in the details.
       const gap250 = copy(resA);
       Object.assign(gap250.bands.find(b => b.f === 250), { rt60: null, t30: null, t20: null, path: null, quality: 'Insufficient', reason: NR });
       p.processing.result = gap250;
       p.target = Object.assign({ source: 'custom', basis: 'Test' }, meets);
       S.set('treatment', { items: [], active: null });
       const a2 = D.assessment(p), three = [500, 1000, 2000].reduce((s2, f) => s2 + bv(gap250, f), 0) / 3, at2 = textOf(W.get('assessment').view(ctx()).body);
-      check('12 250 Hz (judged) without a value: the verdict is "Meets the target where measured", incomplete, naming 250 Hz; the average is that of the other three judged bands (summed here)',
-        a2.available && close(a2.rt, three, 1e-12) && a2.status === 'within' && !a2.verdict.complete && json(a2.verdict.missing) === json([250]) && a2.explanation.headline === 'Meets the target where measured'
-          && /250 Hz could not be measured/.test(a2.explanation.lines.join(' ')) && /where measured/.test(at2) && !bad(at2),
+      check('12 250 Hz without a value: the RT60 is the average of the other three (summed here) and the answer is plain, "Meets the target"; the details say that 250 Hz was left out',
+        a2.available && close(a2.rt, three, 1e-12) && a2.status === 'within' && json(a2.verdict.leftOut) === json([250]) && a2.explanation.headline === 'Meets the target' && !a2.provisional === D.positions(p).complete
+          && /250 Hz could not be measured, so it is left out/.test(a2.explanation.lines.join(' ')) && !/where measured|not confirmed/.test(at2) && !bad(at2),
         `${a2.rt && a2.rt.toFixed(4)} s; ${a2.explanation.headline}: ${a2.explanation.lines.join(' ')}`);
+      // 250 and 500 Hz without a value: only two of the four are left, so every pitch measured well counts (125, 1000, 2000
+      // and 4000 Hz), and the app still gives the RT60. With exactly three in all, the same; with two there is none.
+      const lose = fs => { const g = copy(resA); g.bands.filter(b => fs.includes(b.f)).forEach(b => Object.assign(b, { rt60: null, t30: null, t20: null, path: null, quality: 'Insufficient', reason: NR })); p.processing.result = g; S.emit(); return [D.assessment(p), g, textOf(W.get('results').view(ctx()).body)]; };
+      const meanOf = (g, fs) => fs.reduce((x, f) => x + bv(g, f), 0) / fs.length;
+      const [w4, g4, r4] = lose([250, 500]), [w3, g3, r3] = lose([250, 500, 4000]), [w2, , r2x] = lose([125, 250, 500, 4000]);
+      check('12 The 3-band rule: 4 good pitches of 6, two of them outside the target\'s own → the average of all 4; exactly 3 good pitches → the average of those 3; 2 good pitches → no RT60, and the app asks to measure again',
+        w4.available && close(w4.rt, meanOf(g4, [125, 1000, 2000, 4000]), 1e-12) && /4 of 6 pitches were measured well/.test(r4)
+          && w3.available && close(w3.rt, meanOf(g3, [125, 1000, 2000]), 1e-12) && /3 of 6 pitches were measured well \(3 are enough\), and this is the average of them/.test(r3)
+          && !w2.available && w2.rt === null && w2.status === null && /measure again/i.test(r2x),
+        `4 good: ${w4.rt && w4.rt.toFixed(3)} s; 3 good: ${w3.rt && w3.rt.toFixed(3)} s; 2 good: ${w2.reason}`);
       p.target = Object.assign({ source: 'custom', basis: 'Test' }, tgt);
       p.processing.result = resA;
       S.emit();
@@ -544,21 +536,21 @@
     /* ===== 12b. too few bands: nothing room-wide, no 1000 Hz in its place ===== */
     status('Too few bands…');
     {
-      // Only 1000 Hz with a value: the take stays valid (1000 Hz decides that), but 1 of the 4 judged bands and 1 of 6 bands
-      // are fewer than the half an average needs.
+      // Only 1000 Hz with a value: the take stays valid (1000 Hz decides that), but 1 band is
+      // fewer than the 3 an average needs.
       const few = copy(resA);
       few.bands.filter(b => b.f !== 1000).forEach(b => Object.assign(b, { rt60: null, t30: null, t20: null, path: null, quality: 'Insufficient', reason: NR }));
       p.processing.result = few;
       S.set('treatment', { items: [{ id: 't1', productId: product.id, configurationId: cfg.id, size: String(sizeIndex), quantity: 6, placement: 'Walls' }], active: 't1' });
       const a = D.assessment(p), avg = D.averageRT60(p);
       check('12 Only one of the six bands with a value: the take is still valid but there is no average and no 250 Hz–2 kHz average, and the reasons say too few bands were measured',
-        D.measured(p) && !avg.available && avg.value === null && /at least 3 of the 6 bands/.test(avg.reason) && !D.summaryRT60(p).available && /at least 2 of the 4 bands/.test(D.summaryRT60(p).reason), `${avg.reason} | ${D.summaryRT60(p).reason}`);
+        D.measured(p) && !avg.available && avg.value === null && /at least 3 of the 6 bands/.test(avg.reason) && !D.summaryRT60(p).available && /at least 3 of the \d bands/.test(D.summaryRT60(p).reason), `${avg.reason} | ${D.summaryRT60(p).reason}`);
       check('12 No assessment status, no absorption needed, no prediction and no treatment amount; treatment is not called unnecessary; nothing takes the 1000 Hz value instead',
         a && !a.available && a.rt === null && a.status === null && a.diff === null && D.absorptionGap(p) === null && D.prediction(p) === null && D.treatmentForTarget(p) === null
           && D.treatmentRequired(p) === true && D.noTreatment(p) === false && D.summary(p).status === null && D.summary(p).average === null && a.ref.rt === r1k,
         `assessment ${a && a.status}; gap ${D.absorptionGap(p)}; prediction ${D.prediction(p)}; amount ${D.treatmentForTarget(p)}`);
       const gates = ['assessment', 'treatment', 'prediction'].map(id => [id, W.get(id).canContinue(p)]);
-      check('12 Assessment, Treatment and Predicted Result do not continue, and say why (only 1 of the 4 judged bands)', gates.every(([, g]) => !g.ok && /only 1 of 4 of its bands/.test(g.reason)), gates.map(([id, g]) => `${id}: ${g.reason}`).join(' | '));
+      check('12 Assessment, Treatment and Predicted Result do not continue, and say why (fewer than 3 pitches) and to measure again', gates.every(([, g]) => !g.ok && /fewer than 3 pitches were measured reliably\. Measure again/.test(g.reason)), gates.map(([id, g]) => `${id}: ${g.reason}`).join(' | '));
       const views = ['results', 'assessment', 'treatment', 'prediction', 'final', 'measure', 'processing'].map(id => [id, textOf(W.get(id).view(ctx()).body)]);
       S.state.current = 'assessment'; AM.app.render();
       const top = ['measured', 'predicted'].map(k => (document.querySelector(`#app [data-watch="fact-${k}"] .fact-v`) || {}).textContent);
@@ -591,7 +583,7 @@
       const resB = p.processing.result, avgB = D.averageRT60(p), hist = p.processing.history || [];
       const mixed = (manual(resA) + manual(resB)) / 2; // what averaging over both takes would give
       check('10 Take B (a more reverberant room) processed by the Processing step becomes current; take A is kept as superseded, with the bands its average was taken over',
-        resB.valid && hist.length === 1 && hist[0].recordingId === takeA.id && hist[0].status === 'superseded' && hist[0].averageBands === RA.SHORT && close(hist[0].average, avgA),
+        resB.valid && hist.length === 1 && hist[0].recordingId === takeA.id && hist[0].status === 'superseded' && hist[0].averageBands === D.policy(p).short && close(hist[0].average, smA),
         `current ${resB.recordingId}; superseded ${hist.map(h => `${h.recordingId} (${h.average} over ${h.averageBands})`).join(', ')}`);
       check('10 The average is take B\'s alone: from take B\'s bands, longer than take A\'s, and not a mix of both takes',
         avgB.recordingId === takeB.id && close(avgB.value, manual(resB)) && avgB.value > avgA + 0.2 && Math.abs(avgB.value - mixed) > 0.05,
@@ -619,7 +611,7 @@
       // A take stored before the six-band average (no averageBands) is not shown as one in the takes table.
       p.processing.history = p.processing.history.concat([{ status: 'superseded', recordingId: 'old-take', takenAt: '2026-10-12T09:00:00.000Z', levelDb: 0, rt60: 0.5, method: 'T30', average: 0.123 }]);
       const takes = textOf(W.get('results').view(ctx()).body);
-      check('5 A take stored with the earlier 500–2000 Hz average is not shown as a six-band average in the takes table ("—")', !takes.includes('0.12 s') && takes.includes('Average 125–4000 Hz'), takes.slice(takes.indexOf('Takes in this project'), takes.indexOf('Takes in this project') + 160));
+      check('5 A take stored with the earlier 500–2000 Hz average (no bands said) is not shown as this average in the takes table ("—")', !takes.includes('0.12 s') && takes.includes('Average RT60'), takes.slice(takes.indexOf('Takes in this project'), takes.indexOf('Takes in this project') + 160));
     }
 
     status('Done');

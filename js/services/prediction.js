@@ -26,8 +26,10 @@
    define it from a measured reverberation time): everything in the room as measured, furniture, people and air
    included. The products' α come from the same kind of measurement (ISO 354 / ASTM C423 in a reverberation room), so
    the two add consistently. Each item adds ΔA = area × (α − α_covered): its own absorption less that of the finish it
-   covers, which is already part of A0 (where the surfaces do not say what that is, ΔA = area × α and the row says the
-   covered finish is not known, which overstates the effect by area × α_covered). RT after = 0.161·V / (A0 + ΣΔA).
+   covers, which is already part of A0. Where the surfaces do not say what that finish is, it is taken to absorb as much
+   as the room does on average at that band, α_covered = A0 / S (the room's own measured mean coefficient), and the row
+   says so (coveredEstimated); counting it as absorbing nothing would overstate the treatment's effect. Without the
+   room's surface S, ΔA = area × α and the row says the covered finish is not known. RT after = 0.161·V / (A0 + ΣΔA).
    A band without a measured value, or where any item has no tested α, gets no prediction; nothing is assumed. Nor does
    a band where the covered finishes' absorption (library α × area) exceeds the measured A0: the subtraction would leave
    a negative or near-zero absorption, so the library values do not fit the room there (a check says so).
@@ -49,9 +51,12 @@
     const items = (treatment.items || [treatment]).map(t => ({ areaM2: Math.max(0, t.areaM2 || 0), alpha: t.alpha || {}, covered: t.coveredAlpha || null }));
     const area = items.reduce((s, t) => s + t.areaM2, 0);
     const rows = bands.map(b => {
+      // An unknown covered finish absorbs as the room does on average at this band (its measured A0 / S), at most 1.
+      const mean = b.rt60 != null && S > 0 ? Math.min(1, A.absorptionFromRT(V, b.rt60) / S) : null;
       const parts = items.map(t => {
         const a = t.alpha[b.f], has = typeof a === 'number', c = t.covered ? t.covered[b.f] : null, known = typeof c === 'number';
-        return { areaM2: t.areaM2, alpha: has ? a : null, coveredAlpha: known ? c : null, coveredKnown: known, addedA: has ? t.areaM2 * (a - (known ? c : 0)) : null };
+        const estimated = !known && mean != null, used = known ? c : estimated ? mean : 0;
+        return { areaM2: t.areaM2, alpha: has ? a : null, coveredAlpha: known || estimated ? used : null, coveredKnown: known, coveredEstimated: estimated, addedA: has ? t.areaM2 * (a - used) : null };
       });
       const missingAlpha = parts.some(x => x.alpha == null);
       const alpha = parts.length === 1 ? parts[0].alpha : null; // kept for single-item readers

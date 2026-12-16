@@ -48,6 +48,8 @@
 <script src="js/data/report-form.js"></script>
 <!-- RT60 target criteria (standards, room uses), read by the target recommendation service -->
 <script src="js/data/targets.js"></script>
+<!-- The app's copy of "RT60 Reference Database.xlsx": targets where the criteria stop, trust, what other sources say, room notes (npm run rt60) -->
+<script src="js/data/rt60-reference.generated.js"></script>
 <!-- Instructional videos (content), played by js/ui/guide.js -->
 <script src="js/data/guides.js"></script>
 <!-- Product database, generated from the NRC Master File by tools/import-products.ps1 (do not edit by hand) -->
@@ -62,6 +64,7 @@
 <!-- Services; stages only talk to these interfaces -->
 <script src="js/services/acoustics.js"></script>
 <script src="js/services/target.js"></script>
+<script src="js/services/reference.js"></script>
 <script src="js/services/catalog.js"></script>
 <script src="js/services/solutions.js"></script>
 <!-- Surfaces: areas, materials, what a treatment covers (no RT60 estimate) -->

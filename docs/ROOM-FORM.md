@@ -29,12 +29,19 @@ performance. (Simplified on request: an earlier draft asked each item's position
 
 ## Industries and room types
 
+**Scope (14 December 2026).** Room Setup offers only the rooms the app is made for: corporate (conference, meeting,
+boardroom, private office, open-plan office, training room), education (classroom, coaching / tuition room, training
+room), studios (recording studio, control room, home studio), hospitality (café, hotel guest room), healthcare
+(consultation, examination and therapy rooms) and residential (living room, bedroom, home theatre, home studio, home
+office). No "Other". The volume shown under Dimensions carries a warning outside 25–300 m³; it does not block. The
+paragraph below describes the full list as it was before; those room types are kept as `retired` for saved projects.
+
 Corporate offices and meeting rooms · Education and training facilities · Recording and music studios · Hospitality and
 restaurants · Healthcare facilities · Auditoriums and performance spaces · Industrial and commercial facilities ·
 Residential spaces · Government and civic · Transport · Sports and recreation · Other / custom industry (the last three
 and further room types added on 26 October 2026 from the Vicoustic room list). Each lists all its room types and ends with "Other", in two groups: those
-with a verified RT60 standard (docs/TARGET-CRITERIA.md) under "RT60 target from a standard", the rest under "No verified
-RT60 target (can still be measured)": restaurants, libraries, patient rooms, homes, cinemas, places of worship, shops,
+with a verified RT60 standard (docs/TARGET-CRITERIA.md) under "RT60 target available", the rest under "No verified
+RT60 target (can still be measured)": restaurants, libraries, patient rooms, cinemas, places of worship, shops,
 workshops and warehouses, and "Other". They can be chosen and measured; step 2 says why no target is recommended and
 offers the project's own target. Main activities are grouped the same way, and choosing a room type sets its most common
 activity. "Other" has no activity. Projects saved with the earlier industry names
@@ -299,9 +306,20 @@ with access to the Supabase project review. An approved material is added to the
 its acoustic data has been sourced; the app never reads the review tables. How to record a decision: the comment above
 `material_reviews` in `server/supabase/schema.sql`.
 
+## A room from Estimate (16 December 2026)
+
+Estimate covers more rooms than this app. What this app does not have is kept as it was said (`room.handoff`,
+`js/services/handoff.js`) and Room Setup asks, in a note that stays until the rep has chosen; the step does not go on before:
+
+- **"Recording"**: voice, music or both? The activity is left open. (It used to become "Mixing and critical listening", a
+  different target, without a word.)
+- **A room type this app has no target for** (a restaurant, a lecture hall): named, with the advice to choose a close one.
+  Afterwards a line still says what the estimate was for.
+- **An industry this app does not have** (a cinema in "Auditoriums"): industry and room type are both named.
+
 ## Tests
 
-`tests/room-form.html` (78 checks, on open): the industries and room types, "Other" everywhere, every activity with a
+`tests/room-form.html` (91 checks, on open): the industries and room types, "Other" everywhere, every activity with a
 criterion in the data or the reason it has none and only verified ones offered, earlier industry names moved (also in a project saved before); every dependent choice through the
 step's own actions; adding, duplicating and removing walls and ceiling sections (asked first, numbers kept, the last wall
 and the floor kept); an irregular room's own wall lengths; equipment ticked (no sizes, no area taken, "Other" named and

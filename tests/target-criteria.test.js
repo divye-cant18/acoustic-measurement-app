@@ -49,7 +49,10 @@
     saved('old-retail', { industry: IND, type: 'Retail store', use: 'Meetings and presentations', L: 12, W: 8, H: 3.5 }, { preferred: 0.58, min: 0.46, max: 0.69, source: 'recommended', basis: 'DIN 18041:2016, Group A3, teaching and communication' }),
     // A target the user set: kept as theirs.
     saved('old-office-custom', { industry: CORP, type: 'Private office', use: 'Focused desk work', L: 5, W: 4, H: 3 }, { preferred: 0.6, min: 0.48, max: 0.72, source: 'custom', basis: 'Adjusted from DIN 18041:2016, Group B4, workrooms' }),
-    saved('old-home-custom', { industry: RES, type: 'Living room', use: 'Living and relaxing', L: 5, W: 4, H: 2.7 }, { preferred: 0.5, min: 0.4, max: 0.6, source: 'custom', basis: 'Adjusted from ISO 16283-1, Furnished dwelling reference' }),
+    saved('old-worship-custom', { industry: AUD, type: 'Place of worship', use: 'Spoken services', L: 12, W: 8, H: 5 }, { preferred: 0.5, min: 0.4, max: 0.6, source: 'custom', basis: 'Adjusted from an earlier recommendation' }),
+    // The project's own target, entered while the app had no criterion for homes and hotel rooms (before December 2026).
+    saved('own-home', { industry: RES, type: 'Living room', use: 'Living and relaxing', L: 5, W: 4, H: 2.7 }, { preferred: 0.5, min: 0.4, max: 0.6, form: 'range', source: 'custom', basis: 'Set for the project: no verified criterion applies to this room', note: 'Client specification 4.2' }),
+    saved('own-hotel', { industry: HOSP, type: 'Hotel guest room', use: 'Sleeping and relaxing', L: 5, W: 4, H: 2.7 }, { preferred: 0.5, min: 0.4, max: 0.55, form: 'range', source: 'custom', basis: 'Set for the project: no verified criterion applies to this room', note: 'Client specification 4.2' }),
     // Earlier: EBU Tech 3276 for a home studio with 24 m² of floor (the criterion's rooms have at least 30 m²).
     saved('old-small-studio', { industry: STUDIO, type: 'Home studio', use: 'Mixing and critical listening', L: 6, W: 4, H: 2.7 }, { preferred: 0.22, min: 0.2, max: 0.4, source: 'recommended', basis: 'EBU Tech 3276, Reference listening room or sound control room' }),
   ];
@@ -108,7 +111,7 @@
       check('Lecture hall, inclusive lectures, 600 m³: DIN 18041 "speech/presentation, inclusive" by the A3 formula, 0.72 s (0.58–0.86 s)', json(tri(a2i)) === json([0.72, 0.58, 0.86]) && a2i.criterionId === 'din18041-A2i', json(tri(a2i)));
       // A5, 25 × 20 × 10 = 5000 m³: 0.75 × 3.69897 − 1.00 = 1.77423 → 1.77; 1.41938 → 1.42; 2.12907 → 2.13
       const a5 = TS.recommend(room(EDU, 'Sports hall', 'Sport and exercise', 25, 20, 10));
-      check('Sports hall, 5000 m³: DIN 18041 A5, 1.77 s (1.42–2.13 s), judged 250 Hz–2 kHz only', json(tri(a5)) === json([1.77, 1.42, 2.13]) && EV.policyFor(room(EDU, 'Sports hall', 'Sport and exercise', 25, 20, 10), a5).judgedShort === '250 Hz–2 kHz', json(tri(a5)));
+      check('Sports hall, 5000 m³: DIN 18041 A5, 1.77 s (1.42–2.13 s), averaged over 250 Hz–2 kHz', json(tri(a5)) === json([1.77, 1.42, 2.13]) && EV.policyFor(room(EDU, 'Sports hall', 'Sport and exercise', 25, 20, 10), a5).short === '250 Hz–2 kHz', json(tri(a5)));
       // NBC 2016 clause 8.3.2.1: small private offices 0.75 s; general (incl. open-plan) offices 1.0 s; canteens 1.0 s; all at 500 Hz.
       const off = TS.recommend(room(CORP, 'Private office', 'Focused desk work', 4, 3, 2.7)), open = TS.recommend(room(CORP, 'Open-plan office', 'Focused desk work', 20, 15, 3)), cant = TS.recommend(room(CORP, 'Staff canteen', 'Dining and socialising', 12, 10, 3));
       check('Offices and canteens (NBC 2016, clause 8.3.2.1, at 500 Hz): small private office at most 0.75 s; open-plan office and staff canteen at most 1.00 s; no preferred value or lower limit',
@@ -132,14 +135,15 @@
       check('Occupancy, furnishing and what is in the room never change the target (no conversion by people or furniture)', json(tri(plain)) === json(tri(busy)), `${json(tri(plain))} = ${json(tri(busy))}`);
       // Every verified category gives its own criterion's target at 10 × 8 × 3 = 240 m³ (inside every range used).
       const types = [...new Set(D.INDUSTRIES.flatMap(i => i.types))].filter(t => t !== D.OTHER_TYPE);
-      const wrong = types.flatMap(t => TS.usesFor(t).map(u => { const c = TS.category(t, u), r = TS.recommend(room(D.industryFor(t), t, u, 10, 8, 3)); return !r || r.criterionId !== c.criterion.id || r.category.id !== c.id ? `${t} · ${u}` : null; })).filter(Boolean);
-      check('Every verified category gives a target from its own criterion (240 m³)', !wrong.length, wrong.join(', ') || `${types.reduce((n, t) => n + TS.usesFor(t).length, 0)} categories`);
+      const wrong = types.flatMap(t => TS.usesFor(t).map(u => { const c = TS.category(t, u), size = c.criterion.id === 'home-furnished-room' ? [5, 4, 2.7] : [10, 8, 3], r = TS.recommend(room(D.industryFor(t), t, u, ...size)); return c.criterion.sheet ? (r && r.criterion.sheet && r.category.id === c.id ? null : `${t} · ${u}`) : !r || r.criterionId !== c.criterion.id || r.category.id !== c.id ? `${t} · ${u}` : null; })).filter(Boolean);
+      check('Every verified category gives a target from its own criterion, a recording room from the workbook (240 m³; living rooms and bedrooms at 54 m³)', !wrong.length, wrong.join(', ') || `${types.reduce((n, t) => n + TS.usesFor(t).length, 0)} categories`);
     }
 
     /* ===== 3. incomplete and unsupported ===== */
     status('No criteria…');
     {
-      const types = [...new Set(D.INDUSTRIES.flatMap(i => i.types))].filter(t => t !== D.OTHER_TYPE);
+      // Every room type the app knows, those no longer offered too (16 December 2026: every offered activity has a target).
+      const types = [...new Set(D.ALL_INDUSTRIES.flatMap(i => [...i.types, ...i.retired]))].filter(t => t !== D.OTHER_TYPE);
       const none = types.flatMap(t => TS.knownUses(t).filter(u => TS.category(t, u).status !== 'verified').map(u => [t, u]));
       const leaked = none.filter(([t, u]) => { const r = room(D.industryFor(t), t, u, 10, 8, 3), a = TS.availability(r); return TS.recommend(r) || a.target || !['incomplete', 'unsupported'].includes(a.status) || !/No verified target criteria/.test(a.message); });
       check('No category without a verified criterion gets a target: each says "No verified target criteria" and why (none substituted)', !leaked.length && none.length > 0, leaked.length ? leaked.map(x => x.join(' · ')).join(', ') : `${none.length} categories`);
@@ -148,9 +152,9 @@
         rest.status === 'incomplete' && /group B3/.test(rest.message) && /A\/V ≥ 0\.20/.test(rest.message) && !rest.target && cant && cant.max === 1, rest.message);
       const checks = rest.checks.map(c => c.ok);
       check('The checks stop where the category fails: recognised (passed), verified criteria (failed), the rest not reached', json(checks) === json([true, false, null, null, null, null]), json(checks));
-      const homeA = TS.availability(room(RES, 'Living room', 'Living and relaxing', 5, 4, 2.7)), wor = TS.availability(room(AUD, 'Place of worship', 'Spoken services', 20, 12, 8)), recd = TS.availability(room(STUDIO, 'Recording studio', 'Recording', 6, 5, 3));
-      check('Unsupported, with the reason: a living room (no reference sets a target for homes; ISO 16283-1\'s 0.5 s is not one), a place of worship (DIN 18041 excludes them), a recording room',
-        homeA.status === 'unsupported' && /ISO 16283-1/.test(homeA.message) && wor.status === 'unsupported' && /excludes churches/.test(wor.message) && recd.status === 'unsupported', [homeA, wor, recd].map(a => a.status).join(', '));
+      const wor = TS.availability(room(AUD, 'Place of worship', 'Spoken services', 20, 12, 8)), recd = TS.availability(room(STUDIO, 'Recording studio', 'Recording', 6, 5, 3));
+      check('Unsupported, with the reason: a place of worship (DIN 18041 excludes them), a recording room',
+        wor.status === 'unsupported' && /excludes churches/.test(wor.message) && recd.status === 'unsupported', [wor, recd].map(a => a.status).join(', '));
       const other = TS.availability(room(CORP, 'Other', '', 5, 4, 3, { typeOther: 'Podcast booth' })), otherUse = TS.availability(room(CORP, 'Other', 'Teaching', 9, 7, 3, { typeOther: 'Seminar room' }));
       check('A room type the user names ("Other") is unsupported even with a main activity that has a criterion elsewhere (never another room type\'s target)',
         other.status === 'unsupported' && /Podcast booth/.test(other.message) && otherUse.status === 'unsupported' && !TS.recommend(room(CORP, 'Other', 'Teaching', 9, 7, 3, { typeOther: 'Seminar room' })), `${other.status}; ${otherUse.status}`);
@@ -169,22 +173,25 @@
       // A3: 5 × 3 × 2 = 30 m³ (the lower limit, included): 0.32 × lg 30 − 0.17 = 0.32 × 1.47712 − 0.17 = 0.30268 → 0.30;
       //     3 × 3.332 × 3 = 29.988 m³: outside; 9.99 × 10 × 10 = 999 m³: 0.32 × 2.99957 − 0.17 = 0.78986 → 0.79; 1000 m³: outside
       const a3 = [st('Classroom', 'Teaching', EDU, 5, 3, 2), st('Classroom', 'Teaching', EDU, 3, 3.332, 3), st('Classroom', 'Teaching', EDU, 9.99, 10, 10), st('Classroom', 'Teaching', EDU, 10, 10, 10)];
-      check('A3 range 30 m³ ≤ V < 1000 m³: 30 m³ → 0.30 s; 29.99 m³ → none; 999 m³ → 0.79 s; 1000 m³ → none (no value extrapolated or clamped)', json(a3) === json([0.3, 'outside', 0.79, 'outside']), json(a3));
+      const gbg = TS.recommend(room(EDU, 'Classroom', 'Teaching', 3, 3.332, 3)); // changed 16 December 2026: outside the formula a published value for the size, when there is one
+      check('A3 range 30 m³ ≤ V < 1000 m³: 30 m³ → 0.30 s; 999 m³ → 0.79 s; 1000 m³ → none (no value extrapolated or clamped); 29.99 m³ → a guide value that has slid from the City of Gothenburg\'s limit for schools to DIN\'s own at 30 m³, 0.30 s (0.23–0.36 s)', json(a3) === json([0.3, 0.3, 0.79, 'outside']) && gbg && gbg.criterionId === 'gbg-school-6c' && gbg.guide === true && json(tri(gbg)) === json([0.3, 0.23, 0.36]), `${json(a3)} ${json(tri(gbg))}`);
       // A4: 9.98 × 10 × 5 = 499 m³: 0.26 × 2.69810 − 0.14 = 0.56151 → 0.56; 500 m³: outside (not for rooms over 500 m³)
       const a4 = [st('Classroom', 'Inclusive teaching', EDU, 9.98, 10, 5), st('Classroom', 'Inclusive teaching', EDU, 10, 10, 5)];
       check('A4 range up to 500 m³: 499 m³ → 0.56 s; 500 m³ → none', json(a4) === json([0.56, 'outside']), json(a4));
       // A5: 199 m³ outside; 25 × 20 × 20 = 10 000 m³ by the formula: 0.75 × 4 − 1 = 2.00; 50 × 30 × 20 = 30 000 m³: 2.0 s; 30 000.6 m³: outside
       const a5 = [st('Sports hall', 'Sport and exercise', EDU, 9.95, 10, 2), st('Sports hall', 'Sport and exercise', EDU, 25, 20, 20), st('Sports hall', 'Sport and exercise', EDU, 50, 30, 20), st('Sports hall', 'Sport and exercise', EDU, 50.001, 30, 20)];
       check('A5: 199 m³ → none; 10 000 m³ → 2.00 s (the formula); 30 000 m³ → 2.0 s; beyond 30 000 m³ → none', json(a5) === json(['outside', 2, 2, 'outside']), json(a5));
-      // EBU Tech 3276 is written for rooms with at least 30 m² of floor and at most 300 m³ (Appendix 2): outside that, no
-      // target. 6 × 4 × 2.7 m: 24 m² of floor → none; 12 × 9 × 3.6 m = 388.8 m³ → none; 10 × 10 × 3 = 300 m³: Tm = 0.25 ×
+      // EBU Tech 3276 is written for rooms with at least 30 m² of floor and at most 300 m³ (Appendix 2); outside that its
+      // formula is not used. Since 16 December 2026: floor 20–30 m², ITU-R BS.1116-3: 6 × 4 × 2.7 = 64.8 m³: 0.25 × 0.86535 =
+      // 0.21634 → 0.22 ± 0.05; any other size, BB93's control room, at most 0.50 s: 12 × 9 × 3.6 m = 388.8 m³. Inside it: 10 × 10 × 3 = 300 m³: Tm = 0.25 ×
       // 3^(1/3) = 0.36056 → 0.36; 6 × 5 × 2 = 60 m³: 0.25 × 0.84343 = 0.21086 → 0.21; 6 × 5 × 1.8 = 54 m³: 0.25 × 0.81433 =
       // 0.20358, shown inside the range the room's Tm has to lie in (above 0.2 s): 0.21, never the excluded 0.20.
       const ebuSt = (L, W2, H) => st('Control room', 'Mixing and critical listening', STUDIO, L, W2, H);
       const e = [ebuSt(6, 4, 2.7), ebuSt(12, 9, 3.6), ebuSt(10, 10, 3), ebuSt(6, 5, 2), ebuSt(6, 5, 1.8)];
       const smallStudio = TS.availability(room(STUDIO, 'Home studio', 'Mixing and critical listening', 6, 4, 2.7));
-      check('EBU Tech 3276 only for rooms of at least 30 m² of floor and at most 300 m³: 24 m² of floor → none; 388.8 m³ → none; 300 m³ → 0.36 s; 60 m³ → 0.21 s; 54 m³ (Tm 0.2036 s) → 0.21 s, never the excluded 0.20; a small home studio is told why',
-        json(e) === json(['outside', 'outside', 0.36, 0.21, 0.21]) && smallStudio.status === 'outside' && /at least 30 m² of floor and at most 300 m³/.test(smallStudio.message), `${json(e)} · ${smallStudio.message}`);
+      const bigCtl = TS.recommend(room(STUDIO, 'Control room', 'Mixing and critical listening', 12, 9, 3.6));
+      check('EBU Tech 3276 only for rooms of at least 30 m² of floor and at most 300 m³: 24 m² of floor → ITU-R BS.1116-3, 0.22 s (0.17–0.27); 388.8 m³ → BB93, at most 0.50 s; 300 m³ → 0.36 s; 60 m³ → 0.21 s; 54 m³ (Tm 0.2036 s) → 0.21 s, never the excluded 0.20',
+        json(e) === json([0.22, null, 0.36, 0.21, 0.21]) && smallStudio.status === 'ok' && smallStudio.criterion.id === 'itu-listening' && json(tri(smallStudio.target)) === json([0.22, 0.17, 0.27]) && bigCtl.criterionId === 'bb93-control' && json(tri(bigCtl)) === json([null, null, 0.5]), `${json(e)} · ${json(tri(smallStudio.target))}`);
       const out = TS.availability(room(EDU, 'Classroom', 'Teaching', 10, 10, 10));
       check('Outside the conditions the user is told why and offered another category or the project\'s own target; the checks stop at the method',
         /from 30 m³ up to 1000 m³/.test(out.message) && /Choose another main activity/.test(out.message) && json(out.checks.map(c => c.ok)) === json([true, true, true, true, false, null]), out.message);
@@ -196,15 +203,17 @@
     status('Offered…');
     {
       const inds = TS.offeredIndustries();
-      check('Industries with a verified category: all but industrial and commercial facilities and transport (none of their rooms has one); every industry is still listed in Room Setup',
-        !inds.includes(IND) && !inds.includes('Transport') && inds.includes(D.OTHER_INDUSTRY) && inds.includes(CORP) && inds.includes('Government and civic') && inds.includes('Sports and recreation') && inds.length === D.INDUSTRIES.length - 2, inds.join(' · '));
+      // The app's scope (14 December 2026): six industries offered, every room of them with a criterion.
+      check('Industries with a verified category among those offered: all six (hospitality by the café, DIN 18041 group B3); industries no longer offered are not listed',
+        json(inds) === json(['Corporate offices and meeting rooms', 'Education and training facilities', 'Recording and music studios', 'Hospitality and restaurants', 'Healthcare facilities', 'Residential spaces'])
+          && !inds.includes(IND) && !inds.includes('Transport') && !inds.includes(D.OTHER_INDUSTRY), inds.join(' · '));
       const g = i => TS.typeGroups(i);
-      check('Room types in two groups: hospitality has the banquet hall and the event room with a target and restaurants, cafés, bars, hotel lobbies and guest rooms without; homes the home studio, then living room, bedroom, home theatre and home office; industrial none with a target; "Other" always last, without',
-        json(g(HOSP).target) === json(['Banquet hall', 'Event room']) && json(g(HOSP).none) === json(['Restaurant', 'Café', 'Bar', 'Hotel lobby', 'Hotel guest room', 'Other']) && json(g(RES).target) === json(['Home studio']) && json(g(RES).none) === json(['Living room', 'Bedroom', 'Home theatre', 'Home office', 'Other'])
-          && !g(IND).target.length && g(IND).none.includes('Workshop'),
+      check('Every room of hospitality and homes is offered with a target: café and hotel guest room; living room, bedroom, home theatre, home studio and home office; an industry no longer offered lists nothing; no "Other"',
+        json(g(HOSP).target) === json(['Café', 'Hotel guest room']) && !g(HOSP).none.length && json(g(RES).target) === json(['Living room', 'Bedroom', 'Home theatre', 'Home studio', 'Home office']) && !g(RES).none.length
+          && !g(IND).target.length && !g(IND).none.length,
         [HOSP, RES, IND].map(i => `${g(i).target.join(', ')} | ${g(i).none.join(', ')}`).join(' ‖ '));
-      check('Main activities offered are only the verified ones: a banquet hall offers events, not dining; a recording studio offers mixing, not recording',
-        json(TS.usesFor('Banquet hall')) === json(['Events and assemblies']) && json(TS.usesFor('Recording studio')) === json(['Mixing and critical listening']) && json(TS.knownUses('Banquet hall')) === json(['Events and assemblies', 'Dining and socialising']),
+      check('Main activities offered are only the verified ones: a banquet hall offers events, not dining; a recording studio offers mixing and recording voice, music or both, not the old “Recording”, which had no target',
+        json(TS.usesFor('Banquet hall')) === json(['Events and assemblies']) && json(TS.usesFor('Recording studio')) === json(['Mixing and critical listening', 'Recording voice', 'Recording music', 'Recording voice and music']) && json(TS.knownUses('Recording studio')) === json(TS.usesFor('Recording studio')) && json(TS.knownUses('Banquet hall')) === json(['Events and assemblies', 'Dining and socialising']),
         `${TS.usesFor('Banquet hall')} · ${TS.usesFor('Recording studio')}`);
     }
 
@@ -226,8 +235,8 @@
       const bigOffice = TS.recommend(room(CORP, 'Private office', 'Focused desk work', 8, 6, 3));
       check('Private office: NBC does not say how small "small" is, and its 1.0 s for general offices is named for a large office; the value stays 0.75 s', bigOffice.max === 0.75 && /does not say how small/.test(bigOffice.reason) && /1\.0 s for general offices/.test(bigOffice.reason), bigOffice.reason);
       const ctlR = room(STUDIO, 'Control room', 'Mixing and critical listening', 7, 5, 3), ctl = TS.recommend(ctlR), meet = TS.recommend(room(CORP, 'Meeting room', 'Meetings and presentations', 10, 6, 3)), offT = TS.recommend(room(CORP, 'Private office', 'Focused desk work', 5, 4, 3));
-      check('What a verdict does not establish is said with it: DIN (the room in use), EBU (neighbouring bands, 63 Hz and 8 kHz not checked); nothing for NBC or the project\'s own target',
-        /not an official DIN check/.test(TS.verdictNote(meet)) && /63 Hz and 8 kHz are not checked/.test(TS.verdictNote(ctl)) && TS.verdictNote(offT) === null && TS.verdictNote(Object.assign({}, meet, { source: 'custom' })) === null && /63 Hz and 8 kHz/.test(EV.policyFor(ctlR, ctl).basis),
+      check('What a verdict does not establish is said with it: DIN (the room in use), EBU (only the average is checked, not its limits for every band); nothing for NBC or the project\'s own target',
+        /not an official DIN check/.test(TS.verdictNote(meet)) && /Only the average is checked/.test(TS.verdictNote(ctl)) && TS.verdictNote(offT) === null && TS.verdictNote(Object.assign({}, meet, { source: 'custom' })) === null && /none of those is checked here/.test(EV.policyFor(ctlR, ctl).basis),
         TS.verdictNote(ctl));
     }
 
@@ -249,16 +258,68 @@
       check('School hall, 1440 m³: A2 (DIN 18041 names school halls), 1.03 s (0.82–1.23 s); computer lab, 189 m³: A3 by its teaching use, 0.56 s (0.45–0.67 s), with a note to check the room is used for teaching',
         json(tri(hall)) === json([1.03, 0.82, 1.23]) && hall.category.basis === 'example' && json(tri(lab)) === json([0.56, 0.45, 0.67]) && lab.category.basis === 'definition' && /laboratories/.test(lab.category.why) && !!lab.fit,
         `${json(tri(hall))} · ${json(tri(lab))}`);
-      const none = [['Examination room', 'Consultation and treatment', HEALTH, /group B3/], ['Corridor', 'Circulation and waiting', HEALTH, /group B3/], ['Nurse station', 'Staff work and coordination', HEALTH, /nurse stations/],
+      const none = [['Corridor', 'Circulation and waiting', HEALTH, /group B3/], ['Nurse station', 'Staff work and coordination', HEALTH, /nurse stations/],
         ['Airport / railway waiting hall', 'Waiting and announcements', TRA, /group B2/], ['Monitoring / control centre', 'Monitoring and control work', IND, /group B5/], ['Shopping mall common area', 'Circulation and shopping', IND, /group B2/],
         ['Drama theatre', 'Spoken drama and performance', AUD, /excludes theatres/], ['Black box theatre', 'Flexible performance and rehearsal', AUD, /excludes theatres/], ['Concert hall', 'Music rehearsal and performance', AUD, /concert halls/],
-        ['Phone booth / focus pod', 'Calls and focused work', CORP, /phone booths/], ['Hotel guest room', 'Sleeping and relaxing', HOSP, /hotel guest rooms/], ['Home office', 'Remote work and calls', RES, /homes/]];
+        ['Phone booth / focus pod', 'Calls and focused work', CORP, /phone booths/]];
       const wrongNone = none.filter(([t, u, i, re]) => { const a = TS.availability(room(i, t, u, 10, 8, 3)); return a.status === 'ok' || !!TS.recommend(room(i, t, u, 10, 8, 3)) || !re.test(a.message); });
-      check('The added rooms without a reference that sets an RT60 get no target and say why (DIN 18041 group B, theatres excluded, no reference found, dwellings)', !wrongNone.length,
+      check('The added rooms without a reference that sets an RT60 get no target and say why (DIN 18041 group B, theatres excluded, no reference found)', !wrongNone.length,
         wrongNone.length ? wrongNone.map(x => x[0]).join(', ') : `${none.length} rooms`);
-      check('Industries: transport has no room with a target; government and civic offers the council chamber; sports and recreation offers its four halls and studios',
-        !TS.typeGroups(TRA).target.length && TS.typeGroups(CIV).target.includes('Council chamber / courtroom') && json(TS.typeGroups(SPO).target) === json(['Sports hall', 'Gymnasium', 'Swimming pool hall', 'Gym / fitness studio']),
-        [CIV, TRA, SPO].map(i => `${i}: ${TS.typeGroups(i).target.join(', ') || 'none'}`).join(' · '));
+      // DIN 18041 group B3 as an RT60 limit (14 December 2026): doctors' rooms and cafés. A/V ≥ 0.20 up to 2.5 m, above it
+      // 1 / (3.13 + 4.69 lg h); RT60 ≤ 0.163 / (A/V). Worked by hand: 2.4 m 0.815 → 0.82; 2.8 m 0.852 → 0.85; 3.0 m
+      // 0.875 → 0.87; 3.5 m 0.926 → 0.93.
+      const b3 = [[2.4, 0.82], [2.8, 0.85], [3.0, 0.87], [3.5, 0.93]].flatMap(([h, want]) => [['Consultation room', HEALTH], ['Examination room', HEALTH], ['Café', HOSP]].map(([t, i]) => {
+        const rr = TS.recommend(room(i, t, TS.usesFor(t)[0], 5, 4, h)); return [t, h, want, rr];
+      }));
+      const b3bad = b3.filter(([, , want, rr]) => !rr || rr.criterionId !== 'din18041-B3-rt' || rr.form !== 'max' || rr.max !== want || rr.preferred != null || rr.min != null);
+      const b3pol = AM.services.evaluation.policyFor(room(HEALTH, 'Consultation room', 'Consultation and treatment', 5, 4, 2.8), null);
+      check('Doctors\' rooms and cafés: DIN 18041 group B3 turned into an upper RT60 limit with Sabine (0.82 s up to 2.5 m high, 0.85 s at 2.8 m, 0.87 s at 3 m, 0.93 s at 3.5 m), judged in every band 250 Hz–2 kHz; the café by its use, the doctors\' rooms as named',
+        !b3bad.length && json(b3pol.primary) === json([250, 500, 1000, 2000]) && TS.category('Café', 'Dining and socialising').basis === 'definition' && TS.category('Consultation room', 'Consultation and treatment').basis === 'example',
+        b3bad.length ? b3bad.map(([t, h, w, rr]) => `${t} ${h} m: ${rr ? rr.max : 'none'} (want ${w})`).join('; ') : `${b3.length} rooms`);
+      // Homes (14 December 2026): the preferred value is the study's 0.255 + 0.0048·V − 0.00002·V² (Díaz and Pedrero), the
+      // range IEC TR 60268-13's 0.3–0.6 s for the average. Worked by hand: 25 m³ 0.3625 → 0.36; 40 m³ 0.415 → 0.42;
+      // 60 m³ 0.471 → 0.47; 80 m³ 0.511 → 0.51; 100 m³ 0.535 → 0.54. Not below 10 m³ or above 100 m³.
+      const at = (ind, t, u, [l, w2, h]) => { const a = TS.availability(room(ind, t, u, l, w2, h)); return a.status === 'ok' ? tri(a.target) : a.status; };
+      const homeAt = s => at(RES, 'Living room', 'Living and relaxing', s), bedAt = s => at(RES, 'Bedroom', 'Sleeping and relaxing', s);
+      const homes = [[5, 2, 2.5], [5, 4, 2], [6, 4, 2.5], [8, 4, 2.5], [8, 5, 2.5]].map(homeAt), homeOut = [homeAt([2, 2, 2.4]), homeAt([8, 5.04, 2.5])];
+      check('Living room and bedroom: 25 m³ → 0.36 s, 40 → 0.42, 60 → 0.47, 80 → 0.51, 100 → 0.54, always 0.30–0.60 s; 9.6 m³ and 100.8 m³, outside the study → LEED for apartments, below 0.6 s, so at most 0.59 s',
+        json(homes) === json([0.36, 0.42, 0.47, 0.51, 0.54].map(x => [x, 0.3, 0.6])) && json(homeOut) === json([[null, null, 0.59], [null, null, 0.59]]) && json(bedAt([6, 4, 2.5])) === json([0.47, 0.3, 0.6]) && json(at(RES, 'Living room', 'Film and TV viewing', [6, 4, 2.5])) === json([0.47, 0.3, 0.6]),
+        `${json(homes)} · ${json(homeOut)}`);
+      // Home theatre, CEDIA/CTA-RP22 §9.1.1: Tm = 0.3·(V/100)^⅓, between 0.2 and 0.5 s. 25 m³: 0.3 × 0.62996 = 0.18899 → 0.19
+      // (the range starts there); 50 m³: 0.3 × 0.79370 = 0.23811 → 0.24; 100 m³: 0.30; 200 m³: 0.3 × 1.25992 = 0.37798 → 0.38;
+      // 250 m³: 0.3 × 1.35721 = 0.40716 → 0.41, its upper limit 0.51 held at the guideline's 0.50. Its Fig. 9-1 ends there.
+      const htAt = s => at(RES, 'Home theatre', 'Film and TV viewing', s);
+      const ht = [[5, 2, 2.5], [5, 4, 2.5], [8, 5, 2.5], [10, 8, 2.5], [10, 10, 2.5]].map(htAt), htOut = [htAt([4, 2.4, 2.5]), htAt([10, 10.08, 2.5])];
+      check('Home theatre, CEDIA/CTA-RP22: 25 m³ → 0.19 s (0.19–0.29), 50 → 0.24 (0.20–0.34), 100 → 0.30 (0.20–0.40), 200 → 0.38 (0.20–0.48), 250 → 0.41 (0.20–0.50); 24 m³ and 252 m³, outside the guideline → its value at 25 and 250 m³, marked as a guide value',
+        json(ht) === json([[0.19, 0.19, 0.29], [0.24, 0.2, 0.34], [0.3, 0.2, 0.4], [0.38, 0.2, 0.48], [0.41, 0.2, 0.5]]) && json(htOut) === json([[0.19, 0.19, 0.29], [0.41, 0.2, 0.5]]) && [[4, 2.4, 2.5], [10, 10.08, 2.5]].every(s => { const q = TS.recommend(room(RES, 'Home theatre', 'Film and TV viewing', ...s)); return q.guide === true && q.trust.level === 'Low'; }), `${json(ht)} · ${json(htOut)}`);
+      const hotel = TS.recommend(room(HOSP, 'Hotel guest room', 'Sleeping and relaxing', 5, 4, 2.7)), desk = TS.recommend(room(RES, 'Home office', 'Remote work and calls', 4, 3, 2.7));
+      check('Hotel guest room: LEED, below 0.6 s, so at most 0.59 s on average over 500 Hz, 1 kHz and 2 kHz; home office: NBC 2016\'s small office, at most 0.75 s at 500 Hz, said to be applied by its use',
+        json(tri(hotel)) === json([null, null, 0.59]) && json(EV.policyFor(room(HOSP, 'Hotel guest room', 'Sleeping and relaxing', 5, 4, 2.7), hotel).primary) === json([500, 1000, 2000]) && json(tri(desk)) === json([null, null, 0.75]) && desk.criterionId === 'nbc2016-small-office' && !!desk.fit,
+        `${TS.fullText(hotel)} · ${TS.fullText(desk)}`);
+      check('A source that is not a standard says so, and how it was checked: homes a study and a range read in later papers, the hotel room a building rating; the home theatre a guideline read itself',
+        [homes && TS.recommend(room(RES, 'Bedroom', 'Sleeping and relaxing', 6, 4, 2.5)), hotel].every(x => x.reference.evidence === 'secondary' && x.about && x.record.about) && TS.recommend(room(RES, 'Home theatre', 'Film and TV viewing', 8, 5, 2.5)).reference.evidence === 'primary' && hotel.reference.kind === 'rating', hotel.about);
+      // How they are judged. [125, 250, 500, 1000, 2000, 4000 Hz], their average against the target worked out here.
+      const judge = (rm, v) => {
+        const t = TS.recommend(rm), pl = EV.policyFor(rm, t), sm = A.services.rt60Average.ofBands({ valid: true, bands: [125, 250, 500, 1000, 2000, 4000].map((f, i) => ({ f, rt60: v[i], path: 'T20', quality: v[i] == null ? 'Insufficient' : 'Good' })) }, pl.primary);
+        return { v: EV.verdict(sm, t, pl) };
+      };
+      const liv = room(RES, 'Living room', 'Living and relaxing', 6, 4, 2.5), th = room(RES, 'Home theatre', 'Film and TV viewing', 8, 5, 2.5);
+      // (0.70 + 0.60 + 0.55 + 0.50 + 0.45) / 5 = 0.56; (0.70 + 0.65 + 0.60 + 0.58 + 0.50) / 5 = 0.606 → 0.61; (0.30 + 0.30 + 0.28 + 0.25 + 0.22) / 5 = 0.27
+      const jh = [judge(liv, [0.9, 0.7, 0.6, 0.55, 0.5, 0.45]), judge(liv, [0.6, 0.7, 0.65, 0.6, 0.58, 0.5]), judge(liv, [0.6, 0.6, 0.6, 0.6, 0.6, 0.6]), judge(liv, [0.6, 0.3, 0.3, 0.28, 0.25, 0.22])];
+      check('Homes are judged on the average from 250 Hz to 4 kHz: 0.56 s meets 0.30–0.60 s though 250 Hz is 0.70 s; 0.606 s is above; exactly 0.60 s meets it; 0.27 s is below',
+        json(jh.map(x => x.v.status)) === json(['within', 'above', 'within', 'below']), json(jh.map(x => x.v.status)));
+      const gap = judge(liv, [0.5, null, 0.5, 0.5, 0.4, 0.4]), noLow = judge(liv, [null, 0.5, 0.5, 0.5, 0.4, 0.4]);
+      check('A home with 250 Hz not measured: the average of the other four, with 250 Hz named as left out; 125 Hz, which is not in the average, is not missed', gap.v.available && Math.abs(gap.v.value - 0.45) < 1e-9 && json(gap.v.leftOut) === json([250]) && !noLow.v.leftOut.length, `${json(gap.v.leftOut)} · ${json(noLow.v.leftOut)}`);
+      // At 100 m³ the target is 0.20–0.40 s. (0.45 + 0.38 + 0.36 + 0.33 + 0.30) / 5 = 0.364; (0.60 + 0.38 + 0.36 + 0.33 + 0.30) / 5 = 0.394;
+      // (0.45 + 4 × 0.40) / 5 = 0.41; (0.20 + 0.19 + 0.18 + 0.16 + 0.15) / 5 = 0.176.
+      const jt = [judge(th, [0.5, 0.45, 0.38, 0.36, 0.33, 0.3]), judge(th, [0.9, 0.6, 0.38, 0.36, 0.33, 0.3]), judge(th, [0.5, 0.45, 0.4, 0.4, 0.4, 0.4]), judge(th, [0.3, 0.2, 0.19, 0.18, 0.16, 0.15])];
+      check('A home theatre is judged on the average from 250 Hz to 4 kHz (100 m³: 0.20–0.40 s): 0.36 and 0.39 s meet it, the second with 250 Hz at 0.60 s; 0.41 s is above; 0.18 s is below',
+        json(jt.map(x => x.v.status)) === json(['within', 'within', 'above', 'below']), json(jt.map(x => [x.v.status, x.v.value])));
+      // No longer offered (14 December 2026): their rooms are not listed, but a project saved with one keeps its target.
+      const savedCouncil = TS.recommend(room(CIV, 'Council chamber / courtroom', 'Formal proceedings and debate', 10, 8, 3)), savedHall = TS.recommend(room(SPO, 'Sports hall', 'Sport and exercise', 30, 20, 8));
+      check('Industries no longer offered (transport, government and civic, sports): none of their rooms is listed, and a saved council chamber or sports hall keeps its DIN 18041 target',
+        [TRA, CIV, SPO].every(i => !TS.typeGroups(i).target.length && !TS.typeGroups(i).none.length) && savedCouncil && savedCouncil.criterionId === 'din18041-A2' && savedHall && savedHall.criterionId === 'din18041-A5',
+        `council ${savedCouncil ? savedCouncil.criterionId : 'none'}, sports hall ${savedHall ? savedHall.criterionId : 'none'}`);
     }
 
     /* ===== 6. the Target step ===== */
@@ -353,10 +414,13 @@
       check('A retail store saved with "Meetings and presentations": the industry, room type and activity are kept as saved; no target; the room step still checks out',
         rt && rt.room.industry === IND && rt.room.type === 'Retail store' && rt.room.use === 'Meetings and presentations' && !A.derive.target(rt) && W.get('room').canContinue(rt).ok, rt ? `${rt.room.use}; ${json(W.get('room').canContinue(rt))}` : 'not loaded');
       const ss = get('old-small-studio');
-      check('A home studio saved with an EBU target and now smaller than the criterion\'s rooms: the target is set aside, and the note gives the room size as the reason, not "not verified"',
-        ss && json(tri(ss.target)) === json([null, null, null]) && /no longer applies to this room: .*at least 30 m² of floor/.test(ss.targetNote || '') && !/not verified/.test(ss.targetNote || '') && ss.review.includes('target'),
+      check('A home studio saved with an EBU target and now smaller than the criterion\'s rooms: the target becomes the one ITU-R BS.1116-3 gives for its size, 0.22 s (0.17–0.27), the note names it and what the target was',
+        ss && json(tri(ss.target)) === json([0.22, 0.17, 0.27]) && /ITU-R BS\.1116-3.*it was 0\.22 s \(0\.20–0\.40 s\)/.test(ss.targetNote || '') && !/not verified/.test(ss.targetNote || '') && ss.review.includes('target'),
         ss ? ss.targetNote : 'not loaded');
-      const oc = get('old-office-custom'), hc = get('old-home-custom');
+      const oc = get('old-office-custom'), hc = get('old-worship-custom'), ow = get('own-home'), oh = get('own-hotel');
+      check('A home or hotel room saved with the project\'s own target, entered while the app had none for it: the values and their source are kept, a note names the published target and how it is judged, and the finished steps are marked for review',
+        [ow, oh].every(q => q && q.target.source === 'custom' && q.target.note === 'Client specification 4.2' && q.review.includes('target') && !/no verified criterion/i.test(q.target.basis)) && json(tri(ow.target)) === json([0.5, 0.4, 0.6]) && json(tri(oh.target)) === json([0.5, 0.4, 0.55])
+          && /own target is kept/.test(ow.targetNote || '') && /average over 250 Hz–4 kHz/.test(ow.targetNote) && /500 Hz–2 kHz/.test(oh.targetNote || ''), `${ow && ow.targetNote} · ${oh && oh.targetNote}`);
       check('Targets the user set are kept as theirs; where no criterion applies any more, the earlier basis is kept as the source',
         oc && json(tri(oc.target)) === json([0.6, 0.48, 0.72]) && oc.target.source === 'custom' && !oc.targetNote && hc && json(tri(hc.target)) === json([0.5, 0.4, 0.6]) && /earlier version/.test(hc.target.note) && !W.get('target').model.problem(hc.target, true),
         `${oc && json(oc.target)} · ${hc && hc.target.note}`);
@@ -369,7 +433,7 @@
       S.openProject('old-classroom');
       S.go('target');
       await sleep(150);
-      const tx = app.textContent;
+      const tx = app.querySelector('.card-rec').textContent; // the recommendation itself; what other sources say has its own card below it
       check('Target step, classroom: the recommendation names the reference and use type and shows the value and its range; how it was worked out (condition, notes, source, checks) is left to Developer tools; no other standard is added',
         /DIN 18041:2016-03/.test(tx) && /Use type A3/.test(tx) && /Recommended RT60/.test(tx) && /Acceptable 0\.\d\d–0\.\d\d s/.test(tx)
           && !/Condition:/.test(tx) && !/Source and how it was worked out/.test(tx) && !/checks made before/.test(tx) && !/Annex A|DIN Media/.test(tx) && !/ANSI/.test(tx), 'recommendation card');
@@ -396,9 +460,9 @@
       await sleep(150);
       const types = [...app.querySelector('#room-type').options].filter(o => o.value).map(o => o.textContent);
       const groups = [...app.querySelector('#room-type').querySelectorAll('optgroup')].map(o => o.label);
-      check('Room Setup, the saved restaurant: every hospitality room type is listed, the banquet hall under "RT60 target from a standard" and the restaurant (selected) under "No verified RT60 target", with the reason shown',
-        json(types) === json(['Banquet hall', 'Event room', 'Restaurant', 'Café', 'Bar', 'Hotel lobby', 'Hotel guest room', 'Other']) && app.querySelector('#room-type').value === 'Restaurant' && json(groups) === json(['RT60 target from a standard', 'No verified RT60 target (can still be measured)'])
-          && /No verified target criteria/.test(app.textContent), `${types.join(' · ')} | ${groups.join(' / ')}`);
+      check('Room Setup, the saved restaurant (no longer offered): the café and hotel guest room listed with a target, the restaurant kept and selected as saved with this project, said to be outside the app\'s rooms, with the reason shown',
+        json(types) === json(['Café', 'Hotel guest room', 'Restaurant']) && app.querySelector('#room-type').value === 'Restaurant' && json(groups) === json(['RT60 target available', 'Saved with this project (no longer offered)'])
+          && /No verified target criteria/.test(app.textContent) && /no longer one of the rooms this app is made for/.test(app.textContent), `${types.join(' · ')} | ${groups.join(' / ')}`);
       S.openProject('old-classroom');
       S.go('room');
       await sleep(150);

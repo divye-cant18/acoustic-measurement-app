@@ -5,17 +5,27 @@
    The rule (task of 2026-10-19): a target RT60 is generated only for a room category whose criterion is VERIFIED and
    applies to that room use, with every input the criterion needs, by the method the reference documents and within the
    conditions it states. Nothing is extrapolated, clamped, averaged into a single value from an unspecified range, or
-   borrowed from another room type. A category without such a criterion is INCOMPLETE (a reference covers the room but
+   borrowed from another room type by the criteria in this file. Where they stop (a room too small or too big for them, or
+   recording rooms), the targets of the sheet "App Gap Targets" in "RT60 Reference Database.xlsx" are used (decision of
+   16 December 2026; js/data/rt60-reference.generated.js): a published value for that size, or, where no source covers it, a
+   guide value that is always shown as one. A category without any of these is INCOMPLETE (a reference covers the room but
    gives no reverberation time, or its values could not be verified) or UNSUPPORTED (no reference found), and gets no
    target: the user is told why and can choose another category, or enter the project's own target with its source.
 
    Structure
      REFERENCES   each document: number, edition, title, issuer, how its values were checked (primary = read in the
-                  document itself; secondary = read in the publications named in checkedIn, the document not available)
+                  document itself; secondary = read in the publications named in checkedIn, the document not available).
+                  kind says what it is when it is not a standard: 'study' | 'guideline' | 'rating' (homes, home theatres
+                  and hotel rooms, added 16 December 2026: no standard found sets an RT60 for them); verified: how its
+                  values were checked, in a sentence, for those
      CRITERIA     each criterion taken from a reference: the clause, the method and its parameters, the conditions it
-                  applies under, the bands and units, the inputs it needs, its status, what it was checked in
+                  applies under, the bands and units, the inputs it needs, its status, what it was checked in; also:
+                  further references a part of it comes from; about: what the source is, said wherever the target is
+                  shown, when it is not a standard for the room
      USES         the main activities (the subtype of a room type) with a stable id
-     CATEGORIES   room type → [main activity, criterion id | { status, reason }]: one entry is one room category
+     CATEGORIES   room type → [main activity, criterion id | { status, reason } | { sheet: true }]: one entry is one room
+                  category; sheet: no criterion here, its targets come from the workbook only; retired: an activity no longer
+                  offered, kept for the projects saved with it
      NOT_USED     references that were checked and are not used for targets, with the reason
    Room types and industries are listed in js/data/demo.js (INDUSTRIES); a room type keeps its industries there. */
 (function (AM) {
@@ -53,14 +63,61 @@
       checkedIn: ['The EBU PDF (tech.ebu.ch, tech3276.pdf and tech3276s1.pdf); the tolerance mask read from Fig. 1 and its drawing coordinates.', 'ITU-R BS.1116-3 (02/2015), §8.2.3.1, gives the same Tm formula. It does not state the 0.2–0.4 s range and asks for different floor areas, so it confirms the formula only.'],
       note: '',
     },
+    diaz2005: {
+      id: 'diaz2005', number: 'Díaz and Pedrero (2005)', edition: 'Applied Acoustics 66 (8), 945–956', short: 'Díaz & Pedrero 2005', kind: 'study',
+      title: 'The reverberation time of furnished rooms in dwellings',
+      issuer: 'C. Díaz and A. Pedrero, in Applied Acoustics',
+      scope: 'A measurement study, not a standard: the reverberation time of 11,457 furnished rooms in homes in Spain (8,246 bedrooms and 3,211 living rooms), 10 to 100 m³.',
+      evidence: 'secondary', verified: 'Read in later papers that quote the study.',
+      checkedIn: [
+        'Morales et al., arXiv 1805.11533 (Applied Acoustics 155, 2019), Eq. 9: the quadratic fit at 500 Hz. Their worked example (131.49 m³, 0.54 s) was worked out again and agrees.',
+        'D. Cabrera, ICAD 2007: the number of rooms and the volume range, 10–100 m³.',
+      ],
+      note: 'The study itself could not be opened. Its formula was read in a later paper that quotes it, and its sample and volume range in another.',
+    },
+    iec60268: {
+      id: 'iec60268', number: 'IEC TR 60268-13', edition: '2nd edition, 1998', short: 'IEC TR 60268-13', kind: 'guideline',
+      title: 'Sound system equipment – Part 13: Listening tests on loudspeakers',
+      issuer: 'International Electrotechnical Commission (IEC)',
+      scope: 'A technical report on listening rooms that stand for a normally furnished living room at home.',
+      evidence: 'secondary', verified: 'Read in published summaries of the report.',
+      checkedIn: [
+        'A. Sereinig, "Specification of a Standardized Listening Room", TU Graz and JOANNEUM RESEARCH, Table 2.2: Tm = 0.3–0.6 s, the average from 200 Hz to 4 kHz.',
+        'Harman, white paper on the MLL listening lab (an extract only): the same range and the same bands.',
+      ],
+      note: 'The report is sold by the IEC and its text was not available.',
+    },
+    cediaRp22: {
+      id: 'cediaRp22', number: 'CEDIA/CTA-RP22', edition: 'version 1.2, September 2023', short: 'CEDIA/CTA-RP22', kind: 'guideline',
+      title: 'Immersive Audio Design Recommended Practice',
+      issuer: 'CEDIA and the Consumer Technology Association (CTA)',
+      scope: 'Private entertainment rooms at home: an industry recommended practice, not a building regulation.',
+      evidence: 'primary', verified: 'Read in the document itself.',
+      checkedIn: ['The CEDIA PDF (cedia.org), §9.1.1 and §9.1.1.1, pp. 100–101: the range and the formula in the text; the limits measured on the drawing of Figure 9-2; the room sizes from the axis of Figure 9-1.'],
+      note: '',
+    },
+    leedHospitality: {
+      id: 'leedHospitality', number: 'LEED v4.1 BD+C: Hospitality', edition: 'v4.1, the same value in v4', short: 'LEED v4.1 Hospitality', kind: 'rating',
+      title: 'Indoor environmental quality credit "Acoustic performance", Table 2',
+      issuer: 'U.S. Green Building Council (USGBC)',
+      scope: 'Hotels that apply for this credit: a voluntary green-building rating, not a building regulation.',
+      evidence: 'secondary', verified: 'Read in a published copy of the credit.',
+      checkedIn: ['LEEDuser (BuildingGreen), the text of the credit for hospitality projects, v4.1 and v4: "Hotel/motel, individual room or suite: < 0.6", T60 in seconds at 500 Hz, 1000 Hz and 2000 Hz. The credit names its own source: ASHRAE, Performance Measurement Protocols for Commercial Buildings, Table 9.1.'],
+      note: 'The USGBC reference guide is sold and was not available.',
+    },
   };
 
-  /* Band rules: how a criterion judges the octave bands (read by AM.services.evaluation).
-       din-a    DIN 18041 A1–A4: 0.8–1.2 × T_soll from 250 Hz to 2 kHz (the target range), 0.65–1.45 × T_soll at 125 Hz
-                and 0.65–1.2 × T_soll at 4 kHz; every band from 125 Hz to 4 kHz within its limits
-       din-a5   DIN 18041 A5: 0.8–1.2 × T_soll from 250 Hz to 2 kHz only
-       ebu      EBU Tech 3276: Tm ± 0.05 s from 250 Hz to 4 kHz; at 125 Hz the mask's limits at that frequency
-       nbc-500  NBC 2016 offices: a maximum at 500 Hz */
+  /* Band rules: the bands a criterion's target is compared over (read by AM.services.evaluation). The app judges the
+     AVERAGE over them and nothing else (decided 16 December 2026); the limits some sources also set for each band are kept
+     with the criterion (tolerance, tol, over) as a record, and are not checked.
+       din-a    DIN 18041 A1–A4: 250 Hz to 2 kHz, where 0.8–1.2 × T_soll (the target range) applies
+       din-a5   DIN 18041 A5: the same bands
+       ebu      EBU Tech 3276: Tm, the mean from 250 Hz to 4 kHz
+       nbc-office  NBC 2016 offices and canteens: its maximum (given at 500 Hz) for the average from 250 Hz to 2 kHz
+       din-b    DIN 18041 group B, as an RT60 limit: 250 Hz to 2 kHz
+       home     homes: 250 Hz to 4 kHz (IEC TR 60268-13 gives its range for the average)
+       rp22     CEDIA/CTA-RP22 home theatres: 250 Hz to 4 kHz
+       leed     LEED hotel rooms: 500 Hz to 2 kHz */
 
   const CONDITION_DIN_A = 'The room in use, with 80 % of its normal occupancy present (DIN 18041:2016, group A).';
   const dinA = (id, name, k, c, vMin, vMax, extra) => Object.assign({
@@ -97,22 +154,33 @@
       checked: 'Formula, 2.0 s above 10,000 m³ and tolerance: BNB 3.1.4; sports halls to about 30,000 m³: OWA DS 9558 and the standard\'s published scope.',
     }),
     'nbc2016-small-office': {
-      id: 'nbc2016-small-office', reference: 'nbc2016', status: 'verified', name: 'Small private offices', method: 'maximum', value: 0.75, band: 500, bands: 'nbc-500', form: 'max',
+      id: 'nbc2016-small-office', reference: 'nbc2016', status: 'verified', name: 'Small private offices', method: 'maximum', value: 0.75, band: 500, bands: 'nbc-office', form: 'max',
       clause: 'Clause 8.3.2.1 "Noise reduction within rooms": in small private offices the reverberation time should not exceed 0.75 s. Note: all reverberation times are specified for a frequency of 500 Hz.',
       condition: 'None stated in the clause (occupied or empty is not specified).', units: 's, at 500 Hz', inputs: [],
       checked: 'Read in the BIS text.',
     },
     'nbc2016-general-office': {
-      id: 'nbc2016-general-office', reference: 'nbc2016', status: 'verified', name: 'General offices, including open-plan offices', method: 'maximum', value: 1.0, band: 500, bands: 'nbc-500', form: 'max',
+      id: 'nbc2016-general-office', reference: 'nbc2016', status: 'verified', name: 'General offices, including open-plan offices', method: 'maximum', value: 1.0, band: 500, bands: 'nbc-office', form: 'max',
       clause: 'Clause 8.3.2.1 "Noise reduction within rooms": the reverberation time should not exceed 1.0 s in all general offices of the types listed in 8.3.2.2 to 8.3.2.6 (large general offices, lightweight construction, open plan offices, office equipment rooms, banking halls). Note: all reverberation times are specified for a frequency of 500 Hz.',
       condition: 'None stated in the clause (occupied or empty is not specified).', units: 's, at 500 Hz', inputs: [],
       checked: 'Read in the BIS text.',
     },
     'nbc2016-canteen': {
-      id: 'nbc2016-canteen', reference: 'nbc2016', status: 'verified', name: 'Canteens', method: 'maximum', value: 1.0, band: 500, bands: 'nbc-500', form: 'max',
+      id: 'nbc2016-canteen', reference: 'nbc2016', status: 'verified', name: 'Canteens', method: 'maximum', value: 1.0, band: 500, bands: 'nbc-office', form: 'max',
       clause: 'Clause 8.3.2.1 "Noise reduction within rooms" (office buildings): for canteens, the recommended maximum reverberation time is 1.0 s. Note: all reverberation times are specified for a frequency of 500 Hz.',
       condition: 'None stated in the clause (occupied or empty is not specified).', units: 's, at 500 Hz', inputs: [],
       checked: 'Read in the BIS text.',
+    },
+    // DIN 18041 group B sets a minimum sound absorption, not a reverberation time. Added 14 December 2026 for doctors'
+    // rooms and cafés: the recommended A/V turned into an upper RT60 limit with Sabine's formula, as published summaries
+    // of the standard do (OWA DS 9558: A/V 0.20 ≈ 0.82 s). Its own method, so nothing of group A changes.
+    'din18041-B3-rt': {
+      id: 'din18041-B3-rt', reference: 'din18041', status: 'verified', name: 'Group B3 "Rooms for communication", recommended absorption as an RT60 limit',
+      method: 'din-b-sabine', group: 'B3', av: 0.20, a: 3.13, b: 4.69, hRef: 2.5, sabine: 0.163, bands: 'din-b', form: 'max',
+      clause: 'Group B, room type B3: an equivalent sound absorption area A/V ≥ 0.20 m²/m³ for rooms up to 2.5 m high, and A/V ≥ [3.13 + 4.69 · lg(h/1 m)]⁻¹ for higher rooms (h the mean clear height), in the octave bands 250 Hz–2 kHz. Turned into a reverberation time with Sabine\'s formula, T = 0.163 · V/A = 0.163 / (A/V): the room has the recommended absorption when its RT60 is at most this value. DIN 18041:2016 itself gives no reverberation time for group B.',
+      condition: 'The room furnished as intended, without people present (DIN 18041:2016, group B).',
+      units: 's, octave bands 250 Hz–2 kHz', inputs: ['volume'],
+      checked: 'A/V values and the formula above 2.5 m: C. Nocke, "DIN 18041 – a German view", Euronoise 2018, Table 3; OWA DS 9558, p. 14; the Croatian draft technical regulation on building acoustics (EU TRIS 2024/26471), Table 4. Bands 250 Hz–2 kHz: Nocke, Lärmbekämpfung 2016. Group B3 for consulting, examination and treatment rooms and for dining rooms: Nocke 2016, Table 2, and OWA DS 9558. The Sabine conversion with 0.163: OWA DS 9558 (0.20 ≈ 0.82 s) and ifb Sorge, InfoBauphysik 2016.',
     },
     'ebu3276-control-room': {
       id: 'ebu3276-control-room', reference: 'ebu3276', status: 'verified', name: 'Reference listening room or sound control room', method: 'ebu-tm',
@@ -122,6 +190,35 @@
       units: 's, octave bands 125 Hz–4 kHz (the criterion: third-octave bands 63 Hz–8 kHz)', inputs: ['volume'],
       roomSize: { floorMin: 30, floorMinListening: 40, vMax: 300 },
       checked: 'Read in the EBU PDF; ITU-R BS.1116-3 §8.2.3.1 gives the same Tm formula (not the 0.2–0.4 s range or the floor areas).',
+    },
+    /* Homes, home theatres and hotel rooms (16 December 2026). No standard found sets an RT60 for them, so each target
+       comes from the best published source there is, and says what that source is (about). */
+    'home-furnished-room': {
+      id: 'home-furnished-room', reference: 'diaz2005', also: ['iec60268'], status: 'verified', name: 'Furnished rooms in homes', method: 'home-fit',
+      c2: -0.00002, c1: 0.0048, c0: 0.255, vMin: 10, vMax: 100, lo: 0.3, hi: 0.6, bands: 'home', form: 'range',
+      clause: 'The study\'s fit of RT60 at 500 Hz against room volume: T = 0.255 + 0.0048 · V − 0.00002 · V² (s, V in m³), for furnished rooms of 10 to 100 m³. The range: IEC TR 60268-13, a listening room that stands for a normal living room, average RT60 from 200 Hz to 4 kHz between 0.3 and 0.6 s.',
+      condition: 'A furnished room in a home, 10 to 100 m³, the sizes the study measured: outside them no target is given. The range was written for a living room used for listening; the app uses it for bedrooms too.',
+      about: 'No standard sets an RT60 for homes. The preferred value is what a study of 11,457 furnished living rooms and bedrooms found usual for a room of this size, and the range is the one IEC TR 60268-13 gives for a normal living room used for listening.',
+      units: 's; the formula at 500 Hz, the range for the average of the octave bands 250 Hz–4 kHz', inputs: ['volume'],
+      checked: 'Formula: Morales et al., arXiv 1805.11533, Eq. 9. Sample and volume range: Cabrera, ICAD 2007. The 0.3–0.6 s range: the TU Graz / JOANNEUM RESEARCH report, Table 2.2, and a Harman white paper.',
+    },
+    'rp22-home-theatre': {
+      id: 'rp22-home-theatre', reference: 'cediaRp22', status: 'verified', name: 'Home theatre, target decay time', method: 'rp22-tm',
+      base: 0.3, v0: 100, vMin: 25, vMax: 250, lo: 0.2, hi: 0.5, over: { 125: 0.20, 250: 0.15, 500: 0.10, 1000: 0.10, 2000: 0.10, 4000: 0.10 }, bands: 'rp22', form: 'range',
+      clause: '§9.1.1.1: Tm = 0.3 · (V/100)^1/3 s, the average decay time (RT60), V in m³. §9.1.1: aim for an RT60 between 0.2 and 0.5 s. Figure 9-2, drawn for a room of 100 m³ (Tm 0.30 s): the upper limit is 0.40 s from 500 Hz up, 0.45 s at 250 Hz and 0.50 s at 125 Hz.',
+      condition: 'A private home theatre of 25 to 250 m³, the sizes the guideline draws its curve for (Figure 9-1): outside them no target is given. The guideline draws its upper limits for 100 m³ only; the app keeps them the same distance above Tm at other sizes. It does not say which bands the average covers; the app uses 250 Hz to 4 kHz, as for the EBU and ITU formula of the same form.',
+      about: 'CEDIA/CTA-RP22 is the home-cinema industry\'s own guideline, not a building regulation.',
+      units: 's, octave bands 125 Hz–4 kHz (the guideline: third-octave bands, about 32 Hz to 8 kHz)', inputs: ['volume'],
+      checked: 'Read in the CEDIA PDF, version 1.2, pp. 100–101; the limits of Figure 9-2 measured on the drawing (its outer line, "low performance"; the "high performance" line is 0.40 s from 125 Hz up).',
+    },
+    'leed-hotel-room': {
+      id: 'leed-hotel-room', reference: 'leedHospitality', status: 'verified', name: 'Hotel room or suite', method: 'below',
+      below: 0.6, at: '500 Hz, 1 kHz and 2 kHz', bands: 'leed', form: 'max',
+      clause: 'Indoor environmental quality credit "Acoustic performance", Table 2: hotel or motel, individual room or suite, a reverberation time (T60) below 0.6 s at 500 Hz, 1000 Hz and 2000 Hz.',
+      condition: 'None stated in the table (furnished or empty, occupied or not, is not specified). The table does not say whether the three bands are averaged; the app checks their average.',
+      about: 'No standard found sets an RT60 for hotel rooms. LEED is a voluntary green-building rating: this is what it asks of a hotel room, not a building regulation.',
+      units: 's, at 500 Hz, 1 kHz and 2 kHz', inputs: [],
+      checked: 'Read in LEEDuser\'s copy of the credit, v4.1 and v4.',
     },
   };
 
@@ -136,6 +233,9 @@
     'Inclusive teaching': { id: 'teaching-inclusive', hint: 'For learners who depend on clear speech: hearing impairment, a second language, inclusive teaching.' },
     'Music rehearsal and performance': { id: 'music' },
     'Recording': { id: 'recording' },
+    'Recording voice': { id: 'recording-voice', hint: 'Speech, singing, podcasts, voice-over.' },
+    'Recording music': { id: 'recording-music', hint: 'Instruments played in the room.' },
+    'Recording voice and music': { id: 'recording-voice-music', hint: 'One room used for both.' },
     'Mixing and critical listening': { id: 'critical-listening' },
     'Film and TV viewing': { id: 'film-tv' },
     'Film screening': { id: 'film-screening' },
@@ -174,15 +274,15 @@
   const dinB = (group, av, rooms) => ({ status: 'incomplete', references: ['din18041'],
     reason: `DIN 18041:2016-03 places ${rooms} in group ${group} and gives only a recommended absorption for it (A/V ≥ ${av} m²/m³ for rooms up to 2.5 m high, from 250 Hz to 2 kHz), not a reverberation time. No other verified reference sets one for this room.` });
   const NONE = {
-    recording: { status: 'unsupported', references: ['din18041', 'ebu3276'], reason: 'No reference found sets a reverberation time for recording rooms. DIN 18041 excludes studios, and EBU Tech 3276 covers listening and control rooms only.' },
+    // Until 16 December 2026 "Recording" was one activity without a target. Voice and music need different rooms, so it is
+    // three activities now; a project saved with the old one keeps it and is told what to choose.
+    recording: { status: 'unsupported', retired: true, references: [], reason: 'Voice and music need different rooms: choose “Recording voice”, “Recording music” or “Recording voice and music” as the main activity in Room Setup. Each has its own target.' },
     worship: { status: 'unsupported', references: ['din18041'], reason: 'No reference found sets a reverberation time for places of worship. DIN 18041 excludes churches and other sacred spaces.' },
-    dwelling: { status: 'unsupported', references: ['din18041', 'nbc2016'], reason: 'No reference found sets a reverberation-time target for homes. DIN 18041 excludes dwellings and NBC 2016 gives none for residential buildings. The 0.5 s of ISO 16283-1 is the reference used to normalise sound-insulation measurements, not a design target.' },
     music: { status: 'incomplete', references: ['din18041', 'is2526'], reason: 'DIN 18041 excludes concert halls and theatres. IS 2526:1963 (clause 6.1, Fig. 1) gives the optimum reverberation time for music halls only as a graph at 500 Hz, with no table or formula to read a value from, and NBC 2016 refers to it for auditoria.' },
     cinema: { status: 'incomplete', references: ['din18041', 'is2526'], reason: 'DIN 18041 excludes cinemas. IS 2526:1963 (clause 6.1, Fig. 1) has a curve for motion picture theatres, but only as a graph at 500 Hz, with no table or formula to read a value from.' },
     warehouse: { status: 'unsupported', references: [], reason: 'No reference found sets a reverberation time or an absorption for warehouses.' },
     theatre: { status: 'unsupported', references: ['din18041'], reason: 'DIN 18041 excludes theatres, and no other verified reference found sets a reverberation time for them.' },
     booth: { status: 'unsupported', references: [], reason: 'No reference found sets a reverberation time for phone booths or focus pods (small enclosures inside a room).' },
-    hotelRoom: { status: 'unsupported', references: [], reason: 'No reference found sets a reverberation time for hotel guest rooms.' },
     nurseStation: { status: 'unsupported', references: ['din18041'], reason: 'No reference found sets a reverberation time for nurse stations. DIN 18041 gives rooms like these only a recommended absorption (group B) and does not name them.' },
   };
 
@@ -208,6 +308,10 @@
   const A2I_CIVIC = V('din18041-A2i', 'example', 'DIN 18041 names court rooms and council chambers among the examples of "speech/presentation, inclusive", part of use type A3: speech and presentation for listeners who depend on good speech intelligibility.');
   const A5_POOL = V('din18041-A5', 'example', 'DIN 18041 names swimming halls used almost only for sport as an example of use type A5, sport.');
 
+  // Targets from the workbook only (sheet "App Gap Targets"), by what is recorded.
+  const SHEET = { sheet: true };
+  const RECORDING = [['Recording voice', SHEET], ['Recording music', SHEET], ['Recording voice and music', SHEET], ['Recording', NONE.recording]];
+  const HOME_LIVING = V('home-furnished-room', 'example', 'The study measured 3,211 furnished living rooms in homes.');
   const CATEGORIES = {
     'Conference room': SPEECH_ROOM,
     'Meeting room': SPEECH_ROOM,
@@ -235,6 +339,12 @@
       ['Dining and socialising', V('nbc2016-canteen', 'example', 'NBC 2016 sets a recommended maximum for canteens in office buildings (clause 8.3.2.1).')],
     ],
     'Classroom': [['Teaching', A3_TEACH], ['Inclusive teaching', A4_TEACH]],
+    // Added 14 December 2026: coaching and tuition centres. DIN 18041 does not name them; they are used for the same
+    // teaching as its classroom and seminar-room examples, so the same use types apply by their own description.
+    'Coaching / tuition room': [
+      ['Teaching', V('din18041-A3', 'definition', 'A coaching or tuition room is used for teaching like the classrooms and seminar rooms DIN 18041 names as examples of use type A3, teaching and communication. DIN 18041 does not name coaching rooms themselves.')],
+      ['Inclusive teaching', V('din18041-A4', 'definition', 'A coaching or tuition room used for learners who depend on clear speech is used like the classrooms and seminar rooms DIN 18041 names as examples of use type A4 (not for rooms over 500 m³). DIN 18041 does not name coaching rooms themselves.')],
+    ],
     'Lecture hall': [
       ['Lectures and presentations', A2_LECT], ['Lectures and presentations, inclusive', A2I_LECT], ['Teaching', A3_LECT_TEACH], ['Inclusive teaching', A4_LECT_TEACH],
     ],
@@ -254,14 +364,14 @@
     'Swimming pool hall': [['Sport and exercise', A5_POOL]],
     'Gym / fitness studio': [['Sport and exercise', V('din18041-A5', 'definition', 'A fitness studio used for sport and exercise is used like the sports halls DIN 18041 names for use type A5; the studio itself is not named.')]],
     'Gymnasium': [['Sport and exercise', V('din18041-A5', 'definition', 'A gymnasium used for sport and exercise is used like the sports halls DIN 18041 names as the example of use type A5; the gymnasium itself is not named.')]],
-    'Recording studio': [['Mixing and critical listening', EBU_STUDIO], ['Recording', NONE.recording]],
+    'Recording studio': [['Mixing and critical listening', EBU_STUDIO], ...RECORDING],
     'Control room': [['Mixing and critical listening', EBU_LISTEN]],
-    'Home studio': [['Mixing and critical listening', EBU_STUDIO], ['Recording', NONE.recording]],
+    'Home studio': [['Mixing and critical listening', EBU_STUDIO], ...RECORDING],
     'Rehearsal room': [
       ['Music rehearsal and performance', V('din18041-A1', 'definition', 'A rehearsal room is a music room with active music-making, the example DIN 18041 gives for use type A1. ISO 23591:2021 sets criteria for rehearsal rooms by type of music; its values could not be verified, so it is not used.')],
     ],
     'Restaurant': [['Dining and socialising', dinB('B3', '0.20', 'dining rooms')]],
-    'Café': [['Dining and socialising', dinB('B3', '0.20', 'dining rooms')]],
+    'Café': [['Dining and socialising', V('din18041-B3-rt', 'definition', 'DIN 18041 places dining rooms and canteens (Speiseräume, Kantinen) in group B3. It does not name cafés; a café is a dining room by its use, and published guidance on the standard places comparable rooms by their use.')]],
     'Bar': [['Dining and socialising', dinB('B3', '0.20', 'dining rooms')]],
     'Banquet hall': [
       ['Events and assemblies', V('din18041-A2', 'definition', 'Speeches and presentations to a seated audience, mostly from one position, are use type A2 in DIN 18041 (its examples: assembly rooms and community halls).')],
@@ -273,16 +383,16 @@
       ['Events and assemblies', V('din18041-A2', 'example', 'DIN 18041 names assembly rooms (Versammlungsraum) as examples of use type A2, speech and presentation.')],
       ['Video calls and hybrid meetings', A4_VIDEO],
     ],
-    'Hotel guest room': [['Sleeping and relaxing', NONE.hotelRoom]],
-    'Consultation room': [['Consultation and treatment', dinB('B3', '0.20', 'consulting, examination and treatment rooms')]],
+    'Hotel guest room': [['Sleeping and relaxing', V('leed-hotel-room', 'example', 'LEED sets a limit for the individual rooms and suites of hotels and motels.')]],
+    'Consultation room': [['Consultation and treatment', V('din18041-B3-rt', 'example', 'DIN 18041 places consulting, examination and treatment rooms (Sprechzimmer, Untersuchungs- und Behandlungsräume) in group B3.')]],
     'Waiting area': [['Waiting and arrival', dinB('B3', '0.20', 'patient waiting rooms')]],
     'Patient room': [['Patient care and rest', dinB('B3', '0.20', 'patient bedrooms and rest rooms')]],
-    'Examination room': [['Consultation and treatment', dinB('B3', '0.20', 'examination and treatment rooms')]],
+    'Examination room': [['Consultation and treatment', V('din18041-B3-rt', 'example', 'DIN 18041 places examination and treatment rooms (Untersuchungs- und Behandlungsräume) in group B3.')]],
     'Nurse station': [['Staff work and coordination', NONE.nurseStation]],
     'Corridor': [['Circulation and waiting', dinB('B3', '0.20', 'circulation areas with places to wait in hospitals and care facilities')]],
     'Therapy room': [
       ['Therapy and group sessions', V('din18041-A3', 'definition', 'Group sessions are communication-intensive use with several people speaking, which DIN 18041 sets as use type A3 (its examples include group rooms in care facilities).')],
-      ['Consultation and treatment', dinB('B3', '0.20', 'consulting and treatment rooms')],
+      ['Consultation and treatment', V('din18041-B3-rt', 'example', 'DIN 18041 places consulting and treatment rooms (Sprechzimmer, Behandlungsräume) in group B3.')],
     ],
     'Auditorium': [
       ['Lectures and presentations', A2_LECT], ['Lectures and presentations, inclusive', A2I_LECT], ['Music rehearsal and performance', NONE.music],
@@ -307,10 +417,10 @@
     'Monitoring / control centre': [['Monitoring and control work', dinB('B5', '0.30', 'control centres and security centres')]],
     'Workshop': [['Workshop and manual work', dinB('B5', '0.30', 'workshops and other work rooms with a lot of noise')]],
     'Warehouse': [['Storage and logistics', NONE.warehouse]],
-    'Living room': [['Living and relaxing', NONE.dwelling], ['Film and TV viewing', NONE.dwelling]],
-    'Bedroom': [['Sleeping and relaxing', NONE.dwelling]],
-    'Home theatre': [['Film and TV viewing', NONE.dwelling]],
-    'Home office': [['Remote work and calls', NONE.dwelling]],
+    'Living room': [['Living and relaxing', HOME_LIVING], ['Film and TV viewing', HOME_LIVING]],
+    'Bedroom': [['Sleeping and relaxing', V('home-furnished-room', 'example', 'The study measured 8,246 furnished bedrooms in homes.')]],
+    'Home theatre': [['Film and TV viewing', V('rp22-home-theatre', 'example', 'CEDIA/CTA-RP22 is written for private entertainment rooms at home.')]],
+    'Home office': [['Remote work and calls', V('nbc2016-small-office', 'definition', 'A home office is used as a small private office: NBC 2016 sets a maximum for those.')]],
     'Council chamber / courtroom': [['Formal proceedings and debate', A2_CIVIC], ['Formal proceedings, inclusive', A2I_CIVIC]],
     'Airport / railway waiting hall': [['Waiting and announcements', dinB('B2', '0.15', 'counter halls and entrance halls with waiting areas')]],
     'Phone booth / focus pod': [['Calls and focused work', NONE.booth]],

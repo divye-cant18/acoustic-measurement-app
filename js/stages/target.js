@@ -14,6 +14,7 @@
 
   const STEP = 0.05, MIN = 0.1, MAX = 4.0;
   const OWN_BASIS = 'Set for the project: no verified criterion applies to this room';
+  const OWN_KEPT = 'Set for the project'; // the same target once the room has a criterion (another type, or a new one in the app)
 
   // own: the target was entered without a recommendation, so its source has to be said.
   function problem(t, own) {
@@ -29,7 +30,7 @@
   }
   const isOwn = (t, rec) => t.source === 'custom' && !rec;
 
-  // tsoll: DIN 18041's T_soll, unrounded, so the band limits at 125 Hz and 4 kHz are the standard's own (evaluation.js).
+  // tsoll: DIN 18041's T_soll, unrounded, kept with the target as its record.
   const fromRecommendation = rec => Object.assign({ preferred: rec.preferred, min: rec.min, max: rec.max, form: rec.form, source: 'recommended', basis: rec.basisLabel }, rec.tsoll != null ? { tsoll: rec.tsoll } : {}, { record: rec.record });
   // No verified criterion applies: no values (an earlier version's values are kept apart by the store, never used).
   const blank = t => Object.assign({ preferred: null, min: null, max: null, form: 'range', source: 'recommended', basis: '' }, t && t.earlier ? { earlier: t.earlier } : {});
@@ -79,6 +80,7 @@
       if (p && p.target.source === 'custom') {
         // The room changed and no longer gives the recommendation this target was adjusted from: its basis says so.
         const t = p.target, rec = TS.recommend(p.room), from = t.adjustedFrom;
+        if (rec && t.basis === OWN_BASIS) { p.target = Object.assign({}, t, { basis: OWN_KEPT }); return true; }
         const fromLabel = from ? from.label : /^Adjusted from /.test(t.basis || '') ? t.basis.replace(/^Adjusted from /, '') : null;
         if (!fromLabel) return false;
         const same = rec && rec.basisLabel === fromLabel && (!from || (rec.preferred === from.preferred && rec.min === from.min && rec.max === from.max));

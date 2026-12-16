@@ -7,7 +7,9 @@
   "scripts": {
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "watch": "vite build --watch"
+    "watch": "vite build --watch",
+    "rt60": "python tools/update_rt60.py",
+    "rt60:check": "python tools/update_rt60.py --check"
   },
   "dependencies": {
     "react": "19.3.0",

@@ -5,7 +5,7 @@
 import type { ReactNode } from 'react';
 import { am, D, fmt, stageModel, TGT, W } from '../lib';
 import type { Ctx, PrimaryAction, Project } from '../am';
-import { amountWords, Btn, Card, Details, Icon, Kv, KvNote, Logo, Note, NoteActions, RfCheck, RfInput, RfSelect, RfTextarea, RtScale, soundsText, Spin } from '../ui/kit';
+import { amountWords, Btn, Card, Details, Icon, Kv, KvNote, Logo, Note, NoteActions, RfCheck, RfInput, RfSelect, RfTextarea, RtScale, Spin } from '../ui/kit';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const M = () => stageModel<{ reportBusy(): boolean }>('final');
@@ -139,14 +139,13 @@ function ReportCard({ p, about }: { p: Project; about: string }) {
 }
 
 /* ---------- the summary ---------- */
-const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
 const toReport = () => { const el = document.getElementById('report-card'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 
 export function FinalScreen({ ctx }: { ctx: Ctx }) {
   const p = ctx.project, g = D.geometry(p), a = D.assessment(p) as any, pred = D.prediction(p) as any;
   const none = !pred && D.noTreatment(p); // the room meets (or is below) the target and no treatment was chosen
   if (!g || !a || !a.available || (!pred && !none)) return <Note tone="warn">{a && !a.available ? `The summary needs the room's average RT60. ${a.reason || ''}` : D.predictionMissing(p) || 'The summary needs every earlier step.'}</Note>;
-  // The journey is told with the room's summary RT60; the status is the verdict, judged band by band.
+  // The journey is told with the room's average RT60, which is also what the verdict is about.
   const t = a.target, items: any[] = pred ? pred.items : [], multi = items.length > 1, SHORT = a.policy.short;
   const sel = items[0] || null, prod = sel && sel.product, cfg = sel && sel.configuration, totalArea = pred ? pred.plan.areaM2 : 0;
   const st = pred ? pred.predictedStatus : a.status;
@@ -160,24 +159,22 @@ export function FinalScreen({ ctx }: { ctx: Ctx }) {
   const amount = none || !shown.length ? 'None' : one ? amountOf(one) : `${shown.length} products`;
   // "Project complete" only when nothing earlier is waiting for review.
   const flagged = W.needsReview(p, 'final') || p.review.some(id => id !== 'final');
-  const warnText = (ws: any[]) => ws.map(w => `${fmt.hz(w.f)} ${w.status === 'above' ? 'longer' : 'shorter'} than its own limit`).join(', ');
   const m = D.measured(p) as any;
   const about = `The room, the measurement at ${a.positions.valid} position${a.positions.valid > 1 ? 's' : ''}, the target and the verdict${none ? '' : ', and the treatment plan with its predicted result (labelled as an estimate)'}.`;
   const RG = am.reportGate as any, unlocked = !!(RG && RG.view(p).st === 'success');
 
-  // The outcome in plain words: one verdict and one sentence (each band is still judged on its own).
-  const bandsOut = pv ? soundsText(pv.above.map((r: any) => r.f), pv.below.map((r: any) => r.f)) : '';
+  // The outcome in plain words: one verdict and one sentence.
   const what = !one ? `${shown.length} products` : one.mode === 'units' ? `${one.quantity} × ${one.product.name}` : `${one.product.name}, ${coverOf(one)}`;
   const drop = pred ? `the room's RT60 should go from ${fmt.s(pred.measured)} to about ${fmt.s(pred.predicted)}` : '';
   const [tone, icon, verdict, say] = none
     ? (a.status === 'within'
       ? ['good', 'check', 'No treatment needed', `The room's RT60 is ${fmt.s(a.rt)}, already within the target (${TGT.rangeText(t)}).`]
-      : ['warn', 'arrowDn', 'Below the target', `The room's RT60 is ${fmt.s(a.rt)}, below the target range. More absorption would make it drier, so no treatment was selected.`])
+      : ['warn', 'arrowDn', a.verdict.dry ? 'Too dry' : 'Below the target', `The room's RT60 is ${fmt.s(a.rt)}, ${a.verdict.dry ? `so dry that the room feels lifeless (the app warns below ${fmt.s(a.verdict.dry.level)})` : 'below the target range'}. More absorption would make it drier, so no treatment was selected.`])
     : !totalArea ? ['warn', 'minus', 'No treatment amount yet', `The room stays at ${fmt.s(pred.measured)} until an amount is chosen in Treatment.`]
-      : st === 'within' ? ['good', 'check', pv && pv.complete === false ? 'Meets the target where measured' : 'Meets the target', `With ${what}, ${drop}.`]
-        : st === 'above' ? ['warn', 'arrowUp', pv && pv.masked ? 'Nearly on target' : 'Still above the target', `With ${what}, ${drop}.${bandsOut ? ` ${cap(bandsOut)}.` : ''}`]
-          : a.status === 'below' ? ['warn', 'arrowDn', 'Treatment not recommended', `The room was already below the target, and ${what} would make it drier still.`]
-            : ['warn', 'arrowDn', 'Drier than the target', `With ${what}, ${drop}, below the target range. Less treatment would do.`];
+      : st === 'within' ? ['good', 'check', 'Meets the target', `With ${what}, ${drop}.`]
+        : st === 'above' ? ['warn', 'arrowUp', 'Still above the target', `With ${what}, ${drop}. That is above the ${fmt.s(t.max)} limit.`]
+          : a.status === 'below' ? ['warn', 'arrowDn', 'Treatment not recommended', `The room was already ${a.verdict.dry ? 'too dry' : 'below the target'}, and ${what} would make it drier still.`]
+            : ['warn', 'arrowDn', pv && pv.dry ? 'Too dry' : 'Drier than the target', `With ${what}, ${drop}, ${pv && pv.dry ? 'so dry that it would feel lifeless' : 'below the target range'}. Less treatment would do.`];
 
   const record = (
     <div className="record">
@@ -222,7 +219,7 @@ export function FinalScreen({ ctx }: { ctx: Ctx }) {
           {none ? <RtScale target={t} measured={a.rt} /> : <RtScale target={t} measured={pred.measured} predicted={pred.predicted} arrow />}
           <Details id="final-details" summary="Show the project details">
             {record}
-            <p className="small muted">{`RT60 values are the average over ${SHORT}. Measured at ${a.positions.valid} position${a.positions.valid > 1 ? 's' : ''} (latest take ${fmt.when(m.takenAt)}) and judged band by band over ${a.policy.judgedShort} (${a.policy.criterion || "the project's own target, the app's default bands"}): ${a.explanation.headline.toLowerCase()}.${a.warnings.length ? ` Band warning${a.warnings.length > 1 ? 's' : ''}: ${warnText(a.warnings)}.` : ''}${pv && pv.warnings.length ? ` After treatment, predicted: ${warnText(pv.warnings)}.` : ''}`}</p>
+            <p className="small muted">{`RT60 values are the average over ${SHORT}. Measured at ${a.positions.valid} position${a.positions.valid > 1 ? 's' : ''} (latest take ${fmt.when(m.takenAt)}) and compared with the target as an average (${a.policy.criterion || "the project's own target"}): ${a.explanation.headline.toLowerCase()}.`}</p>
           </Details>
         </div>
       </section>

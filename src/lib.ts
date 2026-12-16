@@ -18,6 +18,7 @@ const A = am as Any;
 export const acoustics: Any = A.acoustics;
 export const SURF: Any = svc.surfaces;
 export const TGT: Any = svc.target;
+export const REF: Any = (svc as Any).reference;
 export const CAT: Any = svc.catalog;
 export const MEAS: Any = svc.measurement;
 export const PROC: Any = svc.processing;

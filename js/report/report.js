@@ -4,11 +4,11 @@
                               assumed or recalculated here: measured values come from the CURRENT valid measurement,
                               predicted values from the prediction engine for the complete treatment plan, and missing
                               values stay missing ("Not measured", "Not available", with the reason).
-     render(model, opts)   -> AM.pdf.Doc. Page 1: room, measurement (a few plain rows, every band on its allowed
-                              range, the notes said once), target and assessment. Page 2 (only with a treatment plan):
-                              treatment, predicted outcome (labelled a model estimate: every band now and after), the
+     render(model, opts)   -> AM.pdf.Doc. Page 1: room, measurement (a few plain rows, the average on its allowed range,
+                              the notes said once), target and assessment. Page 2 (only with a treatment plan):
+                              treatment, predicted outcome (labelled a model estimate: the average now and after), the
                               summary in three lines, the assumptions in plain words, and the details for an acoustic
-                              consultant (each position's values, the device, the notes as recorded, the tested α, the
+                              consultant (each pitch and position, the device, the notes as recorded, the tested α, the
                               calculation and the model). Without a plan, the summary and those details close page 1.
      filename(model)       -> "Room-Acoustic-Report_<room>_<YYYY-MM-DD>.pdf", safe characters only
      download(project)     -> builds and saves the file: through the viewer's download prompt when the page runs as a
@@ -18,10 +18,8 @@
 
    Measured, target, predicted (model estimate) and recommended content keep their own labels and colours, as in the app.
    The room's values are the average over the valid measuring positions, band by band (AM.derive.room), with each
-   position's own values in the report. The room is judged as the app judges it (AM.derive.assessment): every band its
-   criterion sets has to lie within the target range (the verdict); the average over those bands is its summary figure,
-   and bands with their own wider limits are band warnings, listed apart from the verdict. 1000 Hz stays marked as the
-   reference band. */
+   position's own values in the report. The room is judged as the app judges it (AM.derive.assessment): its average RT60
+   against the target, and nothing else. 1000 Hz stays marked as the reference band. */
 (function (AM) {
   'use strict';
   const { fmt, isNum } = AM.util;
@@ -39,12 +37,9 @@
     above: { word: 'Above range', long: 'Above the target range', color: C.critical },
     below: { word: 'Below range', long: 'Below the target range', color: C.warn },
   };
-  const BAND_STATUS = { within: 'Within', above: 'Above', below: 'Below' };
-  const s2 = x => (isNum(x) ? fmt.s(x) : null);
   // A range target, or an upper limit only (form 'max', min null).
   const range = t => (isNum(t.min) ? `${t.min.toFixed(2)}–${fmt.s(t.max)}` : `at most ${fmt.s(t.max)}`);
-  /* Treatment in everyday words, as on screen (no areas): how much of a surface each product covers, and which sounds
-     would still be wrong after treatment. The areas, α and the calculation are in the consultant's details at the end. */
+  /* Treatment in everyday words, as on screen (no areas): how much of a surface each product covers. The areas, α and the calculation are in the consultant's details at the end. */
   const whereW = pl => (/^Wall \d+$/.test(pl) ? pl : pl === 'Ceiling' ? 'the ceiling' : pl === 'Walls' ? 'the walls' : `the ${String(pl).toLowerCase()}`);
   const covering = (M, it) => {
     if (!(it.areaM2 > 0) && it.amountBy === 'app') return 'none needed with the other products';
@@ -52,11 +47,6 @@
     return sh != null ? `covering ${sh < 0.995 ? 'about ' : ''}${Math.round(Math.min(1, sh) * 100)} % of ${whereW(it.placement)}` : `on ${whereW(it.placement)}`;
   };
   const howMuch = (M, it) => (it.mode === 'units' ? `${it.quantity} panel${it.quantity === 1 ? '' : 's'} of ${it.product.name}, ${covering(M, it)}` : `${it.product.name}, ${covering(M, it)}`);
-  const soundOf = f => (f <= 250 ? 'low sounds' : f >= 4000 ? 'high sounds' : 'voices');
-  const soundsWords = (above, below) => {
-    const names = fs => fmt.list([...new Set(fs.map(soundOf))]);
-    return [above.length ? `${names(above)} would still echo too long` : '', below.length ? `${names(below)} would become too dull` : ''].filter(Boolean).join(', and ');
-  };
   const trim = x => String(+x.toFixed(3));
   // Dates in the report: always Latin digits and English month names. The browser's own locale can write them in a
   // script the PDF's fonts do not have (ru-RU "14 окт.", hi-IN "14 अक्टू॰"), which would print as "?".
@@ -79,7 +69,7 @@
     const notes = [];
     if (m && room) {
       if (!pos.complete) notes.push({ kind: 'warn', text: `Measured at ${pos.count} of the ${pos.required} positions a complete measurement needs: the result is provisional.` });
-      else if (a && a.thinBands && a.thinBands.length) notes.push({ kind: 'warn', text: `${a.thinBands.map(f => `${f} Hz`).join(', ')} rest${a.thinBands.length > 1 ? '' : 's'} on fewer than ${pos.required} positions: the result is provisional there.` });
+      else if (a && a.thinBands && a.thinBands.length) notes.push({ kind: 'warn', text: `${a.thinBands.map(f => `${f} Hz`).join(', ')} rest${a.thinBands.length > 1 ? '' : 's'} on fewer than ${pos.required} positions${a.provisional ? ': the result is provisional' : ''}.` });
       pos.rows.filter(r => r.issue).forEach(r => notes.push({ kind: 'warn', text: `${r.id}: the latest take ${r.issue.kind === 'failed' ? 'could not be used' : 'was not valid'} (${r.issue.reason || 'reason not recorded'})${r.result ? '; the earlier valid take there is used' : '; this position is not part of the room\'s values'}.` }));
       (room.warnings || []).forEach(w => notes.push({ kind: 'warn', text: w }));
       positionResultsOf(p).forEach(e => e.result.bands.forEach(b => (b.notes || []).forEach(x => notes.push({ kind: 'warn', text: `${room.count > 1 ? `${e.id}, ` : ''}${b.f} Hz: ${x}` }))));
@@ -104,6 +94,8 @@
       brand: AM.brand || { name: 'Acoustic Measurement' },
       project: {
         id: p.id, done: W.isDone(p, 'final'), review,
+        // Started by Developer tools with the sample room: said in the Room section, so it is never taken for a real room.
+        sample: p.kind === 'demo',
         followUpOf: p.followUpOf ? (original ? original.room.name || 'Untitled room' : 'an earlier project') : null,
       },
       room: Object.assign({}, p.room, { name: p.room.name || 'Untitled room' }), geometry: g,
@@ -123,24 +115,25 @@
         superseded: (p.processing.history || []).length, notes,
       } : null,
       missing,
-      target: t ? { preferred: t.preferred, min: t.min, max: t.max, form: AM.services.target.form(t), source: p.target.source, basis: p.target.basis, note: p.target.note || '', record: p.target.record || null, bands: pol.short, judged: pol.judgedShort } : null,
+      target: t ? { preferred: t.preferred, min: t.min, max: t.max, form: AM.services.target.form(t), source: p.target.source, basis: p.target.basis, note: p.target.note || '', record: p.target.record || null, bands: pol.short } : null,
       // Why there is no target, when no verified criterion gives one (AM.services.target.availability).
       noTarget: t ? null : (av => (av.status === 'ok' ? null : av.message))(AM.services.target.availability(p.room)),
       assessment: a,
       plan, prediction: pred, none,
       planProblem: plan.items.length ? D.planProblem(p) : null,
       predictedStatus: pred && t ? (pred.predictedStatus || A.classify(pred.predicted, t)) : null,
-      coverage: D.coverage(p), overfill: D.overfill(p),
+      coverage: D.coverage(p), overfill: D.overfill(p), headroom: D.headroom(p),
     };
   }
   const D_POS = id => AM.demo.POSITIONS.find(x => x.id === id) || null;
   const positionResultsOf = p => AM.derive.positionResults(p);
 
   /* Plain-language reading of the result, from the statuses the app computed. */
-  function explanation(status) {
+  function explanation(status, a) {
+    if (status === 'below' && a && a.verdict.dry) return `The average is within the limit, but below ${fmt.s(a.verdict.dry.level)}: so dry that the room feels lifeless and is tiring to talk in. The target's source gives no lower limit; this level is the app's own check (${a.verdict.dry.why}). Treatment for reverberation is not recommended.`;
     return {
       above: 'The room rings longer than recommended for this use: sound lingers and overlaps, so speech is less clear and the room sounds louder. Sound-absorbing treatment shortens the reverberation.',
-      within: 'The reverberation is within the range recommended for this use in every band it is judged in. No treatment is needed for reverberation.',
+      within: 'The average reverberation time is within the range recommended for this use. No treatment is needed for reverberation.',
       below: 'The room is less reverberant than recommended for this use. More absorption would make it drier still, so treatment for reverberation is not recommended.',
     }[status] || '';
   }
@@ -153,7 +146,7 @@
       out.push('Next: measure the room in the app, then generate the report again.');
       return out;
     }
-    // The summary narrates the verdict (every band the room's criterion sets, judged on its own) and its summary figure.
+    // The summary narrates the verdict: the room's average RT60 against its target.
     const avg = M.measurement.summary, SHORT = M.measurement.policy.short, P = M.measurement.positions;
     const over = `${P.count} position${P.count > 1 ? 's' : ''}${P.complete ? '' : ` (provisional: ${P.required} needed)`}`;
     if (!a) {
@@ -162,39 +155,30 @@
       return out;
     }
     if (!a.available) {
-      out.push(`There is no average RT60 (${SHORT}): ${a.reason} The room is judged in those bands, so it is not assessed and no treatment is worked out.`);
+      out.push(`There is no average RT60 (${SHORT}): ${a.reason} So the room is not assessed and no treatment is worked out.`);
       out.push('Next: measure the room again in the app, then generate the report again.');
       return out;
     }
-    const fails = fmt.list(a.verdict.failing.map(r => `${r.f} Hz (${fmt.s(r.rt)})`)), many = a.verdict.failing.length > 1;
-    const outside = a.verdict.failing.some(r => r.role === 'edge') ? `${many ? 'their' : 'its'} limits` : isNum(t.min) ? `the ${range(t)} target` : `the ${fmt.s(t.max)} limit`;
-    out.push(`Measured at ${over}. ${a.explanation.headline}${fails ? `: ${fails} outside ${outside}` : a.verdict.complete ? `: every band ${a.policy.judgedShort} within its limits` : `; ${a.verdict.missing.map(f => `${f} Hz`).join(', ')} could not be measured`}. The average over ${SHORT} is ${fmt.s(a.rt)}${a.verdict.masked ? ', inside the range, but every band has to be' : ''}.`);
-    if (a.warnings.length) out.push(`Band warning${a.warnings.length > 1 ? 's' : ''}, not part of the verdict: ${a.warnings.map(r => `${r.f} Hz ${fmt.s(r.rt)} (its own limit ${range(r)})`).join(', ')}.`);
+    const EV = AM.services.evaluation, v0 = a.verdict;
+    out.push(`Measured at ${over}. ${a.explanation.headline}: ${v0.status === 'within' ? `the average, ${fmt.s(a.rt)}, is ${isNum(t.min) ? `within ${range(t)}` : `within the ${fmt.s(t.max)} limit`}` : EV.outside(v0, t)}.`);
     const pr = M.prediction, ps = M.predictedStatus;
     if (pr) {
       const n = pr.items.length, what = n > 1 ? `The selected treatment plan (${fmt.list(pr.items.map(it => howMuch(M, it)))})` : `The selected treatment (${howMuch(M, pr.items[0])})`;
       const v = pr.predicted, pv = pr.verdict;
-      // Band by band, each against its own limits (never a difference that can turn negative).
-      const bl = rs => fmt.list(rs.map(r => `${r.f} Hz ${fmt.s(r.rt)} (limit ${range(r)})`));
-      const plain = pv ? soundsWords(pv.above.map(r => r.f), pv.below.map(r => r.f)) : '';
-      const fails = pv ? [plain, pv.tmFails ? `the room's Tm, ${fmt.s(pv.tm)}, would be outside ${range(t)}` : ''].filter(Boolean).join('; ') + (pv.failing.length ? `: ${bl(pv.failing)}` : '') : '';
-      if (ps === 'within') out.push(`${what} is predicted to bring the average to ${fmt.s(v)}, with ${pv && pv.complete === false ? `the bands that could be measured within their limits (${pv.missing.map(f => `${f} Hz`).join(', ')} could not be measured)` : `every band ${(M.assessment && M.assessment.policy.judgedShort) || SHORT} within its limits`}. This is a model estimate, not a measurement.`);
-      else if (ps === 'above') out.push(`${what} is predicted to bring the average to ${fmt.s(v)}, but the room would not yet meet the target: ${fails}.${pv && pv.masked ? ' The average alone is inside the range, but every band has to be.' : ''} This is a model estimate, not a measurement.`);
+      const fails = pv ? EV.outside(pv, t, true) : '';
+      if (ps === 'within') out.push(`${what} is predicted to bring the average to ${fmt.s(v)}, within the target.${M.headroom && M.headroom.tight ? ` It only just passes: the average comes to ${M.headroom.value.toFixed(3)} s against a limit of ${M.headroom.max.toFixed(3)} s, closer than a real room can be predicted.` : ''} This is a model estimate, not a measurement.`);
+      else if (ps === 'above') out.push(`${what} is predicted to bring the average to ${fmt.s(v)}, but the room would not yet meet the target: ${fails}. This is a model estimate, not a measurement.`);
       else if (a.status === 'below') out.push(`The room is already below the target range, and ${what.charAt(0).toLowerCase()}${what.slice(1)} would make it drier still: ${fails}. This is a model estimate, not a measurement.`);
       else out.push(`${what} is predicted to bring the average to ${fmt.s(v)}, but it would over-treat the room: ${fails}. This is a model estimate, not a measurement.`);
-      // Some bands too long and others too dry: more of the same would make the dry ones worse.
-      const mixed = pv && pv.above.length && pv.below.length;
       out.push(ps === 'within'
         ? 'Next: install the treatment as specified, then measure the room again to confirm the result.'
-        : mixed
-          ? 'Next: change the mix rather than the amount: a tested configuration that absorbs more in the bands that ring too long and less in those already too dry, then check the prediction again before installing.'
-          : ps === 'above'
-            ? (pv && pv.above.some(r => r.f <= 250) ? 'Next: add a product that absorbs low sounds well (thicker panels, or panels mounted with an air gap), or use more of the treatment, and check the prediction again before installing.' : 'Next: use more of the treatment, or choose a more absorbent tested mounting, and check the prediction again before installing.')
-            : a.status === 'below'
-              ? 'Next: no treatment for reverberation is recommended; remove it from the plan, or measure again if the room changes.'
-              : 'Next: reduce the treatment amount and check the prediction again before installing.');
+        : ps === 'above'
+          ? 'Next: use more of the treatment, add a second product, or choose a more absorbent tested mounting, and check the prediction again before installing.'
+          : a.status === 'below'
+            ? 'Next: no treatment for reverberation is recommended; remove it from the plan, or measure again if the room changes.'
+            : 'Next: reduce the treatment amount and check the prediction again before installing.');
     } else if (M.none) {
-      out[out.length - 1] = out[out.length - 1].replace(/\.$/, a.status === 'within' ? ', so no treatment is needed for reverberation.' : '; adding absorption would make it drier, so no treatment is recommended.');
+      out[out.length - 1] = out[out.length - 1].replace(/\.$/, a.status !== 'within' ? '; adding absorption would make it drier, so no treatment is recommended.' : ', so no treatment is needed for reverberation.');
       out.push('Next: keep this report on file, and measure again if the room\'s use, furnishing or finishes change.');
     } else if (M.plan.items.length) {
       out.push(`No valid prediction: ${M.planProblem || 'the treatment plan is not complete'}`);
@@ -227,15 +211,12 @@
     const a = M.assessment, t = M.target, pr = M.prediction, full = summary(M);
     if (!M.measurement || !a || !a.available || (!pr && !M.none)) return full;
     const next = full.find(s => /^Next:/.test(s)), review = full.find(s => /^Note:/.test(s));
-    const fails = a.verdict.failing, hz = rs => fmt.list(rs.map(r => `${r.f} Hz`));
-    const ab = fails.filter(r => r.status === 'above'), be = fails.filter(r => r.status === 'below');
-    const where = [ab.length ? `too long at ${hz(ab)}` : '', be.length ? `too short at ${hz(be)}` : ''].filter(Boolean).join(' and ');
     const h = a.explanation.headline, verb = /^(Does|Meets)/.test(h) ? `${h.charAt(0).toLowerCase()}${h.slice(1)}` : `is ${h.charAt(0).toLowerCase()}${h.slice(1)}`;
     const goal = isNum(t.preferred) ? `the ${fmt.s(t.preferred)} target` : `the ${fmt.s(t.max)} limit`;
-    const out = [`Found: the room ${verb}${where ? `, ${where}` : ''} (average ${fmt.s(a.rt)} against ${goal}).`];
+    const out = [`Found: the room ${verb} (average ${fmt.s(a.rt)} against ${goal}).`];
     if (pr) {
-      const pv = pr.verdict, plain = pv ? soundsWords(pv.above.map(r => r.f), pv.below.map(r => r.f)) : '';
-      out.push(`With the plan: ${pr.items.length > 1 ? 'the treatment plan' : howMuch(M, pr.items[0])} would bring the average to about ${fmt.s(pr.predicted)}${M.predictedStatus === 'within' ? ', within the target' : plain ? `; ${plain}` : ''}. A model estimate, not a measurement.`);
+      const ps = M.predictedStatus;
+      out.push(`With the plan: ${pr.items.length > 1 ? 'the treatment plan' : howMuch(M, pr.items[0])} would bring the average to about ${fmt.s(pr.predicted)}${ps === 'within' ? ', within the target' : ps === 'above' ? ', still above the target' : ps === 'below' ? ', below the target' : ''}. A model estimate, not a measurement.`);
     }
     if (next) out.push(next);
     if (review) out.push(review);
@@ -244,6 +225,7 @@
 
   /* ---------- layout ---------- */
   function render(M, opts = {}) {
+    const EV = AM.services.evaluation;
     const doc = new AM.pdf.Doc({
       title: `Room Acoustic Measurement Report – ${M.room.name}`, author: M.brand.name, subject: 'Room acoustic measurement: RT60, target assessment and predicted treatment outcome',
       creator: `${M.brand.name} Acoustic Measurement`, producer: `${M.brand.name} report`, created: M.generatedAt, lang: M.lang,
@@ -360,53 +342,6 @@
       }
     }
 
-    /* RT60 per octave band: bars for each series, each band's limits shaded (limits: from the verdict's band rows; the
-       target range across every band without them), the preferred value dashed when the target has one */
-    function bandChart(x, y0, w, h, { series, target, bands, limits }) {
-      // legend first: as many rows as its items need within the chart's width
-      const items = [...series.map(s => ({ color: s.color, label: s.label })), ...(target ? [{ color: C.targetWash, label: limits ? 'Limits per band' : 'Target range' }, ...(isNum(target.preferred) ? [{ color: C.muted, label: 'Preferred', dash: true }] : [])] : [])];
-      const legend = [[]];
-      let rw = 0;
-      items.forEach(it => {
-        it.w = 10.5 + doc.textWidth(it.label, 6.4) + 8;
-        if (rw + it.w > w && legend[legend.length - 1].length) { legend.push([]); rw = 0; }
-        legend[legend.length - 1].push(it); rw += it.w;
-      });
-      legend.forEach((row, r) => {
-        let lx = x;
-        const ly = y0 + r * 10;
-        row.forEach(it => {
-          if (it.dash) doc.line(lx, ly + 5.5, lx + 9, ly + 5.5, { color: it.color, lw: 0.8, dash: [2, 2] }); else doc.rect(lx, ly + 2, 7, 7, { fill: it.color });
-          doc.text(lx + 10.5, ly + 8.2, it.label, { size: 6.4, color: C.muted });
-          lx += it.w;
-        });
-      });
-      const padL = 24, padB = 13, padT = 6 + legend.length * 10, px = x + padL, pw = w - padL - 4, py = y0 + padT, ph = h - padT - padB;
-      const vals = series.flatMap(s => s.values).filter(isNum).concat(target ? [target.max] : [], (limits || []).map(Lm => Lm && Lm.max).filter(isNum));
-      const vmax = Math.max(...vals, 0.1), step = [0.2, 0.5, 1, 2, 5, 10, 20].find(s => vmax / s <= 6) || 50, top = Math.max(step, Math.ceil(vmax / step + 0.25) * step);
-      const Y = v => py + ph - (v / top) * ph;
-      if (target) {
-        const gw0 = pw / bands.length;
-        if (limits) limits.forEach((Lm, i) => { if (Lm && isNum(Lm.max)) { const lo = isNum(Lm.min) ? Lm.min : 0; doc.rect(px + gw0 * i, Y(Lm.max), gw0, Y(lo) - Y(Lm.max), { fill: C.targetWash }); } });
-        else doc.rect(px, Y(target.max), pw, Y(isNum(target.min) ? target.min : 0) - Y(target.max), { fill: C.targetWash });
-        if (isNum(target.preferred)) doc.line(px, Y(target.preferred), px + pw, Y(target.preferred), { color: C.muted, lw: 0.7, dash: [2, 2] });
-      }
-      for (let v = 0; v <= top + 1e-9; v += step) {
-        doc.line(px, Y(v), px + pw, Y(v), { color: v === 0 ? C.line : C.soft, lw: v === 0 ? 0.7 : 0.4 });
-        doc.text(px - 3, Y(v) + 2.3, v.toFixed(step < 1 ? 1 : 0), { size: 6.3, color: C.faint, align: 'right' });
-      }
-      const gw = pw / bands.length, bw = Math.min(14, gw * 0.7 / series.length);
-      bands.forEach((f, i) => {
-        const cx = px + gw * i + gw / 2;
-        series.forEach((s, k) => {
-          const v = s.values[i], bx = cx - (bw * series.length) / 2 + k * bw;
-          if (isNum(v)) doc.rect(bx + 0.6, Y(v), bw - 1.2, Y(0) - Y(v), { fill: s.color });
-          else doc.text(bx + bw / 2, Y(0) - 2.5, s.missing || 'n/r', { size: 5.6, color: C.faint, align: 'center' });
-        });
-        doc.text(cx, y0 + h - 2, AM.util.fmt.hzShort(f), { size: 6.3, color: C.muted, align: 'center' });
-      });
-    }
-
     function notesList(items, title = 'Notes and warnings') {
       if (!items.length) return;
       const size = Z.small, lh = lineH(size), w = WD - 12;
@@ -471,11 +406,11 @@
       ? { label: `MEASURED RT60 · ${SHORT}`, value: avg.available ? fmt.s(avg.value) : 'Not available', sub: `${avg.available ? `Average of ${meas.positions.count} position${meas.positions.count > 1 ? 's' : ''}${avg.partial ? `, ${avg.n} of ${avg.total} bands` : ''}` : `${avg.missing.map(x => `${x.f} Hz`).join(', ')} not reliable`} · ${meas.positions.complete ? (meas.status === 'warning' ? 'valid, with warnings' : 'valid') : 'provisional'}`, color: C.ink }
       : { label: 'MEASURED RT60', value: 'Not measured', sub: 'No valid measurement in this project', color: C.ink });
     boxes.push(t ? (isNum(t.preferred)
-      ? { label: 'TARGET RT60 · PREFERRED', value: fmt.s(t.preferred), sub: `Range ${range(t)} · every band ${t.judged} judged`, color: C.muted, dash: true }
-      : { label: 'TARGET RT60 · UPPER LIMIT', value: fmt.s(t.max), sub: `At most this, at ${t.bands}; no lower limit`, color: C.muted, dash: true })
+      ? { label: 'TARGET RT60 · PREFERRED', value: fmt.s(t.preferred), sub: `Range ${range(t)} · average over ${t.bands}`, color: C.muted, dash: true }
+      : { label: 'TARGET RT60 · UPPER LIMIT', value: fmt.s(t.max), sub: `At most this, on average over ${t.bands}; no lower limit`, color: C.muted, dash: true })
       : { label: 'TARGET RT60', value: 'Not set', sub: M.noTarget ? 'No verified criteria for this room' : 'No target in this project', color: C.muted, dash: true });
     const st = a && a.available && STATUS[a.status];
-    boxes.push(st ? { label: 'VERDICT · BAND BY BAND', value: st.word, sub: a.verdict.failing.length ? `${fmt.list(a.verdict.failing.map(r => `${r.f} Hz`))} outside ${a.verdict.failing.length > 1 ? 'their' : 'its'} limits` : `Every band ${a.policy.judgedShort} within its limits${a.verdict.complete ? '' : ' (where measured)'}`, color: st.color }
+    boxes.push(st ? { label: 'VERDICT · ON THE AVERAGE', value: st.word, sub: a.verdict.dry && a.status === 'below' ? `Too dry: average ${fmt.s(a.verdict.dry.value)}, below ${fmt.s(a.verdict.dry.level)}` : `Average ${fmt.s(a.rt)}, ${a.status === 'within' ? 'within' : 'outside'} ${range(t)}`, color: st.color }
       : { label: 'VERDICT', value: 'Not available', sub: !meas ? 'Needs a valid measurement' : a ? `No result for ${SHORT}` : 'Needs a target RT60', color: C.muted });
     if (pr) boxes.push({ label: 'PREDICTED RT60 · MODEL ESTIMATE', value: fmt.s(pr.predicted), sub: [`Average ${SHORT}`, STATUS[M.predictedStatus] ? STATUS[M.predictedStatus].word : '', 'with the treatment plan'].filter(Boolean).join(' · '), color: C.predicted });
     else boxes.push({ label: 'TREATMENT', value: M.none ? 'None' : M.plan.items.length ? 'No prediction' : 'Not selected', sub: M.none ? (a && a.status === 'within' ? 'Not needed: within the target range' : 'Not recommended: below the target range') : M.plan.items.length ? 'The treatment plan is not complete' : 'No product chosen yet', color: C.acoustic });
@@ -516,13 +451,16 @@
       [['Occupancy · furnishing', `${isNum(rm.occupancy) ? `${rm.occupancy} people` : 'Occupancy not recorded'} · ${rec(rm.furnishing)}`],
         ...wallRows, ['Floor · ceiling', `${surf('floor')} · ${ceilText}`]],
     ]);
+    if (M.project.sample) block(L.l, WD, 'Sample project: started by Developer tools with a sample room. Check the room, its size and its surfaces before relying on this report.', { size: Z.small, color: C.warn });
+    // The app is made for rooms of 25–300 m³ and for the room types Room Setup offers; outside them it says so.
+    const SV = AM.demo.SCOPE_VOLUME, outVol = g && (g.V < SV.min || g.V > SV.max), outType = rm.type && !AM.demo.inScope(rm.industry, rm.type);
+    if (outVol || outType) block(L.l, WD, `${outVol ? `This room (${fmt.m3(g.V, 0)}) is ${g.V < SV.min ? 'smaller' : 'larger'} than the ${SV.min}–${SV.max} m³ the app is made for${g.V > SV.max ? '; a room this large needs calibrated measuring equipment' : '; in a room this small the low notes do not fade evenly'}. ` : ''}${outType ? 'Its room type is not one of the rooms the app is made for. ' : ''}Treat the results with care.`, { size: Z.small, color: C.warn, bold: true });
 
-    /* Every band on one row, as on the app's screens (src/ui/bands.tsx): its allowed range as a dashed box, the value as a
-       dot coloured by its status, and the value and status in words. With `from` (the measured value): now (black) and
-       after treatment (red), joined. The preferred value is the dashed line through the rows. */
+    /* The average on its allowed range: the range as a dashed box, the value as a dot coloured by the verdict, and the
+       value and verdict in words. With `from` (the measured value): now (black) and after treatment (red), joined. The
+       preferred value is the dashed line. Rows are AM.services.evaluation.meanRow's. */
     const WORD = { within: 'within range', above: 'above range', below: 'below range' };
-    const groupOf = f => (f <= 250 ? 'low sounds' : f >= 4000 ? 'high sounds' : 'voices');
-    function bandRows(rows, preferred) {
+    function rangeRows(rows, preferred) {
       const rh = 15, n = rows.length, lw = 78, vw = 132, x0 = L.l + lw, x1 = L.r - vw - 8, change = rows.some(r => isNum(r.from));
       const top = Math.max(0.5, ...rows.map(r => Math.max(r.rt || 0, r.max || 0, r.from || 0)), preferred || 0);
       const Mx = Math.ceil(top * 1.15 * 10) / 10, X = v => x0 + Math.max(0, Math.min(1, v / Mx)) * (x1 - x0);
@@ -531,9 +469,8 @@
       const yTop = y;
       rows.forEach((r, i) => {
         const cy = y + rh / 2, measured = isNum(r.rt) && r.status !== 'insufficient';
-        const st = measured && WORD[r.status] ? r.status : measured ? 'free' : 'none', col = st === 'above' ? C.critical : st === 'below' ? C.warn : C.ink;
-        doc.text(L.l, cy + 2.7, AM.util.fmt.hz(r.f), { size: Z.table, bold: true, color: C.ink });
-        doc.text(L.l + 38, cy + 2.5, groupOf(r.f), { size: 6.2, color: C.muted });
+        const st = measured && WORD[r.status] ? r.status : 'none', col = st === 'above' ? C.critical : st === 'below' ? C.warn : C.ink;
+        doc.text(L.l, cy + 2.7, r.label, { size: Z.table, bold: true, color: C.ink });
         doc.line(x0, cy, x1, cy, { color: C.soft, lw: 1.6 });
         if (isNum(r.max)) {
           const lo = isNum(r.min) ? r.min : 0, out = st === 'above' || st === 'below';
@@ -542,11 +479,11 @@
         if (change && isNum(r.from) && measured) doc.line(X(r.from), cy, X(r.rt), cy, { color: C.predicted, lw: 1.2 });
         if (isNum(r.from)) doc.circle(X(r.from), cy, 3.1, { fill: C.ink, stroke: C.white, lw: 0.8 });
         if (measured) doc.circle(X(r.rt), cy, 3.1, { fill: change ? C.predicted : col, stroke: C.white, lw: 0.8 });
-        const word = r.note || (measured ? (st === 'free' ? 'no limit here' : WORD[st]) : 'not measured');
+        const word = measured ? (isNum(r.dry) && r.rt < r.dry ? 'too dry' : WORD[st] || '') : 'not measured';
         if (measured) {
           const val = `${isNum(r.from) ? `${r.from.toFixed(2)} → ` : ''}${fmt.s(r.rt)}`;
           doc.text(x1 + 10, cy + 2.7, val, { size: Z.table, bold: true, color: C.ink });
-          doc.text(x1 + 10 + doc.textWidth(val, Z.table, true) + 5, cy + 2.7, word, { size: Z.small, bold: st === 'above' || st === 'below', color: st === 'free' ? C.muted : col });
+          doc.text(x1 + 10 + doc.textWidth(val, Z.table, true) + 5, cy + 2.7, word, { size: Z.small, bold: st === 'above' || st === 'below', color: col });
         } else doc.text(x1 + 10, cy + 2.7, isNum(r.from) ? `${fmt.s(r.from)} now · ${word}` : word, { size: Z.small, color: C.muted });
         y += rh;
         if (i < n - 1) doc.line(L.l, y, L.r, y, { color: C.soft, lw: 0.4 });
@@ -574,6 +511,9 @@
       if (!meas) return;
       const mm = meas.meta, nc = mm.noiseCheck, plan = mm.plan || {}, used = meas.room.positions.map(x => x.id);
       const small = { size: Z.small, color: C.ink2 };
+      const inMean = meas.summary.included.map(b => b.f);
+      block(L.l, WD, `RT60 at each pitch: ${meas.bands.map(b => `${fmt.hz(b.f)} ${isNum(b.rt60) ? fmt.s(b.rt60) : 'not measured'}`).join(' · ')}.${meas.summary.available ? ` The average is over ${fmt.hzList(inMean)}; only the average is compared with the target.` : ''}`, small);
+      y += 2;
       if (used.length > 1) {
         const per = meas.bands.map(b => `${fmt.hz(b.f)} ${b.values.map(v => (v.rt60 != null ? fmt.s(v.rt60) : '—')).join(' / ')}`).join(' · ');
         const spread = Math.max(...meas.bands.map(b => (b.spread != null ? b.spread : 0)));
@@ -586,7 +526,7 @@
       const sweepText = mixed
         ? `by position: ${takes.map(x => `${x.id} ${x.sweep} s in a ${x.total} s take`).join(', ')}`
         : `${plan.count > 1 ? `${plan.count} × ` : ''}${plan.seconds} s${plan.total && !(plan.count > 1) ? ` in a ${Math.round(plan.total)} s take` : ''}`;
-      block(L.l, WD, `Device: microphone ${mm.deviceLabel || 'not reported'} · ${plan.f1 ? `sine sweep ${plan.f1} Hz–${(plan.f2 / 1000).toFixed(plan.f2 % 1000 ? 1 : 0)} kHz, ${sweepText}, level ${AM.ui.levelDb(plan.levelDb)}` : 'test signal not recorded'} · background ${nc && isNum(nc.bandLeqDbfs) ? `${fmt.dbfs(nc.bandLeqDbfs)} (RT60 bands)` : nc && isNum(nc.leqDbfs) ? `${fmt.dbfs(nc.leqDbfs)} (all frequencies)` : 'not measured'} · ${meas.f} Hz: ${meas.headline.method || '—'}, ${meas.headline.quality}, ${meas.headline.confidence.toLowerCase()} confidence (the reference band, where a take's validity is decided).`, small);
+      block(L.l, WD, `Device: microphone ${mm.deviceLabel || 'not reported'} · ${plan.f1 ? `sine sweep ${plan.f1} Hz–${(plan.f2 / 1000).toFixed(plan.f2 % 1000 ? 1 : 0)} kHz, ${sweepText}, level ${AM.ui.levelDb(plan.levelDb)}` : 'test signal not recorded'} · background ${nc && isNum(nc.bandLeqDbfs) ? `${fmt.dbfs(nc.bandLeqDbfs)} (RT60 bands)` : nc && isNum(nc.leqDbfs) ? `${fmt.dbfs(nc.leqDbfs)} (all frequencies)` : 'not measured'} · ${meas.f} Hz: ${meas.headline.method || '—'}, ${meas.headline.quality}, ${meas.headline.confidence.toLowerCase()} confidence (the reference band).`, small);
       if (a || (t && t.record && t.source !== 'custom')) { y += 2; block(L.l, WD, `${a ? `How the room is judged: ${String(a.policy.brief).replace(/\.$/, '')}.` : ''}${t && t.record && t.source !== 'custom' ? ` Target condition: ${String(t.record.condition).replace(/\.$/, '')}.` : ''}`.trim(), small); }
       y += 3;
     }
@@ -597,46 +537,45 @@
       kv([[['RT60', 'Not measured', { bold: true }], ['Reason', M.missing]]]);
       block(L.l, WD, 'No RT60 is reported, and no assessment or prediction is made, until the project has a valid measurement.', { size: Z.small, color: C.muted });
     } else {
-      const mm = meas.meta, lv = mm.levels || {}, nc = mm.noiseCheck, av = meas.average, sv = meas.summary, P = meas.positions;
+      const mm = meas.meta, lv = mm.levels || {}, nc = mm.noiseCheck, sv = meas.summary, P = meas.positions;
       const quiet = nc ? ({ valid: 'Quiet enough', warning: 'Quiet enough, measured with care', unassessed: 'Not assessed (no signal)' }[nc.status] || nc.status) : 'Not measured';
       kv([
         [['Positions', `${meas.room.positions.map(x => x.id).join(', ')}${P.complete ? '' : ` · ${P.count} of ${P.required}: provisional`} · latest take ${when(meas.takenAt)}`, { bold: true, color: P.complete ? C.ink : C.warn }],
           ['Measuring device', `${meas.deviceKind || 'This device'}: built-in speaker and microphone`],
           // As the take recorded it: each feature reported off, on, or not reported (unknown, never shown as off).
           ['Browser processing', processingOf(mm)]],
-        [[`Average ${meas.policy.short}`, sv.available ? `${fmt.s(sv.value)}${sv.partial ? ` (${sv.n} of ${sv.total} bands, ${sv.missing.map(x => `${x.f} Hz`).join(', ')} not measured)` : ''}` : `Not available: ${sv.missing.map(x => `${x.f} Hz`).join(', ')} not reliable`, { bold: true }],
-          ['Average RT60, all bands', av.available ? `${fmt.s(av.value)} (${av.partial ? `${av.n} of ${av.total} bands, ${av.missing.map(x => `${x.f} Hz`).join(', ')} not measured` : AM.services.rt60Average.SHORT})` : `Not available: ${av.missing.map(x => `${x.f} Hz`).join(', ')} not reliable`],
+        [['Average RT60', sv.available ? `${fmt.s(sv.value)} over ${fmt.hzList(sv.included.map(b => b.f))}${sv.missing.length ? ` (${sv.missing.map(x => `${x.f} Hz`).join(', ')} could not be measured, left out)` : ''}` : `Not available: ${sv.reason}`, { bold: true }],
           ['Background noise', `${quiet}${isNum(lv.snrDb) ? ` · test signal ${lv.snrDb.toFixed(0)} dB above it` : ''}`]],
       ], { labelW: 90 });
-      bandRows(meas.bands.map(b => {
-        const s = a && a.available ? a.bands.find(x => x.f === b.f) : null;
-        return { f: b.f, rt: b.rt60, min: s ? s.min : null, max: s ? s.max : null, status: b.rt60 == null ? 'insufficient' : s ? s.status : null, note: b.rt60 != null && !s ? 'measured' : null };
-      }), t && isNum(t.preferred) && a && a.available ? t.preferred : null);
+      if (a && a.available) rangeRows([Object.assign(EV.meanRow(a.rt, t, a.policy, a.status), { dry: a.verdict.dry && a.status === 'below' ? a.verdict.dry.level : null })], isNum(t.preferred) ? t.preferred : null);
       notesList(mergeNotes(meas.notes), 'Notes');
     }
 
     // 3 Target and assessment. A DIN 18041 target is for the room in use: its verdict is a guide (target.js isDin).
     const din = AM.services.target.isDin(t), vNote = AM.services.target.verdictNote(t);
-    const fitRec = t && t.source !== 'custom' && t.record ? AM.services.target.recommend(M.room) : null, fit = fitRec && fitRec.fit ? ' · the room type is not named in the reference: applied by its use' : '';
+    const fitRec = t && t.source !== 'custom' && t.record ? AM.services.target.recommend(M.room) : null, src = fitRec ? fitRec.reference : null, fit = fitRec && fitRec.fit ? ' · the room type is not named in the reference: applied by its use' : '';
     heading(3, 'Target and assessment', { text: 'TARGET', color: C.muted }, 60);
     if (!t) {
       kv([[['Target RT60', 'Not set', { bold: true }]]]);
       block(L.l, WD, `${M.noTarget ? `${M.noTarget} ` : 'No target is set in this project. '}The measurement is not assessed.`, { size: Z.small, color: C.muted });
     } else {
       const basis = `${t.basis || (t.source === 'custom' ? 'Set by the user' : 'Recommended from the room type and use')}${t.note ? ` · source: ${t.note}` : ''}`;
-      const left = [['Target RT60', isNum(t.preferred) ? `${fmt.s(t.preferred)} preferred · range ${range(t)}` : `Upper limit: ${range(t)}`, { bold: true }], ['Standard', `${basis}${fit}`]];
-      const hzOf = rs => fmt.list(rs.map(r => `${r.f} Hz`));
-      const ab = a && a.available ? a.verdict.failing.filter(r => r.status === 'above') : [], be = a && a.available ? a.verdict.failing.filter(r => r.status === 'below') : [];
+      const left = [['Target RT60', isNum(t.preferred) ? `${fmt.s(t.preferred)} preferred · range ${range(t)}` : `Upper limit: ${range(t)}`, { bold: true }], [src && src.kind ? 'Source' : 'Standard', `${basis}${fit}`],
+        ...(fitRec && fitRec.trust ? [['Trust in the target', `${fitRec.trust.level}. ${fitRec.trust.why}`]] : [])];
       const right = a && !a.available ? [['Verdict', `Not assessed: ${a.reason}`, { bold: true }]]
         : a ? [
-          ['Verdict', `${a.explanation.headline}${a.verdict.complete ? '' : ' (not every band measured)'}`, { bold: true, color: STATUS[a.status].color }],
-          ...(ab.length ? [['Too long at', hzOf(ab)]] : []), ...(be.length ? [['Too short at', hzOf(be)]] : []),
-          ...(!ab.length && !be.length ? [['Outside the limits', 'No judged band']] : []),
-          ...(a.warnings.length ? [['Band warnings', a.warnings.map(r => `${r.f} Hz ${fmt.s(r.rt)} (own limit ${range(r)})`).join(', ')]] : []),
+          ['Verdict', a.explanation.headline, { bold: true, color: STATUS[a.status].color }],
+          ['Judged on', `The average, ${fmt.s(a.rt)}`],
+          ...(a.verdict.dry ? [['Too dry', `Average ${fmt.s(a.verdict.dry.value)}, below ${fmt.s(a.verdict.dry.level)} (the app's own check)`]] : []),
         ] : [['Verdict', 'Not available: needs a valid measurement', { bold: true }]];
       kv([left, right]);
-      if (a && a.available) { y += 2; block(L.l, WD, `${explanation(a.status)}${a.verdict.masked ? ' The average alone is inside the range, but every judged band has to be.' : ''}`, { size: Z.body, color: C.ink2 }); }
-      if (a && a.available && vNote) { y += 1; block(L.l, WD, vNote, { size: Z.small, color: C.muted }); }
+      if (a && a.available) { y += 2; block(L.l, WD, explanation(a.status, a), { size: Z.body, color: C.ink2 }); }
+      // The source in full, with its address (AM.services.reference); then, for a source that is not a standard, what it is.
+      const from = fitRec ? AM.services.reference.source(fitRec) : null;
+      if (from) { y += 1; block(L.l, WD, `Source of the target: ${from.full}${from.where ? `, ${from.where}` : ''}.${from.url ? ` ${from.url}` : ''}`, { size: Z.small, color: C.muted }); }
+      if (t.source !== 'custom' && t.record && t.record.about) { y += 1; block(L.l, WD, t.record.about, { size: Z.small, color: C.muted }); }
+      // (A guide value has said so in the line above.)
+      if (a && a.available && vNote && !(t.record && t.record.guide)) { y += 1; block(L.l, WD, vNote, { size: Z.small, color: C.muted }); }
     }
 
     const hasPage2 = !!(pr || M.plan.items.length);
@@ -677,18 +616,12 @@
       if (!pr) {
         kv([[['Predicted RT60', 'Not available', { bold: true }], ['Reason', M.planProblem || 'The prediction needs a valid measurement and a complete treatment plan.']]]);
       } else {
-        const ps = M.predictedStatus, pv = pr.verdict, plain = pv ? soundsWords(pv.above.map(r => r.f), pv.below.map(r => r.f)) : '';
+        const ps = M.predictedStatus, pv = pr.verdict, off = pv ? EV.outside(pv, t, true) : '';
         kv([[
-          [`RT60, average ${pr.policy.short}`, `Measured ${fmt.s(pr.measured)}  →  predicted ${fmt.s(pr.predicted)} (${fmt.signedS(pr.predicted - pr.measured)})`, { bold: true, color: C.predicted }],
-          ...(t ? [['Predicted verdict', `${STATUS[ps] ? STATUS[ps].long : '—'}${ps === 'within' ? (pv && pv.complete === false ? ` where measured (${pv.missing.map(f => `${f} Hz`).join(', ')} could not be measured)` : ' in every band judged') : plain ? `: ${plain}` : ''}`, { bold: true, color: STATUS[ps] ? STATUS[ps].color : C.ink }]] : []),
+          ['Average RT60', `Measured ${fmt.s(pr.measured)}  →  predicted ${fmt.s(pr.predicted)} (${fmt.signedS(pr.predicted - pr.measured)})`, { bold: true, color: C.predicted }],
+          ...(t ? [['Predicted verdict', `${STATUS[ps] ? STATUS[ps].long : '—'}${off ? `: ${off}` : ''}`, { bold: true, color: STATUS[ps] ? STATUS[ps].color : C.ink }]] : []),
         ]], { labelW: 120 });
-        bandRows(pr.bands.map(b => {
-          const row = (pr.verdictRows || []).find(r => r.f === b.f), vr = row || {}, lim = { f: b.f, min: isNum(vr.min) ? vr.min : null, max: isNum(vr.max) ? vr.max : null };
-          if (!isNum(b.measured)) return Object.assign(lim, { rt: null, status: 'insufficient' });
-          if (!isNum(b.predicted) || b.missingAlpha || b.coveredExceedsMeasured) return Object.assign(lim, { rt: null, from: b.measured, status: 'insufficient', note: b.missingAlpha ? 'no tested α here' : 'finish values do not fit' });
-          // The band's own verdict row (null: no limit there); a band without one is judged against the target itself.
-          return Object.assign(lim, { rt: b.predicted, from: b.measured, status: row ? row.status : t ? AM.acoustics.classify(b.predicted, t) : null });
-        }), t && isNum(t.preferred) ? t.preferred : null);
+        if (t && pv && pv.available) rangeRows([EV.meanRow(pr.predicted, t, pr.policy, pv.status, pr.measured)], isNum(t.preferred) ? t.preferred : null);
       }
 
       heading(6, 'Summary and next steps', { text: 'RECOMMENDATION', color: C.acoustic }, 40);
@@ -734,7 +667,8 @@
           ...pr.items.map((it, k) => {
             const al = it.alpha[f], x = h.items[k], add = x.addedA;
             // The covered finish's α is subtracted where Room Setup says what it is (no surface counted twice).
-            const fac = x.coveredKnown ? '(α − finish α)' : 'α', fv = x.coveredKnown ? `(${al.toFixed(2)} − ${String(+x.coveredAlpha.toFixed(4))})` : al.toFixed(2);
+            // Not set there: the room's own mean α at this band (prediction.js).
+            const sub = x.coveredKnown || x.coveredEstimated, fac = x.coveredKnown ? '(α − finish α)' : x.coveredEstimated ? '(α − room mean α)' : 'α', fv = sub ? `(${al.toFixed(2)} − ${String(+x.coveredAlpha.toFixed(4))})` : al.toFixed(2);
             return it.mode === 'units'
               ? [`Added by #${it.no}`, `ΔA${it.no} = panels × panel area × ${fac}(${f} Hz)`, `${it.quantity} × ${String(+it.size.areaM2.toFixed(4))} × ${fv} = ${m2(add)} m²`]
               : [`Added by #${it.no}`, `ΔA${it.no} = area × ${fac}(${f} Hz)`, `${String(+it.areaM2.toFixed(4))} × ${fv} = ${m2(add)} m²`];
@@ -748,12 +682,12 @@
         y += 5;
         y += table(L.l, y, ccols, crow, csz);
         y += 3;
-        block(L.l, WD, `Inputs as stored; results rounded to 0.01 m² Sabine and the total is the sum of the values shown. RT60 as the app calculated it, unrounded. Every band is calculated the same way; the predicted average over ${pr.policy.short} is their mean: (${pr.average.included.map(b => b.rt60.toFixed(3)).join(' + ')}) ÷ ${pr.average.n} = ${fmt.s(pr.predicted)}. The predicted verdict judges each band on its own.`, { size: Z.small, color: C.muted });
+        block(L.l, WD, `Inputs as stored; results rounded to 0.01 m² Sabine and the total is the sum of the values shown. RT60 as the app calculated it, unrounded. Every band is calculated the same way; the predicted average over ${pr.policy.short} is their mean: (${pr.average.included.map(b => b.rt60.toFixed(3)).join(' + ')}) ÷ ${pr.average.n} = ${fmt.s(pr.predicted)}. The predicted verdict judges that average.`, { size: Z.small, color: C.muted });
       }
       y += 3;
       bullets([
         ...(pr ? [
-          `The model: RT60 = 0.161 × V ÷ A, starting from the measured room. The measured RT60 gives the room's equivalent absorption A0 = 0.161 × V ÷ RT60 (the relation ISO 354 uses), which includes furniture, people and air absorption; each product adds its area × its octave-band α (mean of its tested one-third-octave values, at most 1.00), band by band, less the absorption of the finish it covers where Room Setup says what that is (finish α from published or manufacturer data for the chosen material).${pr.items.some((it, k) => pr.headline && !pr.headline.items[k].coveredKnown) ? ' For a product whose covered finish is not set, that finish is not subtracted, which can overstate the effect a little.' : ''} The model assumes an even (diffuse) sound field and that the measured RT60 represents the room. A band without a tested α or a reliable measured value gets no prediction. The room's own RT60 is measured, never estimated from its surfaces.`,
+          `The model: RT60 = 0.161 × V ÷ A, starting from the measured room. The measured RT60 gives the room's equivalent absorption A0 = 0.161 × V ÷ RT60 (the relation ISO 354 uses), which includes furniture, people and air absorption; each product adds its area × its octave-band α (mean of its tested one-third-octave values, at most 1.00), band by band, less the absorption of the finish it covers where Room Setup says what that is (finish α from published or manufacturer data for the chosen material).${pr.items.some((it, k) => pr.headline && !pr.headline.items[k].coveredKnown) ? ' For a product whose covered finish is not set, that finish is taken to absorb as much as the room does on average (its measured absorption ÷ its surface, at each band).' : ''} The model assumes an even (diffuse) sound field and that the measured RT60 represents the room. A band without a tested α or a reliable measured value gets no prediction. The room's own RT60 is measured, never estimated from its surfaces.`,
           ...(pr.checks || []).map(c => c.text),
         ] : []),
         limitsMeasurement,

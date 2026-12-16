@@ -137,8 +137,10 @@ inventory of the room is needed and nothing is left out. The products' α come f
 
 **No surface counted twice.** The finish a product covers is already part of A0, so its absorption is replaced:
 α_covered is the area-weighted α of the finish on the surfaces the product is placed on (`surfaces.coveredBy`); openings
-and an existing covering are not available to cover. Where the surfaces there are not described, ΔA = S·α_product and
-the prediction says the covered finish is not known (the effect is then overstated by S·α_covered). The surfaces enter
+and an existing covering are not available to cover. Where the surfaces there are not described, the covered finish is
+taken to absorb as the room does on average at that band, α_covered = A0 ÷ S (the room's own measured mean coefficient,
+at most 1), and the prediction says so; counting it as absorbing nothing would overstate the effect. Only without the
+room's surface S (never in the app) is ΔA = S·α_product, marked as not known. The surfaces enter
 the prediction only this way: a product on the ceiling gives the same result whatever the walls are made of (tested).
 
 **Missing information.** A band without a reliable measured value, or where a product has no tested α, gets no

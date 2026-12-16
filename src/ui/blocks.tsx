@@ -1,100 +1,25 @@
-/* Larger pieces shared by several screens: the average summary under a band table, the plain-language views of the
-   measured room (low sounds, voices, high sounds), saved projects (Home, Measurement History), the background-noise
-   result and live level meter. Every figure comes from the project or AM.live; nothing here makes one up. */
+/* Larger pieces shared by several screens: how the average is worked out, saved projects (Home, Measurement History), the
+   background-noise result and live level meter. Every figure comes from the project or AM.live; nothing here makes one up. */
 import type { ReactNode } from 'react';
 import { am, cx, fmt, S, ui } from '../lib';
-import type { Average, SoundGroup, Summary, Project } from '../am';
+import type { Average, Summary, Project } from '../am';
 import { Btn, Icon, Kv, KvNote, More, Note, Pill, Spin, TableWrap, type KvRow } from './kit';
 
-/* ---------- the headline average under a band table (AM.services.rt60Average) ---------- */
+/* ---------- how the average under a band table is worked out (AM.services.rt60Average) ---------- */
 export function AverageSummary({ avg }: { avg: Average }) {
   const RA = am.services.rt60Average, inc = avg.included;
-  const short = (r: string) => String(r || '').split(':')[0].toLowerCase();
-  const others = avg.excluded.map(b => fmt.hz(b.f)).join(', ');
   return (
     <div className="avg-sum" data-watch="avg-summary">
       <div className="avg-h">
-        <span className="label">{RA.LABEL}</span>
+        <span className="label">Average RT60</span>
         {avg.available && avg.value != null
           ? <><span className="avg-v">{avg.value.toFixed(2)}<small>s</small></span><span className="small muted">{`mean of ${inc.map(b => fmt.hz(b.f)).join(', ')}`}</span></>
           : <span className="avg-v is-empty">Unavailable</span>}
       </div>
       {avg.available && avg.value != null
-        ? <p className="small avg-calc">{`(${inc.map(b => b.rt60.toFixed(3)).join(' + ')}) ÷ ${avg.n} = ${avg.value.toFixed(3)} s${others ? ` · not part of the average: ${others}` : ''}${avg.partial ? ` · left out, not measured reliably: ${avg.missing.map(m => fmt.hz(m.f)).join(', ')}` : ''}`}</p>
-        : <p className="small">{avg.missing.length && avg.missing[0].reason !== 'Take not valid'
-          ? `Required band${avg.missing.length > 1 ? 's' : ''} without a reliable value: ${avg.missing.map(m => `${fmt.hz(m.f)} (${short(m.reason)})`).join(', ')}. The reason for each is listed with the band table.`
-          : avg.reason || ''}</p>}
+        ? <p className="small avg-calc">{`(${inc.map(b => b.rt60.toFixed(3)).join(' + ')}) ÷ ${avg.n} = ${avg.value.toFixed(3)} s${avg.missing.length ? ` · left out, not measured reliably: ${avg.missing.map(m => fmt.hz(m.f)).join(', ')}` : ''}`}</p>
+        : <p className="small">{avg.reason || ''}</p>}
       <p className="small muted">{RA.METHOD}</p>
-    </div>
-  );
-}
-
-/* ---------- plain-language views (AM.derive.soundGroups) ---------- */
-/** How long sound rings, per group: the value, an everyday example, and whether it was measured clearly. */
-export function SoundTiles({ groups }: { groups: SoundGroup[] }) {
-  return (
-    <div className="sound-tiles">
-      {groups.map(g => {
-        const note = !g.missing.length ? 'Measured clearly' : g.value == null ? 'Could not be measured' : g.id === 'low' && g.missing.includes(125) ? 'Lowest sounds not measured' : 'Part of it not measured';
-        return (
-          <div className={cx('sound-tile', g.id === 'voices' && 'is-main')} key={g.id}>
-            <div className="st-h"><span className="st-k"><Icon name={g.icon} size={15} sw={2} />{g.label}</span>{g.id === 'voices' ? <span className="st-tag">Most important</span> : null}</div>
-            <div className="st-eg">{g.example}</div>
-            <div className="st-v">{g.value != null ? <>{g.value.toFixed(2)}<small>s</small></> : '—'}</div>
-            <div className={cx('st-note', g.missing.length > 0 && 'is-warn')}>{note}</div>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-const SOUND_STATUS: Record<string, [string, string, string?]> = { above: ['warn', 'Too echoey', 'arrowUp'], within: ['good', 'Just right', 'check'], below: ['warn', 'Too dull', 'arrowDn'], none: ['neutral', 'No target here'] };
-export function SoundStatus({ status }: { status: SoundGroup['status'] }) {
-  const x = status ? SOUND_STATUS[status] : null;
-  return x ? <Pill tone={x[0]} text={x[1]} icon={x[2]} /> : <Pill tone="neutral" text="Not measured" />;
-}
-/** Each group against the target range, on its own strip: too dull, just right or too echoey. */
-export function SoundStrips({ groups, t }: { groups: SoundGroup[]; t: { min: number | null; max: number } }) {
-  // An upper-limit target has no lower limit: nothing is "too dull" against it.
-  const lo = t.min != null ? t.min : 0, goal = t.min != null ? `${t.min.toFixed(2)}–${fmt.s(t.max)}` : `at most ${fmt.s(t.max)}`;
-  const top = Math.max(t.max * 1.6, ...groups.map(g => (g.value || 0) * 1.12));
-  const at = (v: number) => `${(Math.max(0, Math.min(1, v / top)) * 100).toFixed(1)}%`;
-  const mid = (a: number, b: number) => `${((a + b) / 2 / top * 100).toFixed(1)}%`;
-  return (
-    <div className="sound-strips">
-      <div className="ss-row ss-head"><span /><div className="ss-scale">{t.min != null ? <span style={{ left: mid(0, lo) }}>Too dull</span> : null}<span style={{ left: mid(lo, t.max) }}>Just right</span><span style={{ left: mid(t.max, top) }}>Too echoey</span></div><span /></div>
-      {groups.map(g => (
-        <div className={cx('ss-row', g.id === 'voices' && 'is-main')} key={g.id}>
-          <span className="ss-k">{g.label}</span>
-          <div className="ss-strip" title={`${g.label}: ${g.value != null ? fmt.s(g.value) : 'not measured'}; goal ${goal}`}>
-            <i className="ss-z is-off" style={{ left: 0, width: at(lo) }} />
-            <i className="ss-z is-ok" style={{ left: at(lo), width: `calc(${at(t.max)} - ${at(lo)})` }} />
-            <i className="ss-z is-off" style={{ left: at(t.max), right: 0 }} />
-            {g.value != null ? <b className="ss-dot" style={{ left: at(g.value) }} /> : null}
-          </div>
-          <span className="ss-s"><SoundStatus status={g.status} /></span>
-        </div>
-      ))}
-      <p className="small muted">{`Goal ${goal} for this room.`}</p>
-    </div>
-  );
-}
-/** Can the measurement be trusted? One line per group. */
-export function MeasureCheck({ groups }: { groups: SoundGroup[] }) {
-  const missed = groups.filter(g => g.missing.length), voices = groups.find(g => g.id === 'voices');
-  const verdict = !missed.length ? <Pill tone="good" text="Measured clearly" icon="seal" />
-    : voices && voices.missing.length ? <Pill tone="warn" text="Measure again" icon="alert" /> : <Pill tone="good" text="Mostly measured clearly" icon="seal" />;
-  return (
-    <div className="measure-check">
-      <div>{verdict}</div>
-      <ul>
-        {groups.map(g => {
-          if (!g.missing.length) return <li className="mc-ok" key={g.id}><Icon name="check" size={16} sw={2.4} /><div>{`${g.label} measured clearly`}{g.id === 'voices' ? <small>The part that matters most for meetings and talks</small> : null}</div></li>;
-          const what = g.value == null ? `${g.label} could not be measured` : g.id === 'low' && g.missing.includes(125) ? 'The lowest sounds could not be measured' : `Part of the ${g.label.toLowerCase()} could not be measured`;
-          return <li className="mc-warn" key={g.id}><Icon name="alert" size={16} sw={2.2} /><div>{what}<small>Not enough test sound reached the microphone above the background noise there. Keep the room quiet, turn the volume up, and measure again.</small></div></li>;
-        })}
-      </ul>
     </div>
   );
 }
@@ -119,7 +44,7 @@ export function ProjectCard({ s, activeId }: { s: Summary; activeId?: string | n
   const open = s.id === activeId, t = s.treatment;
   const room = [[s.industry, s.type].filter(Boolean).join(' · ') || 'Room not described yet', s.geometry ? fmt.m3(s.geometry.V) : ''].filter(Boolean).join(' · ');
   const stat = (k: string, v: string, c = '') => <div className={cx('pc-stat', c)} key={k}><span className="pc-k">{k}</span><span className="pc-v">{v}</span></div>;
-  // The status is the verdict (every judged band against the target); the figure is the average over those bands.
+  // The status is the verdict and the figure what it is about: the room's average against the target.
   // A room measured at fewer positions than it needs has no verdict yet (Assessment calls it provisional).
   const result = s.status ? <Pill tone={RESULT[s.status][0]} text={RESULT[s.status][1]} />
     : s.provisional ? <Pill tone="neutral" text={s.positions < s.positionsRequired ? `Provisional · ${s.positions} of ${s.positionsRequired} positions` : 'Provisional'} icon="pin" />
@@ -131,7 +56,7 @@ export function ProjectCard({ s, activeId }: { s: Summary; activeId?: string | n
   return (
     <article className={cx('pcard', s.pinned && 'is-pinned', open && 'is-open')} aria-label={s.name}>
       <header className="pc-h">
-        <div className="pc-title"><button type="button" className="pc-name" data-action="openProject" data-value={s.id}>{s.name}</button>{open ? <Pill tone="neutral" text="Open now" /> : null}</div>
+        <div className="pc-title"><button type="button" className="pc-name" data-action="openProject" data-value={s.id}>{s.name}</button>{s.kind === 'demo' ? <Pill tone="warn" text="Sample" /> : null}{open ? <Pill tone="neutral" text="Open now" /> : null}</div>
         <span className="pc-tools">
           <DeleteButton s={s} at="pc" />
           <button type="button" className="pin-btn" id={`pc-pin-${s.id}`} data-action="togglePin" data-value={s.id} aria-pressed={s.pinned} aria-label={`Pin ${s.name}`} title={s.pinned ? 'Unpin project' : 'Pin project'}><Icon name="pushpin" size={17} sw={2} /></button>

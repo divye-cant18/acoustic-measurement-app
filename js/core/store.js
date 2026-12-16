@@ -126,12 +126,21 @@
      with the room as saved. When no verified criterion applies any more, its values are kept apart (target.earlier) and
      never used: the project has no target until a supported category or the project's own target is chosen. A target
      the user set in an earlier version stays theirs; where no criterion applies, its earlier basis is kept as its source.
+     One entered while the app had no criterion for the room, which has one now (homes and hotel rooms, December 2026),
+     is kept too; since it is now checked the way that source checks it, a note says so and the steps are reviewed.
      The finished steps that relied on a changed target are marked for review, and targetNote says what happened. */
   function migrateTarget(p) {
     const TS = AM.services.target, stage = W.get('target'), t = p.target;
     if (!t || !stage || !stage.sync) return;
     const rec = TS.recommend(p.room);
+    const FLAG = () => p.review.push(...['target', 'assessment', 'treatment', 'prediction', 'final'].filter(id => p.completed.includes(id) && !p.review.includes(id)));
     if (t.source === 'custom') {
+      const entered = /no verified criterion applies/.test(t.basis || '') || /^Set in an earlier version/.test(t.note || '');
+      if (rec && entered && stage.sync(p)) {
+        const pol = AM.services.evaluation.policyFor(p.room, p.target);
+        p.targetNote = `The app now has ${rec.guide ? 'a guide value' : 'a published target'} for this room: ${TS.fullText(rec)}, ${rec.basisLabel}. The project's own target is kept. It is now compared with the average over ${pol.short}.`;
+        FLAG();
+      }
       if (!rec && !t.note && t.basis) t.note = `Set in an earlier version of the app (${t.basis})`;
       return;
     }
@@ -144,10 +153,9 @@
       p.target = Object.assign({}, now, { earlier: old });
       p.targetNote = `The target saved with this project (${old.basis || 'an earlier recommendation'}: ${typeof old.preferred === 'number' ? old.preferred.toFixed(2) : '—'} s) ${['outside', 'needs-input'].includes(TS.availability(p.room).status) ? `no longer applies to this room: ${TS.availability(p.room).message} It is kept for the record but no longer used.` : 'came from a criterion that is not verified for this room. It is kept for the record but no longer used: choose a supported room category, or set the project\'s own target with its source.'}`;
     } else {
-      p.targetNote = `The recommended target was updated to the verified criterion (${now.basis}): it was ${typeof old.preferred === 'number' ? `${old.preferred.toFixed(2)} s (${old.min != null ? old.min.toFixed(2) : '—'}–${old.max != null ? old.max.toFixed(2) : '—'} s)` : 'different'}.`;
+      p.targetNote = `The recommended target was updated to the source now used for this room (${now.basis}): it was ${typeof old.preferred === 'number' ? `${old.preferred.toFixed(2)} s (${old.min != null ? old.min.toFixed(2) : '—'}–${old.max != null ? old.max.toFixed(2) : '—'} s)` : 'different'}.`;
     }
-    const flag = ['target', 'assessment', 'treatment', 'prediction', 'final'].filter(id => p.completed.includes(id) && !p.review.includes(id));
-    p.review.push(...flag);
+    FLAG();
   }
 
   /* RT60 is reported from T20 since 20 October 2026 (services/processing.js); before, from T30 where 45 dB of decay was
@@ -191,8 +199,8 @@
     p.measurement = Object.assign({ recording: null, failed: null, retry: null }, p.measurement);
     p.processing = Object.assign({ result: null, attempt: null, history: [] }, p.processing);
     /* Projects measured before positions were kept (app 2026.10.16): the current take is the only valid result, at its
-       own position. The room now needs at least two positions (AM.services.spatial) and is judged band by band over the
-       bands its target's criterion sets (AM.services.evaluation), so finished steps that show the result are marked for
+       own position. The room now needs at least two positions (AM.services.spatial) and is judged on its average
+       over the bands its target's criterion sets (AM.services.evaluation), so finished steps that show the result are marked for
        review and the Measure step says why. Nothing measured is removed. */
     if (!p.processing.positions) {
       const cur = p.processing.result;
@@ -201,7 +209,7 @@
         p.processing.positions[(cur.meta && cur.meta.position) || 'P1'] = cur;
         const flag = ['results', 'assessment'].filter(id => p.completed.includes(id) && !p.review.includes(id));
         p.review.push(...flag);
-        p.legacyNote = 'This project was measured at one position. Rooms are now measured at two or more positions and judged band by band over the bands their target standard sets. Measure a second position to complete it; the steps that show the result are marked for review.';
+        p.legacyNote = 'This project was measured at one position. Rooms are now measured at two or more positions and judged on their average RT60. Measure a second position to complete it; the steps that show the result are marked for review.';
       }
     }
     const rec = p.measurement.recording, res = p.processing.result;
@@ -399,7 +407,8 @@
     if (!src) return;
     leaveCurrent();
     const copy = o => JSON.parse(JSON.stringify(o));
-    const p = AM.demo.newProject('new');
+    // A sample project's follow-up stays a sample project, so its sample room is never taken for a real one.
+    const p = AM.demo.newProject(src.kind === 'demo' ? 'demo' : 'new');
     p.room = Object.assign(copy(src.room), { name: `${src.room.name || 'Untitled room'} · after treatment` });
     p.target = copy(src.target);
     // The same measuring setup, sweep level and room preparation included (the same room, prepared the same way), so the

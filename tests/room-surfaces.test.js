@@ -461,9 +461,11 @@
           treatment: { items: [item(placement)], active: 'i1' } });
         const alpha = CAT.getOctaveAbsorption(cfg.id, [1000]).values[1000], area = 5 * size.areaM2;
         const known = D.prediction(proj(box(9, 7, 3, surfacesAll('test-hard')))), unknown = D.prediction(proj(box(9, 7, 3)));
-        check('The app\'s prediction with the walls described: 0.161 V / (A0 + area × (α − α of the walls)); with the walls not described, area × α and marked',
+        // Walls not described: the finish they cover is taken to absorb as the room does on average, A0 / S = 43.47 / 222.
+        check('The app\'s prediction with the walls described: 0.161 V / (A0 + area × (α − α of the walls)); with the walls not described, area × (α − the room\'s mean α A0/S) and marked as estimated',
           known && close(known.headline.predicted, 30.429 / (43.47 + area * (alpha - 0.10)), 1e-9) && close(known.headline.items[0].coveredAlpha, 0.1, 1e-12)
-            && unknown && close(unknown.headline.predicted, 30.429 / (43.47 + area * alpha), 1e-9) && unknown.headline.items[0].coveredKnown === false,
+            && unknown && close(unknown.headline.predicted, 30.429 / (43.47 + area * (alpha - 43.47 / 222)), 1e-9) && unknown.headline.items[0].coveredKnown === false
+            && unknown.headline.items[0].coveredEstimated === true && close(unknown.headline.items[0].coveredAlpha, 43.47 / 222, 1e-9),
           `${product.name}: ${area} m², α ${alpha}; known → ${known && known.headline.predicted.toFixed(4)} s, unknown → ${unknown && unknown.headline.predicted.toFixed(4)} s`);
         // The surfaces enter only through what is covered: a product on the ceiling gives the same prediction whatever the walls are.
         const hardWalls = box(9, 7, 3, surfacesAll('test-hard')), softWalls = box(9, 7, 3, surfacesAll('test-soft'));
