@@ -48,7 +48,7 @@ function items(p: Ctx['project']): [string, string, boolean, boolean?][] {
     // Each position has its own background check: one made at another position does not count here.
     n && n.position && n.position !== s.position
       ? ['Background noise', `Measured at ${n.position}; measure it at ${s.position}`, false, true]
-      : ['Background noise', n ? `${ui.dbfs(n.inBand ? n.inBand.leqDbfs : n.leqDbfs)}${n.inBand ? ' in the RT60 bands' : ''} · ${ui.noiseWord(n.status)}${n.position ? ` · at ${n.position}` : ''}` : s.noiseAttempt ? 'Last attempt not usable' : 'Not measured', !!n, n ? n.status === 'warning' || n.status === 'unassessed' : !!s.noiseAttempt],
+      : ['Background noise', n ? `${ui.dbfs(n.inBand ? n.inBand.leqDbfs : n.leqDbfs)}${n.inBand ? ' in the RT60 bands' : ''} · ${n.level === 'loud' ? 'too noisy' : ui.noiseWord(n.status)}${n.position ? ` · at ${n.position}` : ''}` : s.noiseAttempt ? 'Last attempt not usable' : 'Not measured', !!n, n ? n.status === 'warning' || n.status === 'unassessed' : !!s.noiseAttempt],
   ];
 }
 

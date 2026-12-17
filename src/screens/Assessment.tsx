@@ -6,12 +6,17 @@
 import type { ReactNode } from 'react';
 import { D, fmt, TGT } from '../lib';
 import type { Assessment, Ctx, PrimaryAction } from '../am';
+import { SizeChangeNote } from '../ui/blocks';
 import { Details, Icon, Note, RtScale, TableWrap, TechH } from '../ui/kit';
 
 const VERDICT: Record<string, [string, string, string]> = { within: ['good', 'Meets the target', 'check'], above: ['critical', 'Does not meet the target', 'arrowUp'], below: ['warn', 'Drier than the target', 'arrowDn'] };
 
+const UNCONFIRMED: [string, string, string] = ['warn', 'Not confirmed yet', 'alert'];
+
 // One sentence the sales person can say about the room, from the average's verdict.
 function advice(a: Assessment): string {
+  // The low pitches are missing from the average: the number stands, a pass does not (AM.services.evaluation).
+  if (a.verdict.open) return `${a.verdict.open.text}. ${a.verdict.open.why}`;
   // Under the limit, but under the app's own "too dry" level as well: never a plain pass.
   if (a.verdict.dry && a.status === 'below') return 'The room is so dry that it feels lifeless, and talking in it is tiring. Adding absorption would make it worse.';
   if (a.status === 'above') return 'Sound lingers longer than it should in this kind of room. Sound-absorbing treatment will help.';
@@ -33,9 +38,10 @@ export function AssessmentScreen({ ctx }: { ctx: Ctx }) {
   const a = D.assessment(ctx.project);
   if (!a) return <Note tone="warn">Assessment needs a target and a valid measurement.</Note>;
   const t = a.target, pol = a.policy, v = a.verdict, ex = a.explanation, ok = a.available && a.rt != null;
-  const vd = ok && a.status ? VERDICT[a.status] : null, tooDry = a.status === 'below' ? v.dry : null;
+  const open = ok ? v.open : null, vd = open ? UNCONFIRMED : ok && a.status ? VERDICT[a.status] : null, tooDry = a.status === 'below' && !open ? v.dry : null;
   const verdictWord = tooDry ? 'Too dry' : vd ? vd[1] : 'Not assessed';
   const next: ReactNode = !ok ? null
+    : open ? <><b>What to do.</b>{` ${open.fix}`}</>
     : a.status === 'above' ? <><b>Treatment needed.</b>{` The next step works out how much the room needs to reach ${t.preferred != null ? fmt.s(t.preferred) : `the ${fmt.s(t.max)} limit`}.`}</>
       : a.status === 'within' ? <><b>Meets the target.</b> Treatment is optional.</>
         : tooDry ? <><b>{`Under the ${fmt.s(t.max)} limit, but below ${fmt.s(tooDry.level)}.`}</b> That level is the app's own check: the target's source gives no lower limit. Treatment is not recommended.</>
@@ -43,7 +49,8 @@ export function AssessmentScreen({ ctx }: { ctx: Ctx }) {
   const where = `${a.positions.valid} position${a.positions.valid > 1 ? 's' : ''}`;
   return (
     <>
-      {a.provisional ? <Note tone="warn" icon="pin"><b>{!a.positions.complete ? `Provisional: measured at ${a.positions.valid} of the ${a.positions.required} positions needed.` : `Provisional: fewer than 3 pitches were measured at ${a.positions.required} positions.`}</b> Measure another position in Acoustic Measurement to complete the result.</Note> : null}
+      <SizeChangeNote p={ctx.project} />
+      {a.provisional && (!a.positions.complete || !a.sizeChange) ? <Note tone="warn" icon="pin"><b>{!a.positions.complete ? `Provisional: measured at ${a.positions.valid} of the ${a.positions.required} positions needed.` : `Provisional: fewer than 3 pitches were measured at ${a.positions.required} positions.`}</b> Measure another position in Acoustic Measurement to complete the result.</Note> : null}
 
       {/* The verdict, in words, with the room's RT60 beside its target. */}
       <section className={`card av-hero is-${vd ? vd[0] : 'warn'}`} aria-label="Verdict">

@@ -6,6 +6,11 @@
 >   From 16 October to 16 December 2026 every band had to be within its own limit.
 > - **The 3-band rule.** At least 3 bands measured well give the answer, as a plain verdict. With fewer, the app asks to
 >   measure again.
+> - **Two exceptions (2026-12-17).** The RT60 is still given, but a verdict is "Not confirmed yet" when (1) no low pitch
+>   (500 Hz or below) could be measured and the average is not above the target: a weak laptop speaker can miss exactly the
+>   pitches that ring longest, and a room that echoes then read 0.36 s instead of 1.30 s and "met" its target. One low pitch
+>   in the average is enough for a plain verdict; "does not meet" stays firm. (2) The room size was changed after measuring
+>   (`AM.derive.sizeChange`): measure again, or say it is the same room with its size corrected.
 > - **What it costs.** A room that booms at one pitch can pass on its average. Some sources also set limits for each band
 >   (DIN 18041, EBU Tech 3276, CEDIA/CTA-RP22). Those are no longer checked, and the details on screen and the report say so,
 >   so a verdict is a guide, never the source's own check.

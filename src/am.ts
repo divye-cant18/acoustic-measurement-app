@@ -22,7 +22,7 @@ export interface Target {
 }
 export interface ValidTarget { preferred: number | null; min: number | null; max: number; form?: 'range' | 'max'; source: string; basis: string }
 export interface NoiseResult {
-  status: 'valid' | 'warning' | 'unassessed' | 'invalid'; takenAt: string; leqDbfs: number; position?: string | null;
+  status: 'valid' | 'warning' | 'unassessed' | 'invalid'; takenAt: string; level?: 'high' | 'loud'; leqDbfs: number; position?: string | null;
   spreadDb: number; jumpDb: number; driftDb: number; dcDbfs?: number; seconds: number; warnings: string[]; reasons: string[];
   inBand?: { leqDbfs: number; l50: number; soundDb: number; soundBand: number; driftDb: number; spreadDb: number };
   bands: { f: number; leqDbfs: number | null }[];
@@ -92,7 +92,7 @@ export interface Store {
   state: AppState; load(): void; subscribe(fn: (s: AppState) => void): () => void; emit(): void;
   ui(patch: Partial<UiState>): void; uiSet(path: string, v: unknown): void; update(fn: (p: Project) => void): void; set(path: string, v: unknown): void;
   go(id: string): boolean; advance(): void; check(p: Project | null, s: Stage): { ok: boolean; reason?: string }; back(): void; toast(msg: string): void; history(): Project[];
-  startProject(kind: string): void; startFollowUp(): void; openProject(id: string): void; closeProject(): void; resetProject(): void;
+  startProject(kind: string): void; startFollowUp(): void; keepForSize(): void; openProject(id: string): void; closeProject(): void; resetProject(): void;
   deleteProject(id: string): void; togglePin(id: string): void; autofillTo(id: string, opts?: { safe?: boolean }): void; devTools: boolean;
 }
 export interface Workflow {
@@ -111,12 +111,12 @@ export interface AvailableAverage extends Average { available: true; value: numb
 export interface Geometry { L: number; W: number; H: number; V: number; floor: number; ceiling: number; walls: number; total: number }
 export interface Policy { id: string; name: string; label: string; short: string; span: string; primary: Band[]; basis: string; brief: string; interpretation: boolean; criterion: string | null; custom: boolean; open: boolean; dry: { level: number; why: string } | null }
 export interface BandRow { f: Band; rt: number | null; inMean: boolean; n?: number; of?: number }
-export interface Verdict { available: boolean; status: Status | null; value: number | null; used: Band[]; leftOut: Band[]; dry: { level: number; why: string; value: number } | null; reason: string | null }
+export interface Verdict { available: boolean; status: Status | null; value: number | null; used: Band[]; leftOut: Band[]; open: { kind: 'low' | 'size'; text: string; why: string; fix: string; short: string } | null; confirmed: boolean; dry: { level: number; why: string; value: number } | null; reason: string | null }
 export interface Explanation { headline: string; tone: string; lines: string[] }
 export interface Assessment {
   target: ValidTarget; policy: Policy; summary: Average; average: Average; mid: Average; available: boolean; reason: string | null;
   bands: BandRow[]; verdict: Verdict; explanation: Explanation; thinBands: Band[];
-  ref: { f: Band; rt: number; method: string; confidence: string }; positions: { valid: number; required: number; complete: boolean }; provisional: boolean;
+  ref: { f: Band; rt: number; method: string; confidence: string }; positions: { valid: number; required: number; complete: boolean }; provisional: boolean; sizeChange: ReturnType<Derive['sizeChange']>;
   rt: number | null; diff: number | null; status: Status | null; blocked?: string;
   reliability: { level: 'good' | 'fair' | 'limited'; word: string; reason: string } | null;
 }
@@ -126,7 +126,7 @@ export interface PositionRow { id: string; name: string; detail: string; no: num
 export interface Positions { rows: PositionRow[]; count: number; required: number; need: number; complete: boolean; next: string | null }
 export interface Summary {
   id: string; kind: string; name: string; industry: string; type: string; geometry: Geometry | null; measured: number | null; average: number | null; summary: number | null;
-  summaryLabel: string; summaryName: string; summaryShort: string; positions: number; positionsRequired: number; measuredAt: string | null; target: number | null; targetText: string | null; status: Status | null; provisional: boolean;
+  summaryLabel: string; summaryName: string; summaryShort: string; positions: number; positionsRequired: number; measuredAt: string | null; target: number | null; targetText: string | null; status: Status | null; unconfirmed: boolean; sizeChanged: boolean; provisional: boolean;
   treatment: { items: number; predicted: number | null; predictedStatus: Status | null; required: boolean };
   done: number; total: number; next: string | null; review: number; reviewNext: string | null; pinned: boolean; updatedAt: string;
 }
@@ -151,6 +151,7 @@ export interface Derive {
   geometry(p: Project | null): Geometry | null; target(p: Project | null): ValidTarget | null; measured(p: Project | null): Result | null;
   room(p: Project | null): RoomResult | null; positions(p: Project): Positions; positionOf(r: unknown): string; policy(p: Project | null): Policy;
   summaryRT60(p: Project | null): Average; averageRT60(p: Project | null): Average; midAverageRT60(p: Project | null): Average;
+  sizeChange(p: Project): { was: { L: number; W: number; H: number }; now: { L: number; W: number; H: number }; positions: string[] } | null;
   noiseChange(p: Project): number | null; assessment(p: Project | null): Assessment | null;
   prediction(p: Project): Prediction | null; predictionMissing(p: Project): string | null; predictionStarted(p: Project, current: string): boolean; planProblem(p: Project): string | null; overfill(p: Project): string | null;
   treatmentPlan(p: Project): { items: PlanItem[]; complete: PlanItem[]; incomplete: PlanItem[]; areaM2: number }; treatmentItems(p: Project): PlanItem[];

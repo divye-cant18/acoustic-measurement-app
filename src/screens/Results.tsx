@@ -7,7 +7,7 @@ import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEve
 import { am, D, DEMO, fmt, MEAS, PROC, RA } from '../lib';
 import type { Average, Ctx, PrimaryAction, Project, TakeRow } from '../am';
 import { Btn, Card, Chart, Details, Icon, Kv, KvNote, Legend, Note, NoteActions, NotReliable, Pill, TableWrap, Tag, TechH, type KvRow } from '../ui/kit';
-import { AverageSummary } from '../ui/blocks';
+import { AverageSummary, SizeChangeNote } from '../ui/blocks';
 import { ui } from '../lib';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -291,6 +291,7 @@ export function ResultsScreen({ ctx }: { ctx: Ctx }) {
         </Note>
       )}
 
+      <SizeChangeNote p={p} />
       {/* Newer takes that are not this measurement, and a changed background: said before the values. */}
       {later.map((k, i) => (k.kind === 'unprocessed'
         ? <Note tone="warn" key={i}><b>{`A newer take, recorded ${fmt.when(k.takenAt)}, has not been processed yet.`}</b>{` The values here are from the takes processed so far (latest ${fmt.when(res.takenAt)}). `}<Btn action="processLatest" size="sm">Process it</Btn></Note>

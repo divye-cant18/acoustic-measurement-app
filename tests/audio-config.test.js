@@ -68,8 +68,8 @@
       const s = AN.analyseNoise(sine, fs);
       check('A1 Units: levels are dBFS = 10·log10(mean square): white noise of RMS 0.01 reads −40.0 dBFS; a 1 kHz sine of amplitude 0.1 reads −23.0 dBFS in the RT60 bands',
         w.unit === 'dBFS' && near(w.leqDbfs, -40, 0.2) && near(s.inBand.leqDbfs, -23, 0.2), `white ${w.leqDbfs} dBFS; sine in band ${s.inBand.leqDbfs} dBFS`);
-      check('A1 The thresholds are unchanged (caution above −30 dBFS usual level, sounds 10 dB, change 6 dB, silence −110 dBFS)',
-        AN.CRITERIA.noise.highDbfs === -30 && AN.CRITERIA.noise.soundDb === 10 && AN.CRITERIA.noise.changeDb === 6 && AN.CRITERIA.noise.silenceDbfs === -110, JSON.stringify(AN.CRITERIA.noise));
+      check('A1 The thresholds (caution above −54 dBFS usual level, too noisy above −50 dBFS, sounds 10 dB, change 6 dB, silence −110 dBFS)',
+        AN.CRITERIA.noise.highDbfs === -54 && AN.CRITERIA.noise.loudDbfs === -50 && AN.CRITERIA.noise.soundDb === 10 && AN.CRITERIA.noise.changeDb === 6 && AN.CRITERIA.noise.silenceDbfs === -110, JSON.stringify(AN.CRITERIA.noise));
     }
     const quiet = sum(pink(-85, 1), white(-92, 2)); // a very quiet room and the microphone's own noise
     {
@@ -92,8 +92,8 @@
     {
       const noisy = AN.analyseNoise(pink(-18, 4), fs);
       const wn = noisy.warnings.join(' ');
-      check('A1 A genuinely noisy input (usual level above −30 dBFS in the RT60 bands): a caution, not a stop, that names both possible causes and what to do',
-        noisy.status === 'warning' && /high/.test(wn) && /room noise, or a quiet room raised by a high input level or automatic gain/.test(wn) && /If the room is noisy, reduce the noise; if it is quiet, lower the input level/.test(wn), wn.slice(0, 240));
+      check('A1 A genuinely noisy input (usual level above −50 dBFS in the RT60 bands): a caution, not a stop, that names both possible causes and what to do',
+        noisy.status === 'warning' && noisy.level === 'loud' && /high/.test(wn) && /room noise, or a quiet room raised by a high input level or automatic gain/.test(wn) && /If the room is noisy, reduce the noise; if it is quiet, lower the input level/.test(wn), wn.slice(0, 240));
       const rising = AN.analyseNoise(agc(quiet, 6), fs), rw = rising.warnings.join(' ');
       check('A1 A quiet room under a rising automatic gain: a change caution that names the device as a possible cause, not only the room',
         rising.status === 'warning' && /automatic gain/.test(rw) && /ventilation/.test(rw), rw.slice(0, 240));

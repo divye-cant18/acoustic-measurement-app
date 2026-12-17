@@ -8,6 +8,7 @@ import { MountArt, RoomPreview, SolutionArt } from '../ui/solutions';
 import { createRoom3D, type Piece3D, type Room3D, type View3D } from '../ui/room3d';
 import { BOX, snapshotOf } from '../ui/roomSnapshot';
 import { lookOf } from '../ui/looks';
+import { SizeChangeNote } from '../ui/blocks';
 import { AmountSlider, amountWords, Btn, Card, Chart, CoverageWarning, Icon, Kv, KvNote, Legend, More, Note, NoteActions, Pill, ResultPill, SelectInput, SubH, TableWrap, whereWords } from '../ui/kit';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -367,7 +368,7 @@ function PlanCard({ p, plan, pred, a, sel }: { p: Project; plan: any; pred: any;
       {pred ? (
         <div className="plan-total">
           <span>{n > 1 ? 'All products together' : 'With this product'}</span>
-          <span className="plan-rt"><span className="small muted">Average RT60</span>{` ${fmt.s(pred.measured)} `}<Icon name="arrowR" size={15} sw={2} />{' '}<b className="plan-pred" data-watch="plan-pred">{fmt.s(pred.predicted)}</b><ResultPill st={pred.predictedStatus || acoustics.classify(pred.predicted, a.target)} /></span>
+          <span className="plan-rt"><span className="small muted">Average RT60</span>{` ${fmt.s(pred.measured)} `}<Icon name="arrowR" size={15} sw={2} />{' '}<b className="plan-pred" data-watch="plan-pred">{fmt.s(pred.predicted)}</b>{pred.verdict && pred.predictedStatus === 'within' && !pred.verdict.confirmed ? <Pill tone="warn" text="Not confirmed yet" icon="alert" /> : <ResultPill st={pred.predictedStatus || acoustics.classify(pred.predicted, a.target)} />}</span>
         </div>
       ) : D.overfill(p) ? null : <Note tone="info">{D.planProblem(p) || 'Choose a tested configuration for each product to see the combined result.'}</Note>}
       <BetterNote p={p} sel={sel} />
@@ -599,6 +600,7 @@ function AmountCard({ p, sel, pred, a }: { p: Project; sel: any; pred: any; a: a
   const v = pred && pred.verdict, st = pred ? pred.predictedStatus : null;
   // The result in everyday words: meets the target, or what would still be wrong and what would help.
   const verdict = !pred ? null
+    : st === 'within' && v && !v.confirmed ? <p className="auto-say">{`Not confirmed: the average would be within the target, but ${v.open.text.replace(/^T/, 't')}. ${v.open.fix}`}</p>
     : st === 'within' ? <p className="auto-say is-good"><Icon name="seal" size={16} sw={2.2} />{`${multi ? 'With the whole plan the room' : 'The room'} meets the target.`}</p>
       : st === 'below' && a.status === 'below' ? <p className="auto-say">{`The room ${a.verdict.dry ? 'is too dry already' : 'was already below the target'}, so it would become drier still. Treatment is not recommended.`}</p>
         : v && v.dry && st === 'below' ? <p className="auto-say">{`Too much: the average would be ${fmt.s(v.dry.value)}, below ${fmt.s(v.dry.level)}, and the room would feel lifeless. Use less of it.`}</p>
@@ -656,6 +658,7 @@ export function TreatmentScreen({ ctx }: { ctx: Ctx }) {
   const removed = ctx.state.ui.removed as { no: number; name: string } | null | undefined;
   return (
     <>
+      <SizeChangeNote p={p} />
       {/* The room's average against the target's aim. */}
       {a.status === 'above' && need > 0.05 ? (
         <Card icon="gauge" title="The goal" sub="Average RT60 of the room" cls="card-need">
@@ -675,6 +678,8 @@ export function TreatmentScreen({ ctx }: { ctx: Ctx }) {
       ) : a.status === 'above'
         // The average is over the limit by next to nothing: there is no amount of absorption to show a goal for.
         ? <Note tone="warn">The average is just over the target. A small amount of treatment brings it inside.</Note>
+        : a.verdict.open && !a.sizeChange
+          ? <Note tone="warn">{`This room is not confirmed yet. ${a.verdict.open.text}. ${a.verdict.open.why} ${a.verdict.open.fix}`}</Note>
         : a.status === 'below'
           ? <Note tone="warn">{`${a.verdict.dry ? `The room is too dry already: its average is below ${fmt.s(a.verdict.dry.level)}` : 'The room is below the target range'}. Adding absorption would make it drier still, so treatment is not recommended. You can continue without it.`}</Note>
           : <Note tone="good">The room already meets the target. Treatment is optional: continue without it, or choose a product to explore.</Note>}

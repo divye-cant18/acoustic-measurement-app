@@ -323,6 +323,38 @@
           && views.every(([, t]) => !/where measured|not confirmed/i.test(t)) && /Meets the target/.test(views[0][1]) && !bad(views.map(v => v[1]).join(' ')),
         `${wm.rt.toFixed(3)} s → ${wm.status}; predicted ${pr && pr.predictedStatus}`);
 
+      // No low pitch measured at all (a weak laptop speaker, 17 December 2026): the RT60 is still given, but a pass is not
+      // confirmed on any screen, in the report or on the project's card. "Does not meet" stays firm.
+      {
+        const noLow = v => v.map((y, i) => (i < 3 ? null : y)), low = set(noLow(base), noLow(base)), prL = D.prediction(p), sumL = D.summary(p);
+        const seen = ['assessment', 'treatment', 'prediction', 'final'].map(id => textOf(W.get(id).view(ctx()).body)), rep = AM.report.model(p), pdf = pdfText((await AM.report.build(p)).bytes);
+        check('A6c No low pitch measured (125, 250 and 500 Hz missing): the RT60 of the other three is given, but "within" is not confirmed: Assessment, Treatment, Predicted Result, the final page, the report and the project card all say so',
+          close(low.rt, (0.54 + 0.52 + 0.50) / 3, 1e-12) && low.status === 'within' && !low.verdict.confirmed && low.verdict.open.kind === 'low' && low.explanation.headline === 'Not confirmed yet' && low.reliability.level === 'limited'
+            && sumL.status === null && sumL.unconfirmed && !prL.verdict.confirmed && seen.every(t => /not confirmed/i.test(t) && !bad(t)) && !/Meets the target/.test(seen[0]) && rep.assessment.verdict.open && pdf.includes('Not confirmed') && !/Meets the target|\d s\)? ?within range/.test(pdf),
+          `${low.rt.toFixed(3)} s; ${low.explanation.lines.join(' ')} · ${seen.map(t => /not confirmed/i.test(t)).join(', ')}`);
+        const long = noLow(base).map(v => (v == null ? v : v * 2)), ab = set(long, long);
+        check('A6c No low pitch measured and the average already over the limit: "Does not meet the target" stays firm', ab.status === 'above' && ab.verdict.confirmed && ab.explanation.headline === 'Does not meet the target', ab.explanation.headline);
+      }
+
+      // The room size changed after measuring: every verdict waits; the same size or an older take without one is fine.
+      {
+        const size = { L: p.room.L, W: p.room.W, H: p.room.H }, at = r => { r.meta.room = Object.assign({}, size); return r; };
+        set(base, base);
+        const before = D.sizeChange(p);
+        Object.values(p.processing.positions).forEach(at); S.emit();
+        const same2 = D.sizeChange(p), okay = D.assessment(p).verdict.confirmed;
+        S.set('room.L', size.L * 2);
+        const ch = D.sizeChange(p), big = D.assessment(p), sumS = D.summary(p), seen = ['room', 'results', 'assessment', 'treatment', 'prediction', 'final'].map(id => textOf(W.get(id).view(ctx()).body)), pdf = pdfText((await AM.report.build(p)).bytes);
+        check('A6d The room made twice as long after measuring: every step from Room Setup on says so and offers to measure again or keep the measurement, no verdict is confirmed, the report and the project card say it too',
+          before === null && same2 === null && okay && ch && json(ch.positions) === json(['P1', 'P2']) && ch.was.L === size.L && ch.now.L === size.L * 2 && !big.verdict.confirmed && big.provisional && sumS.sizeChanged && sumS.status === null
+            && seen.every(t => /room size was changed after measuring/i.test(t) && /Measure again/.test(t) && /Same room, keep it/.test(t)) && !/Meets the target/.test(seen[2]) && /room size was changed after measuring/.test(pdf),
+          `${seen.map(t => /room size was changed/i.test(t)).join(', ')}; ${big.explanation.lines.join(' ')}`);
+        const rts = json(D.room(p).bands.map(b => b.rt60));
+        S.keepForSize();
+        check('A6d "Same room, keep it": the warning goes, the verdict counts again, no measured value changes', D.sizeChange(p) === null && D.assessment(p).verdict.confirmed && json(D.room(p).bands.map(b => b.rt60)) === rts, 'kept');
+        S.set('room.L', size.L); Object.values(p.processing.positions).forEach(at);
+      }
+
       // A big bedroom (LEED: the average of 500 Hz–2 kHz) with low sounds ringing for 1.30 s: they are not in its average, so
       // they change nothing and nothing is said about them; the pitches table shows them as not in the average.
       p.room = Object.assign(copy(p.room), { industry: 'Residential spaces', type: 'Bedroom', use: 'Sleeping and relaxing', L: 8, W: 6, H: 3 });
@@ -403,7 +435,8 @@
       const m = S.state.projects.find(x => x.id === old.id);
       check('A9 A project measured before positions were kept: its take becomes P1 (nothing measured is lost), Results and Assessment are marked for review, and the reason is given; its room is provisional (1 of 2)',
         m && m.processing.positions && m.processing.positions.P1 && m.processing.positions.P1.recordingId === old.processing.result.recordingId && m.review.includes('results') && m.review.includes('assessment')
-          && /measured at one position/.test(m.legacyNote || '') && D.positions(m).count === 1 && D.assessment(m).provisional,
+          && /measured at one position/.test(m.legacyNote || '') && D.positions(m).count === 1 && D.assessment(m).provisional
+          && m.processing.positions.P1.meta.room && m.processing.positions.P1.meta.room.L === m.room.L && D.sizeChange(m) === null,
         m ? `positions ${Object.keys(m.processing.positions).join(', ')}; review ${m.review.join(', ')}` : 'not loaded');
     }
     // A project processed before RT60 was reported from T20 (20 October 2026): its bands used T30 where 45 dB was usable.

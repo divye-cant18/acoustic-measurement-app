@@ -470,8 +470,8 @@
       // the limits and the statuses behind them are unchanged.
       const high = AN.analyseNoise(Float32Array.from(FIX.background(n, -16, 84)), fs);
       const hw = high.warnings.find(w => /Recording background noise is high/.test(w)) || '';
-      check('Loud steady background: a caution, not a rejection, at the same limit (−30 dBFS), said as dB below max with no dBFS or noise floor',
-        AN.CRITERIA.noise.highDbfs === -30 && AN.CRITERIA.noise.silenceDbfs === -110 && high.status === 'warning' && high.unit === 'dBFS' && high.inBand.l50 > -30
+      check('Loud steady background: a caution, not a rejection, above the limits (−54 dBFS a caution, −50 dBFS too noisy), said as dB below max with no dBFS or noise floor',
+        AN.CRITERIA.noise.highDbfs === -54 && AN.CRITERIA.noise.loudDbfs === -50 && AN.CRITERIA.noise.silenceDbfs === -110 && high.status === 'warning' && high.level === 'loud' && high.unit === 'dBFS' && high.inBand.l50 > -30
           && hw.includes(`usually ${AM.util.fmt.dbfs(high.inBand.l50)} in the RT60 bands`) && !/dBFS|noise floor/i.test(hw), `${high.status}, in band ${high.inBand.l50} dBFS: ${hw}`);
       const faint = AN.analyseNoise(Float32Array.from(steady, v => v * Math.pow(10, -70 / 20)), fs);
       check('Faint input below the silence limit: not assessed, and its level said as dB below max', faint.status === 'unassessed' && faint.inBand.leqDbfs < -110

@@ -191,7 +191,8 @@ same bands), Final Result and the PDF report:
   bands there is no average: the room is not assessed, the screen asks to measure again, and no single band, 1000 Hz
   included, is used instead.
 - Leaving a band out means the same room can read a little differently on a device that loses a band. The verdict stays a
-  plain one; Reliability then says "Fair" and which band was left out.
+  plain one; Reliability then says "Fair" and which band was left out. Only when no low pitch (500 Hz or below) was measured
+  at all is "meets" held back as "Not confirmed yet" (docs/AVERAGE-RT60.md).
 - **Kept with the record only:** the average over all six bands, 125–4000 Hz (`averageRT60`, the report form's
   `measured_rt60_avg_s`), and the 500–2000 Hz average (`midAverageRT60`). Neither is shown or decides anything.
 - A band counts when the processing engine gave it a value (finite, above 0, T30 or T20, not Insufficient). Its own RT60
@@ -466,12 +467,15 @@ and speech was missed (tests/noise-study.html). The level shown is the one in th
 The unfiltered figures have the input's DC offset removed first and report it separately (`dcDbfs`): a constant offset
 is not sound, and counted, it made a very quiet room read up to 44 dB "louder" (the cause of "background is high"
 cautions in quiet rooms; tests/audio-config.html). The check cannot tell the room's noise from the microphone's own noise
-or from what the device's processing did to it, and says so. Four outcomes, each with what to do:
+or from what the device's processing did to it, and says so. Five outcomes, each with what to do:
 - **Suitable for measuring** — nothing that may cost a take.
 - **Measure with care** (a caution; the take can start) — sounds such as voices, knocks or a door: the loudest 125 ms more
   than 10 dB above the median of the frames around it (±1 s), in any octave band; the level changing by more than 6 dB
   between the first and last third (the room, or the device adjusting its input level by itself); a usual (median) level
-  above −30 dBFS in the bands (room noise, or a quiet room raised by a high input level or automatic gain).
+  above −54 dBFS in the bands (room noise, or a quiet room raised by a high input level or automatic gain).
+- **Too noisy** (a stronger caution; the take can still be tried) — a usual level above −50 dBFS in the bands. In the virtual
+  room with the usual 7 s take, a background at −43 to −49 dBFS left at most two of the six bands, −52 dBFS four, −71 dBFS
+  all six (17 December 2026).
 - **Unable to assess** (the take can start) — digital silence (below −110 dBFS in the bands): a muted or covered
   microphone and a device whose noise suppression silences a quiet room look the same; the take checks its own recording.
 - **Measure the background again** — the input is overloaded, the buffer is too short, or it holds invalid samples.

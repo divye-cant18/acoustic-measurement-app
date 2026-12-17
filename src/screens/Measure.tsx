@@ -102,7 +102,8 @@ function NoiseRow({ p }: { p: Project }) {
   const change = D.noiseChange(p);
   return (
     <LiveRow k="Background noise">
-      <span className="live-v">{run ? <><Spin />Checking the background…</> : n ? `${cap(ui.noiseWord(n.status))} · checked ${ui.timeOf(n.takenAt)}${n.position ? ` at ${n.position}` : ''}` : 'Not checked yet'}</span>
+      <span className="live-v">{run ? <><Spin />Checking the background…</> : n ? `${n.level === 'loud' ? 'Too noisy' : cap(ui.noiseWord(n.status))} · checked ${ui.timeOf(n.takenAt)}${n.position ? ` at ${n.position}` : ''}` : 'Not checked yet'}</span>
+      {n && n.level ? <span className="small tone-warn">{n.level === 'loud' ? 'Too noisy: a take will probably fail here. Make the room quieter or turn the speaker volume up, then check again.' : 'Some noise: a take may lose some pitches.'}</span> : null}
       {a ? <span className="small tone-critical">{`${attemptWords(a)}${n ? ' The earlier check still counts.' : ''}`}</span> : null}
       {change != null ? <span className="small tone-warn">{`${Math.abs(change)} dB ${change > 0 ? 'louder' : 'quieter'} than during the current RT60 measurement. Measure again to confirm it.`}</span> : null}
       {M().noiseElsewhere(p) && n ? <span className="small tone-warn">{`Checked at ${n.position}. Start measurement checks it again here first.`}</span> : null}

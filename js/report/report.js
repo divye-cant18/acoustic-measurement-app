@@ -75,6 +75,8 @@
       positionResultsOf(p).forEach(e => e.result.bands.forEach(b => (b.notes || []).forEach(x => notes.push({ kind: 'warn', text: `${room.count > 1 ? `${e.id}, ` : ''}${b.f} Hz: ${x}` }))));
       room.bands.forEach(b => (b.notes || []).forEach(x => notes.push({ kind: 'info', text: `${b.f} Hz: ${x}` })));
       room.bands.filter(b => b.rt60 == null).forEach(b => notes.push({ kind: 'warn', text: `${b.f} Hz not reliable at any position: ${b.reason || 'not enough usable decay'}` }));
+      const sc = D.sizeChange(p);
+      if (sc) notes.unshift({ kind: 'warn', text: `The room size was changed after measuring: ${fmt.list(sc.positions)} ${sc.positions.length > 1 ? 'were' : 'was'} measured with ${fmt.dims(sc.was)}, and the report uses ${fmt.dims(sc.now)}. The verdict is not confirmed: measure the room again, or confirm in the app that it is the same room.` });
       const nc = D.noiseChange(p);
       if (nc != null) notes.push({ kind: 'warn', text: `The latest background-noise measurement is ${Math.abs(nc)} dB ${nc > 0 ? 'louder' : 'quieter'} than when this RT60 was measured. Measure again to confirm it.` });
       // A later take already named with its position (above) is not listed again.
@@ -130,6 +132,7 @@
 
   /* Plain-language reading of the result, from the statuses the app computed. */
   function explanation(status, a) {
+    if (a && !a.verdict.confirmed) return `${a.verdict.open.text}. ${a.verdict.open.why} The result is not confirmed. ${a.verdict.open.fix}`;
     if (status === 'below' && a && a.verdict.dry) return `The average is within the limit, but below ${fmt.s(a.verdict.dry.level)}: so dry that the room feels lifeless and is tiring to talk in. The target's source gives no lower limit; this level is the app's own check (${a.verdict.dry.why}). Treatment for reverberation is not recommended.`;
     return {
       above: 'The room rings longer than recommended for this use: sound lingers and overlaps, so speech is less clear and the room sounds louder. Sound-absorbing treatment shortens the reverberation.',
@@ -160,23 +163,27 @@
       return out;
     }
     const EV = AM.services.evaluation, v0 = a.verdict;
-    out.push(`Measured at ${over}. ${a.explanation.headline}: ${v0.status === 'within' ? `the average, ${fmt.s(a.rt)}, is ${isNum(t.min) ? `within ${range(t)}` : `within the ${fmt.s(t.max)} limit`}` : EV.outside(v0, t)}.`);
+    out.push(`Measured at ${over}. ${a.explanation.headline}: ${v0.status === 'within' ? `the average, ${fmt.s(a.rt)}, is ${isNum(t.min) ? `within ${range(t)}` : `within the ${fmt.s(t.max)} limit`}` : EV.outside(v0, t)}.${v0.confirmed ? '' : ` ${v0.open.text}. ${v0.open.why}`}`);
     const pr = M.prediction, ps = M.predictedStatus;
     if (pr) {
       const n = pr.items.length, what = n > 1 ? `The selected treatment plan (${fmt.list(pr.items.map(it => howMuch(M, it)))})` : `The selected treatment (${howMuch(M, pr.items[0])})`;
       const v = pr.predicted, pv = pr.verdict;
       const fails = pv ? EV.outside(pv, t, true) : '';
-      if (ps === 'within') out.push(`${what} is predicted to bring the average to ${fmt.s(v)}, within the target.${M.headroom && M.headroom.tight ? ` It only just passes: the average comes to ${M.headroom.value.toFixed(3)} s against a limit of ${M.headroom.max.toFixed(3)} s, closer than a real room can be predicted.` : ''} This is a model estimate, not a measurement.`);
+      if (ps === 'within' && pv && !pv.confirmed) out.push(`${what} is predicted to bring the average to ${fmt.s(v)}, within the target, but this is not confirmed. ${pv.open.text}. This is a model estimate, not a measurement.`);
+      else if (ps === 'within') out.push(`${what} is predicted to bring the average to ${fmt.s(v)}, within the target.${M.headroom && M.headroom.tight ? ` It only just passes: the average comes to ${M.headroom.value.toFixed(3)} s against a limit of ${M.headroom.max.toFixed(3)} s, closer than a real room can be predicted.` : ''} This is a model estimate, not a measurement.`);
       else if (ps === 'above') out.push(`${what} is predicted to bring the average to ${fmt.s(v)}, but the room would not yet meet the target: ${fails}. This is a model estimate, not a measurement.`);
       else if (a.status === 'below') out.push(`The room is already below the target range, and ${what.charAt(0).toLowerCase()}${what.slice(1)} would make it drier still: ${fails}. This is a model estimate, not a measurement.`);
       else out.push(`${what} is predicted to bring the average to ${fmt.s(v)}, but it would over-treat the room: ${fails}. This is a model estimate, not a measurement.`);
-      out.push(ps === 'within'
+      out.push(pv && pv.open && (ps === 'within' || pv.open.kind === 'size') ? `Next: ${pv.open.fix.charAt(0).toLowerCase()}${pv.open.fix.slice(1)}`
+        : ps === 'within'
         ? 'Next: install the treatment as specified, then measure the room again to confirm the result.'
         : ps === 'above'
           ? 'Next: use more of the treatment, add a second product, or choose a more absorbent tested mounting, and check the prediction again before installing.'
           : a.status === 'below'
             ? 'Next: no treatment for reverberation is recommended; remove it from the plan, or measure again if the room changes.'
             : 'Next: reduce the treatment amount and check the prediction again before installing.');
+    } else if (M.none && !v0.confirmed) {
+      out.push(`Next: ${v0.open.fix.charAt(0).toLowerCase()}${v0.open.fix.slice(1)}`);
     } else if (M.none) {
       out[out.length - 1] = out[out.length - 1].replace(/\.$/, a.status !== 'within' ? '; adding absorption would make it drier, so no treatment is recommended.' : ', so no treatment is needed for reverberation.');
       out.push('Next: keep this report on file, and measure again if the room\'s use, furnishing or finishes change.');
@@ -213,10 +220,10 @@
     const next = full.find(s => /^Next:/.test(s)), review = full.find(s => /^Note:/.test(s));
     const h = a.explanation.headline, verb = /^(Does|Meets)/.test(h) ? `${h.charAt(0).toLowerCase()}${h.slice(1)}` : `is ${h.charAt(0).toLowerCase()}${h.slice(1)}`;
     const goal = isNum(t.preferred) ? `the ${fmt.s(t.preferred)} target` : `the ${fmt.s(t.max)} limit`;
-    const out = [`Found: the room ${verb} (average ${fmt.s(a.rt)} against ${goal}).`];
+    const out = [`Found: ${a.verdict.confirmed ? `the room ${verb}` : 'the result is not confirmed yet'} (average ${fmt.s(a.rt)} against ${goal}).`];
     if (pr) {
       const ps = M.predictedStatus;
-      out.push(`With the plan: ${pr.items.length > 1 ? 'the treatment plan' : howMuch(M, pr.items[0])} would bring the average to about ${fmt.s(pr.predicted)}${ps === 'within' ? ', within the target' : ps === 'above' ? ', still above the target' : ps === 'below' ? ', below the target' : ''}. A model estimate, not a measurement.`);
+      out.push(`With the plan: ${pr.items.length > 1 ? 'the treatment plan' : howMuch(M, pr.items[0])} would bring the average to about ${fmt.s(pr.predicted)}${ps === 'within' ? (pr.verdict && !pr.verdict.confirmed ? ', within the target, but not confirmed' : ', within the target') : ps === 'above' ? ', still above the target' : ps === 'below' ? ', below the target' : ''}. A model estimate, not a measurement.`);
     }
     if (next) out.push(next);
     if (review) out.push(review);
@@ -410,10 +417,10 @@
       : { label: 'TARGET RT60 · UPPER LIMIT', value: fmt.s(t.max), sub: `At most this, on average over ${t.bands}; no lower limit`, color: C.muted, dash: true })
       : { label: 'TARGET RT60', value: 'Not set', sub: M.noTarget ? 'No verified criteria for this room' : 'No target in this project', color: C.muted, dash: true });
     const st = a && a.available && STATUS[a.status];
-    boxes.push(st ? { label: 'VERDICT · ON THE AVERAGE', value: st.word, sub: a.verdict.dry && a.status === 'below' ? `Too dry: average ${fmt.s(a.verdict.dry.value)}, below ${fmt.s(a.verdict.dry.level)}` : `Average ${fmt.s(a.rt)}, ${a.status === 'within' ? 'within' : 'outside'} ${range(t)}`, color: st.color }
+    boxes.push(st && !a.verdict.confirmed ? { label: 'VERDICT · ON THE AVERAGE', value: 'Not confirmed', sub: `Average ${fmt.s(a.rt)}; ${a.verdict.open.short}`, color: C.warn } : st ? { label: 'VERDICT · ON THE AVERAGE', value: st.word, sub: a.verdict.dry && a.status === 'below' ? `Too dry: average ${fmt.s(a.verdict.dry.value)}, below ${fmt.s(a.verdict.dry.level)}` : `Average ${fmt.s(a.rt)}, ${a.status === 'within' ? 'within' : 'outside'} ${range(t)}`, color: st.color }
       : { label: 'VERDICT', value: 'Not available', sub: !meas ? 'Needs a valid measurement' : a ? `No result for ${SHORT}` : 'Needs a target RT60', color: C.muted });
-    if (pr) boxes.push({ label: 'PREDICTED RT60 · MODEL ESTIMATE', value: fmt.s(pr.predicted), sub: [`Average ${SHORT}`, STATUS[M.predictedStatus] ? STATUS[M.predictedStatus].word : '', 'with the treatment plan'].filter(Boolean).join(' · '), color: C.predicted });
-    else boxes.push({ label: 'TREATMENT', value: M.none ? 'None' : M.plan.items.length ? 'No prediction' : 'Not selected', sub: M.none ? (a && a.status === 'within' ? 'Not needed: within the target range' : 'Not recommended: below the target range') : M.plan.items.length ? 'The treatment plan is not complete' : 'No product chosen yet', color: C.acoustic });
+    if (pr) boxes.push({ label: 'PREDICTED RT60 · MODEL ESTIMATE', value: fmt.s(pr.predicted), sub: [`Average ${SHORT}`, M.predictedStatus === 'within' && pr.verdict && !pr.verdict.confirmed ? 'Not confirmed' : STATUS[M.predictedStatus] ? STATUS[M.predictedStatus].word : '', 'with the treatment plan'].filter(Boolean).join(' · '), color: C.predicted });
+    else boxes.push({ label: 'TREATMENT', value: M.none ? 'None' : M.plan.items.length ? 'No prediction' : 'Not selected', sub: M.none ? (a && !a.verdict.confirmed ? 'The result is not confirmed yet' : a && a.status === 'within' ? 'Not needed: within the target range' : 'Not recommended: below the target range') : M.plan.items.length ? 'The treatment plan is not complete' : 'No product chosen yet', color: C.acoustic });
     {
       const gap = 8, w = (WD - gap * (boxes.length - 1)) / boxes.length, h = 54;
       need(h + 4);
@@ -479,7 +486,7 @@
         if (change && isNum(r.from) && measured) doc.line(X(r.from), cy, X(r.rt), cy, { color: C.predicted, lw: 1.2 });
         if (isNum(r.from)) doc.circle(X(r.from), cy, 3.1, { fill: C.ink, stroke: C.white, lw: 0.8 });
         if (measured) doc.circle(X(r.rt), cy, 3.1, { fill: change ? C.predicted : col, stroke: C.white, lw: 0.8 });
-        const word = measured ? (isNum(r.dry) && r.rt < r.dry ? 'too dry' : WORD[st] || '') : 'not measured';
+        const word = measured ? (r.open ? 'not confirmed' : isNum(r.dry) && r.rt < r.dry ? 'too dry' : WORD[st] || '') : 'not measured';
         if (measured) {
           const val = `${isNum(r.from) ? `${r.from.toFixed(2)} → ` : ''}${fmt.s(r.rt)}`;
           doc.text(x1 + 10, cy + 2.7, val, { size: Z.table, bold: true, color: C.ink });
@@ -547,7 +554,7 @@
         [['Average RT60', sv.available ? `${fmt.s(sv.value)} over ${fmt.hzList(sv.included.map(b => b.f))}${sv.missing.length ? ` (${sv.missing.map(x => `${x.f} Hz`).join(', ')} could not be measured, left out)` : ''}` : `Not available: ${sv.reason}`, { bold: true }],
           ['Background noise', `${quiet}${isNum(lv.snrDb) ? ` · test signal ${lv.snrDb.toFixed(0)} dB above it` : ''}`]],
       ], { labelW: 90 });
-      if (a && a.available) rangeRows([Object.assign(EV.meanRow(a.rt, t, a.policy, a.status), { dry: a.verdict.dry && a.status === 'below' ? a.verdict.dry.level : null })], isNum(t.preferred) ? t.preferred : null);
+      if (a && a.available) rangeRows([Object.assign(EV.meanRow(a.rt, t, a.policy, a.status), { open: a.verdict.open, dry: a.verdict.dry && a.status === 'below' ? a.verdict.dry.level : null })], isNum(t.preferred) ? t.preferred : null);
       notesList(mergeNotes(meas.notes), 'Notes');
     }
 
@@ -564,9 +571,9 @@
         ...(fitRec && fitRec.trust ? [['Trust in the target', `${fitRec.trust.level}. ${fitRec.trust.why}`]] : [])];
       const right = a && !a.available ? [['Verdict', `Not assessed: ${a.reason}`, { bold: true }]]
         : a ? [
-          ['Verdict', a.explanation.headline, { bold: true, color: STATUS[a.status].color }],
+          ['Verdict', a.explanation.headline, { bold: true, color: a.verdict.confirmed ? STATUS[a.status].color : C.warn }],
           ['Judged on', `The average, ${fmt.s(a.rt)}`],
-          ...(a.verdict.dry ? [['Too dry', `Average ${fmt.s(a.verdict.dry.value)}, below ${fmt.s(a.verdict.dry.level)} (the app's own check)`]] : []),
+          ...(a.verdict.dry && a.verdict.confirmed ? [['Too dry', `Average ${fmt.s(a.verdict.dry.value)}, below ${fmt.s(a.verdict.dry.level)} (the app's own check)`]] : []),
         ] : [['Verdict', 'Not available: needs a valid measurement', { bold: true }]];
       kv([left, right]);
       if (a && a.available) { y += 2; block(L.l, WD, explanation(a.status, a), { size: Z.body, color: C.ink2 }); }
@@ -619,9 +626,9 @@
         const ps = M.predictedStatus, pv = pr.verdict, off = pv ? EV.outside(pv, t, true) : '';
         kv([[
           ['Average RT60', `Measured ${fmt.s(pr.measured)}  →  predicted ${fmt.s(pr.predicted)} (${fmt.signedS(pr.predicted - pr.measured)})`, { bold: true, color: C.predicted }],
-          ...(t ? [['Predicted verdict', `${STATUS[ps] ? STATUS[ps].long : '—'}${off ? `: ${off}` : ''}`, { bold: true, color: STATUS[ps] ? STATUS[ps].color : C.ink }]] : []),
+          ...(t ? [['Predicted verdict', `${STATUS[ps] ? STATUS[ps].long : '—'}${off ? `: ${off}` : ''}${ps === 'within' && pv && !pv.confirmed ? ', not confirmed' : ''}`, { bold: true, color: ps === 'within' && pv && !pv.confirmed ? C.warn : STATUS[ps] ? STATUS[ps].color : C.ink }]] : []),
         ]], { labelW: 120 });
-        if (t && pv && pv.available) rangeRows([EV.meanRow(pr.predicted, t, pr.policy, pv.status, pr.measured)], isNum(t.preferred) ? t.preferred : null);
+        if (t && pv && pv.available) rangeRows([Object.assign(EV.meanRow(pr.predicted, t, pr.policy, pv.status, pr.measured), { open: pv.status === 'within' || (pv.open && pv.open.kind === 'size') ? pv.open : null })], isNum(t.preferred) ? t.preferred : null);
       }
 
       heading(6, 'Summary and next steps', { text: 'RECOMMENDATION', color: C.acoustic }, 40);

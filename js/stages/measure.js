@@ -182,6 +182,8 @@
         const was = p.setup.noise && p.setup.noise.takenAt;
         LIVE.measureNoise(p, () => {
           const n = p.setup.noise; // checked here, and usable: straight on to the take
+          // So loud that the take will probably fail: said first. Pressing Start measurement again tries it anyway.
+          if (here() && n && n.takenAt !== was && n.level === 'loud') { S.toast('Too noisy here: the take will probably fail. Make the room quieter or turn the speaker up, or press Start measurement again to try anyway.'); return; }
           if (here() && n && n.takenAt !== was && n.position === p.setup.position && !startBlocker(p)) take();
         });
       },

@@ -70,7 +70,13 @@
       // them, room noise is mostly ventilation rumble, whose 125 ms levels scatter by 3–6 dB at random even when it is
       // perfectly steady, and which no RT60 band hears; judged broadband, it hid speech and flagged harmless changes.
       band: [89.1, 5623],  // the edges of the 125 Hz and 4000 Hz bands (dsp.octaveBand)
-      highDbfs: -30,       // a usual level (median, in the bands) this loud leaves little room below full scale for the test signal
+      // The usual level (median, in the bands) above which a take is at risk. RT60 needs 45 dB of sound above the background
+      // (35 dB of decay, 10 dB clear of the noise). Measured in the virtual room with the default sweep level (17 December
+      // 2026, usual 7 s take): background at −43 and −46 dBFS left 27 and 30 dB of decay at 1 kHz and 0 to 2 bands, at
+      // −49 dBFS 2 bands, at −52 dBFS 4 bands, at −71 dBFS all six. A louder speaker shifts
+      // both limits, so even above loudDbfs the user may still try.
+      highDbfs: -54,       // some pitches may be lost
+      loudDbfs: -50,       // a take will probably fail
       // Caution, never a stop: the take checks its own background (CRITERIA.take.disturbance), so these only say what
       // may cost a take. The noise study (tests/noise-study.html) found a level fluctuating ±3 dB (L10 − L90 up to
       // 11 dB) or falling by 6 dB harmless, and speech-like sounds 15 dB above the background the real risk.
@@ -345,6 +351,7 @@
       if (I.soundDb > c.soundDb) Wn.push(`Sounds such as voices, knocks or a door rose ${Math.round(I.soundDb)} dB above the background (${I.soundBand} Hz band). Keep the room quiet during the take; if they happen again, the take will show it and say so.`);
       if (Math.abs(I.driftDb) > c.changeDb) Wn.push(`The level in the RT60 bands ${I.driftDb > 0 ? 'rose' : 'fell'} by ${Math.abs(I.driftDb).toFixed(1)} dB during the check. This can be the room (for example ventilation switching ${I.driftDb > 0 ? 'on' : 'off'}) or the device adjusting its input level by itself (automatic gain). Measure again while it stays steady. If it keeps changing in a quiet room, switch off microphone enhancements or automatic gain in the system's sound settings.`);
       // The usual level (median), so passing sounds already named above do not also make the background "high".
+      if (I.l50 > c.highDbfs) res.level = I.l50 > c.loudDbfs ? 'loud' : 'high';
       if (I.l50 > c.highDbfs) Wn.push(`Recording background noise is high: usually ${AM.util.fmt.dbfs(I.l50)} in the RT60 bands (below the loudest level the microphone can record; not the room's real loudness). This can be room noise, or a quiet room raised by a high input level or automatic gain; this check cannot tell which. It leaves less room for the test signal above it. If the room is noisy, reduce the noise; if it is quiet, lower the input level or switch off microphone enhancements in the system's sound settings, then measure the background again. The take checks its own signal and decay either way.`);
     }
     res.status = R.length ? 'invalid' : Wn.length ? 'warning' : 'valid';

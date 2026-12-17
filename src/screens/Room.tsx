@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { acoustics, am, cx, DEMO, fmt, isNum, REF, S, stageModel, SURF, TGT } from '../lib';
 import type { Ctx } from '../am';
+import { SizeChangeNote } from '../ui/blocks';
 import { Btn, Card, Field, GuideThumb, Icon, Kv, KvNote, Note, NumberInput, Pill, Seg, SelectInput, SyncSelect, TextInput } from '../ui/kit';
 import { fillOf, lookDefs, lookOf } from '../ui/looks';
 import { createRoom3D, type Room3D } from '../ui/room3d';
@@ -694,6 +695,8 @@ export function RoomScreen({ ctx }: { ctx: Ctx }) {
             <span className="muted small">Volume</span><span className="stat-v">{validG ? g.V.toFixed(0) : '—'}<small>m³</small></span>
             <span className="small muted">{validG ? `${fmt.dims(g)} · floor ${fmt.m2(g.floor)}` : 'Updates as you type'}</span>
           </div>
+          {/* said where the size is typed, so a change after measuring is never missed */}
+          <SizeChangeNote p={ctx.project} />
           {volOut ? <Note tone="warn">{`This room is ${vol! < SV.min ? 'smaller' : 'larger'} than the app is made for (${SV.min}–${SV.max} m³). ${vol! < SV.min ? 'In a room this small the low notes do not fade evenly, so the result is less reliable.' : 'A room this large needs calibrated measuring equipment for a reliable result.'} You can still continue.`}</Note> : null}
           {sizeNote ? <Note>{sizeNote}</Note> : null}
         </Card>

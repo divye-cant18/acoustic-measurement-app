@@ -204,6 +204,9 @@
       S().toast(p.measurement.recording || p.processing.result ? 'This take could not be used. The previous measurement is kept.' : 'This take could not be used. See the reason and measure again.');
       return;
     }
+    // The size entered in Room Setup when the take was made: AM.derive.sizeChange tells when it is changed afterwards.
+    const g = AM.derive.geometry(p);
+    if (g) take.room = { L: g.L, W: g.W, H: g.H };
     S().update(pp => {
       pp.measurement.recording = take; pp.measurement.failed = null; pp.measurement.retry = null;
       delete pp.legacyNote;

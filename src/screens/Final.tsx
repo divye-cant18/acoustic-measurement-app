@@ -5,6 +5,7 @@
 import type { ReactNode } from 'react';
 import { am, D, fmt, stageModel, TGT, W } from '../lib';
 import type { Ctx, PrimaryAction, Project } from '../am';
+import { SizeChangeNote } from '../ui/blocks';
 import { amountWords, Btn, Card, Details, Icon, Kv, KvNote, Logo, Note, NoteActions, RfCheck, RfInput, RfSelect, RfTextarea, RtScale, Spin } from '../ui/kit';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -166,7 +167,12 @@ export function FinalScreen({ ctx }: { ctx: Ctx }) {
   // The outcome in plain words: one verdict and one sentence.
   const what = !one ? `${shown.length} products` : one.mode === 'units' ? `${one.quantity} × ${one.product.name}` : `${one.product.name}, ${coverOf(one)}`;
   const drop = pred ? `the room's RT60 should go from ${fmt.s(pred.measured)} to about ${fmt.s(pred.predicted)}` : '';
-  const [tone, icon, verdict, say] = none
+  // The low pitches could not be measured, or the room size was changed after measuring: not confirmed (AM.services.evaluation).
+  const open = !pred ? a.verdict.open : pv && pv.open && (st === 'within' || pv.open.kind === 'size') ? pv.open : null;
+  const low = open ? `${open.text}. ${open.why} ${open.fix}` : '';
+  const [tone, icon, verdict, say] = open && (none || totalArea)
+    ? ['warn', 'alert', 'Not confirmed yet', none ? `The room's RT60 is ${fmt.s(a.rt)}. ${low}` : `With ${what}, ${drop}. ${low}`]
+    : none
     ? (a.status === 'within'
       ? ['good', 'check', 'No treatment needed', `The room's RT60 is ${fmt.s(a.rt)}, already within the target (${TGT.rangeText(t)}).`]
       : ['warn', 'arrowDn', a.verdict.dry ? 'Too dry' : 'Below the target', `The room's RT60 is ${fmt.s(a.rt)}, ${a.verdict.dry ? `so dry that the room feels lifeless (the app warns below ${fmt.s(a.verdict.dry.level)})` : 'below the target range'}. More absorption would make it drier, so no treatment was selected.`])
@@ -193,6 +199,7 @@ export function FinalScreen({ ctx }: { ctx: Ctx }) {
 
   return (
     <>
+      <SizeChangeNote p={p} />
       {/* The project at a glance: the room on the brand band, then the outcome and the journey in four figures. */}
       <section className={`card fx-hero is-${tone}`} aria-label="Project summary">
         <div className="fx-band">
@@ -211,7 +218,7 @@ export function FinalScreen({ ctx }: { ctx: Ctx }) {
             <div className="fx-step is-now"><span className="fx-k">RT60 now</span><span className="fx-n">{a.rt.toFixed(2)}<small>s</small></span><span className="fx-s">measured</span></div>
             <span className="fx-arrow" aria-hidden="true"><Icon name="arrowR" size={18} sw={2} /></span>
             <div className="fx-step is-treat"><span className="fx-k">Treatment</span><span className="fx-t">{amount}</span>
-              <span className="fx-s">{none ? (a.status === 'within' ? 'not needed' : 'not recommended') : shown.map(it => it.product.name).join(', ') || 'no amount chosen'}</span></div>
+              <span className="fx-s">{none ? (open ? 'none chosen' : a.status === 'within' ? 'not needed' : 'not recommended') : shown.map(it => it.product.name).join(', ') || 'no amount chosen'}</span></div>
             <span className="fx-arrow" aria-hidden="true"><Icon name="arrowR" size={18} sw={2} /></span>
             <div className="fx-step is-after"><span className="fx-k">RT60 after</span><span className="fx-n">{none ? '—' : <>{pred.predicted.toFixed(2)}<small>s</small></>}</span><span className="fx-s">{none ? 'nothing to predict' : 'estimated'}</span></div>
             <div className="fx-step is-target"><span className="fx-k">Target</span><span className="fx-n">{t.preferred != null ? <>{t.preferred.toFixed(2)}<small>s</small></> : <>{`≤ ${t.max.toFixed(2)}`}<small>s</small></>}</span><span className="fx-s">{t.preferred != null ? `range ${TGT.rangeText(t)}` : 'upper limit'}</span></div>

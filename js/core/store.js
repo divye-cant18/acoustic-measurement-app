@@ -212,6 +212,10 @@
         p.legacyNote = 'This project was measured at one position. Rooms are now measured at two or more positions and judged on their average RT60. Measure a second position to complete it; the steps that show the result are marked for review.';
       }
     }
+    // Takes from before the room size was stored with them (17 December 2026) count for the size the project was saved with,
+    // so a size changed from now on is noticed (AM.derive.sizeChange).
+    const g0 = p.room ? AM.acoustics.geometry(p.room) : null;
+    if (g0) [p.processing.result, ...Object.values(p.processing.positions)].forEach(r => { if (r && r.valid && r.meta && !r.meta.room) r.meta.room = { L: g0.L, W: g0.W, H: g0.H }; });
     const rec = p.measurement.recording, res = p.processing.result;
     const simulated = (rec && (rec.simulated || rec.sim)) || (res && res.engine === 'simulated') || (s.noise && s.noise.dBA !== undefined) || p.proto;
     if (!simulated) return;
@@ -400,6 +404,19 @@
     emit();
   }
 
+  /* The same room with its size corrected after measuring (AM.derive.sizeChange): the takes in use now count for the size
+     in Room Setup. No measured value changes. */
+  function keepForSize() {
+    const g = state.project && AM.derive.geometry(state.project);
+    if (!g) return;
+    update(p => {
+      [p.processing.result, p.measurement.recording && p.measurement.recording.room ? p.measurement.recording : null, ...Object.values(p.processing.positions || {})].filter(Boolean).forEach(r => {
+        const at = r.meta || r; // a result keeps it in its meta, a recording on itself
+        if (at.room) at.room = { L: g.L, W: g.W, H: g.H };
+      });
+    });
+  }
+
   /* After treatment: measure the same room again, as a new project with the room, target and measuring setup copied.
      It opens at Measurement Setup; the original project is not changed. */
   function startFollowUp() {
@@ -531,5 +548,5 @@
     emit();
   }
 
-  AM.store = { state, load, subscribe, emit, ui, uiSet, update, set, complete, resetFrom, flagFrom, go, advance, check, back, startProject, startFollowUp, openProject, closeProject, resetProject, deleteProject, togglePin, history, autofillTo, devTools, toast };
+  AM.store = { state, load, subscribe, emit, ui, uiSet, update, set, complete, resetFrom, flagFrom, go, advance, check, back, startProject, startFollowUp, keepForSize, openProject, closeProject, resetProject, deleteProject, togglePin, history, autofillTo, devTools, toast };
 })(window.AM);

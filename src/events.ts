@@ -1,7 +1,7 @@
 /* Event wiring, as the earlier shell (js/app.js) did it: one listener per event on the document. Buttons carry
    data-action (+ data-value, data-item), fields data-bind (+ data-type, data-min, data-max); a stage's own action is
    used before a global one. Native events, so the tests that drive the page with DOM events see the same behaviour. */
-import { am, makeCtx, S, ui, W } from './lib';
+import { am, D, makeCtx, S, ui, W } from './lib';
 import type { ActionFn } from './am';
 import { tourActions } from './shell/Tour';
 
@@ -56,6 +56,10 @@ const GLOBAL: Record<string, ActionFn> = {
   cancelDelete: (_c, id, el) => { S.ui({ confirm: null }); if (id) focusId(`${listOf(el)}-del-${id}`); },
   doDelete: (_c, id) => S.deleteProject(id!),
   followUp: () => S.startFollowUp(),
+  // The room size was changed after measuring (AM.derive.sizeChange): measure the first such position again, or keep the
+  // measurement because it is the same room and only its size was corrected.
+  measureForSize: c => { const ch = D.sizeChange(c.project); if (ch) S.update(pp => { pp.setup.position = ch.positions[0]; }); S.go('measure'); },
+  keepForSize: c => { S.keepForSize(); if (!D.sizeChange(c.project)) S.toast('Measurement kept for the corrected room size.'); },
   qty: (c, v, el) => { const it = c.project.treatment.items.find(x => x.id === el.dataset.item); if (it) setQuantity(it.id, (it.quantity || 0) + Number(v)); },
   setQty: (_c, v, el) => setQuantity(el.dataset.item, Number(v)),
   setArea: (_c, v, el) => setItem(el.dataset.item, { areaM2: Math.max(0, Math.round(Number(v) * 10) / 10), amountBy: 'user' }),

@@ -7,7 +7,8 @@
 import type { ReactNode } from 'react';
 import { acoustics, D, EVAL, fmt, TGT } from '../lib';
 import type { Ctx } from '../am';
-import { AmountSlider, Btn, Card, CoverageWarning, Details, Icon, Note, RtScale, StatusPill, TableWrap, TechH } from '../ui/kit';
+import { SizeChangeNote } from '../ui/blocks';
+import { AmountSlider, Btn, Card, CoverageWarning, Details, Icon, Note, Pill, RtScale, StatusPill, TableWrap, TechH } from '../ui/kit';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // A stored input as it is used: up to three decimals, no trailing zeros (0.706, 2.977, 180).
@@ -47,9 +48,9 @@ export function PredictionScreen({ ctx }: { ctx: Ctx }) {
   if (a && !pred && D.noTreatment(p)) {
     // No treatment chosen because the room does not need it: nothing to model, the measured room stands.
     return (
-      <Card icon="target" title="Average RT60 and target" right={<StatusPill status={a.status} />}>
+      <Card icon="target" title="Average RT60 and target" right={a.verdict.confirmed ? <StatusPill status={a.status} /> : <Pill tone="warn" text="Not confirmed yet" icon="alert" />}>
         <RtScale target={a.target} measured={a.rt} />
-        <p className="lead">{`No treatment was selected, so there is nothing to predict. The room's average RT60 is ${fmt.s(a.rt)}, ${a.status === 'within' ? 'within the target' : a.verdict.dry ? `under the limit, but below ${fmt.s(a.verdict.dry.level)}, so the room is too dry` : 'below the target range'}.`}</p>
+        <p className="lead">{`No treatment was selected, so there is nothing to predict. The room's average RT60 is ${fmt.s(a.rt)}, ${!a.verdict.confirmed ? `but this is not confirmed yet. ${a.verdict.open.text}. ${a.verdict.open.fix.replace(/\.$/, '')}` : a.status === 'within' ? 'within the target' : a.verdict.dry ? `under the limit, but below ${fmt.s(a.verdict.dry.level)}, so the room is too dry` : 'below the target range'}.`}</p>
       </Card>
     );
   }
@@ -83,7 +84,11 @@ export function PredictionScreen({ ctx }: { ctx: Ctx }) {
   const unknownCover = items.filter((_it, i) => !k[i].coveredKnown);
 
   // The verdict in plain words: what the plan does, and the one thing to try next.
+  // open: within the target but the low pitches were never measured, or the room size was changed after measuring
+  // (AM.services.evaluation): not a firm result.
+  const open = area && v && v.open && (st === 'within' || v.open.kind === 'size') ? v.open : null;
   const [tone, icon, word] = !area ? ['warn', 'minus', 'No treatment yet']
+    : open ? ['warn', 'alert', 'Not confirmed yet']
     : st === 'within' ? ['good', 'check', 'Meets the target']
       : st === 'above' ? ['warn', 'arrowUp', 'Still above the target']
         : ['warn', 'arrowDn', v && v.dry ? 'Too dry' : 'Drier than the target'];
@@ -93,7 +98,7 @@ export function PredictionScreen({ ctx }: { ctx: Ctx }) {
       : !v ? 'The target is not complete, so there is no verdict yet.' : v.dry ? `That is below ${fmt.s(v.dry.level)}: the room would feel lifeless.` : st === 'above' ? `That is still above the ${fmt.s(t.max)} limit.` : 'That is below the target range.'}`;
   // How closely it passes: a limit met by next to nothing is said, with both numbers (AM.derive.headroom).
   const room = area && st === 'within' ? D.headroom(p) : null, digits = room && Math.abs(room.by) < 0.01 ? 3 : 2;
-  const tip: string | null = room && room.tight ? `It only just passes: the average would be ${room.value.toFixed(digits)} s, and the limit is ${room.max.toFixed(digits)} s. A real room can differ by more than that.`
+  const tip: string | null = open ? `${open.text}. ${open.why} ${open.fix}` : room && room.tight ? `It only just passes: the average would be ${room.value.toFixed(digits)} s, and the limit is ${room.max.toFixed(digits)} s. A real room can differ by more than that.`
     : !area || st === 'within' ? null
     : st === 'below' ? (a.status === 'below' ? 'The room was already drier than the target before treatment, so no treatment is recommended.' : 'Less treatment would do: move the bar below to the left.')
       // Promised only when the app's own amount (its plan: within the free surface, whole panels) does meet it.
@@ -105,6 +110,7 @@ export function PredictionScreen({ ctx }: { ctx: Ctx }) {
 
   return (
     <>
+      <SizeChangeNote p={p} />
       <section className={`card av-hero is-stack is-${tone}`} aria-label="Predicted result">
         <div className="av-main">
           <span className="av-ic" aria-hidden="true"><Icon name={icon} size={28} sw={2.4} /></span>

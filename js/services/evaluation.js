@@ -125,9 +125,24 @@
   }
 
   const shown = x => Math.round(Number(x.toFixed(2)) * 100); // compared at the digits shown
+  /* The low pitches (500 Hz and below) the target is set for, when the average holds no low pitch at all. A small laptop
+     speaker can be too weak to measure them, and they are often the ones that ring longest: without any of them the
+     average reads short, and a room that echoes could pass (17 December 2026: the same virtual room read 1.30 s, "does
+     not meet", with a full speaker, and 0.36 s, "meets", with one weak below 700 Hz). So the RT60 is still given (the
+     3-band rule), but "within" and "below" are not confirmed. "Above" is: the missing low pitches would hardly bring an
+     average down. One low pitch in the average is enough: a room that rings there shows in it. */
+  const LOW_TOP = 500;
+  const unheardOf = (used, pol) => (used.some(f => f <= LOW_TOP) ? [] : pol.primary.filter(f => f <= LOW_TOP));
+  // open: why a verdict is not confirmed, in three plain sentences (what is wrong, what it means, what to do).
+  const lowOpen = fs => ({ kind: 'low', text: `The low sounds (${fmt.hzList(fs)}) could not be measured`, why: 'They often ring the longest, so the room may echo more than this number says.',
+    fix: 'Turn the speaker volume up or connect a bigger speaker, keep the room quiet, and measure again.', short: 'low sounds not measured' });
+  // The room size was changed after measuring (AM.derive.sizeChange): no verdict is confirmed, "above" included.
+  const SIZE_OPEN = { kind: 'size', text: 'The room size was changed after measuring', why: 'The measurement belongs to the old size.',
+    fix: 'Measure the room again, or press “Same room, keep it” if you only corrected the size.', short: 'room size changed after measuring' };
+  const sized = (v, changed) => (changed && v.available ? Object.assign({}, v, { open: SIZE_OPEN, confirmed: false }) : v);
   function verdict(summary, t, pol) {
     if (!summary || !summary.available) {
-      return { available: false, status: null, value: null, dry: null, used: [], leftOut: summary ? summary.missing.map(m => m.f) : [], reason: summary && summary.reason ? summary.reason : `No average over ${pol.short}.` };
+      return { available: false, status: null, value: null, dry: null, used: [], open: null, confirmed: false, leftOut: summary ? summary.missing.map(m => m.f) : [], reason: summary && summary.reason ? summary.reason : `No average over ${pol.short}.` };
     }
     const value = summary.value;
     // Only an upper limit, and the average under the app's own level: too dry, whatever the limit says.
@@ -136,7 +151,9 @@
     const against = pol.open && isNum(t.min) && isNum(t.max)
       ? (shown(value) >= shown(t.max) ? 'above' : shown(value) <= shown(t.min) ? 'below' : 'within')
       : A.classify(value, t);
-    return { available: true, status: dry ? 'below' : against, value, dry, used: summary.included.map(b => b.f), leftOut: summary.missing.map(m => m.f), reason: null };
+    const status = dry ? 'below' : against, used = summary.included.map(b => b.f), unheard = unheardOf(used, pol);
+    const open = status !== 'above' && unheard.length ? lowOpen(unheard) : null;
+    return { available: true, status, value, dry, used, open, confirmed: !open, leftOut: summary.missing.map(m => m.f), reason: null };
   }
   const rangeOf = t => (isNum(t.min) ? `${t.min.toFixed(2)}–${fmt.s(t.max)}` : `at most ${fmt.s(t.max)}`);
   const meanRow = (value, t, pol, status, from) => Object.assign({ f: 0, label: 'Average', sub: pol.short, rt: isNum(value) ? value : null, min: isNum(t.min) ? t.min : null, max: t.max,
@@ -152,6 +169,9 @@
     const some = extra || v.leftOut.length > 0, range = isNum(t.min) ? `between ${t.min.toFixed(2)} and ${fmt.s(t.max)}` : `at most ${fmt.s(t.max)}`;
     const avg = `The average ${some ? `over ${fmt.hzList(v.used)}` : `from ${pol.span}`} is ${fmt.s(v.value)}`;
     const lost = v.leftOut.length ? [`${fmt.hzList(v.leftOut)} could not be measured, so ${v.leftOut.length > 1 ? 'they are' : 'it is'} left out.`] : [];
+    if (!v.confirmed) {
+      return { headline: 'Not confirmed yet', tone: 'warn', lines: [`${avg}. The target is ${range}.`, `${v.open.text}. ${v.open.why} ${v.open.fix}`] };
+    }
     if (v.dry) {
       return { headline: 'Too dry', tone: 'warn', lines: [`${avg}. It is within the limit (${range}), but so dry that the room feels lifeless and is tiring to talk in.`,
         `The target's source gives no lower limit. The app warns below ${fmt.s(v.dry.level)}: ${v.dry.why}.`, ...lost] };
@@ -160,5 +180,5 @@
     return { headline: v.status === 'above' ? 'Does not meet the target' : 'Drier than the target', tone: 'warn', lines: [`${avg}: it should be ${range}.`, ...lost] };
   }
 
-  AM.services.evaluation = { POLICIES, policyFor, bandRows, verdict, meanRow, outside, explain };
+  AM.services.evaluation = { POLICIES, policyFor, bandRows, verdict, meanRow, outside, explain, sized };
 })(window.AM);

@@ -39,6 +39,20 @@
     if (cur && cur.valid) map[posOf(cur)] = cur;
     return AM.demo.POSITIONS.filter(x => map[x.id] && map[x.id].valid).map(x => ({ id: x.id, name: x.name, result: map[x.id] }));
   }
+  /* The room size was changed after measuring: the size in Room Setup is not the one a take in use was made with
+     (meta.room, stored with each take since 17 December 2026; earlier takes have none and are never flagged). The target
+     and the treatment follow the new size while the RT60 is still the old one's, so the verdict waits until the room is
+     measured again or the user says it is the same room with its size corrected (store action keepForSize). Returns
+     { was, now, positions } or null. */
+  const SIZE_STEP = 0.015; // m: a change of 2 cm or more in one size
+  function sizeChange(p) {
+    const now = p && p.room ? geometry(p) : null;
+    if (!now) return null;
+    const off = positionResults(p).filter(e => { const r = e.result.meta && e.result.meta.room; return r && ['L', 'W', 'H'].some(k => Math.abs(r[k] - now[k]) > SIZE_STEP); });
+    if (!off.length) return null;
+    const was = off[0].result.meta.room;
+    return { was: { L: was.L, W: was.W, H: was.H }, now: { L: now.L, W: now.W, H: now.H }, positions: off.map(e => e.id) };
+  }
   /* The room as measured: per band, the arithmetic mean over the positions with a reliable value there
      (AM.services.spatial). Every room-wide value reads it: the averages, the assessment, the treatment amount, the
      prediction, the summaries and the report. null without a valid take. */
@@ -202,7 +216,7 @@
     Object.assign(out, { policy: pol, measuredAverage, measured: measuredAverage.value, predicted: out.average.value, plan, allBands: allBands && allBands.available ? allBands : null });
     const t = target(p);
     if (t) {
-      out.verdict = EV.verdict(out.average, t, pol);
+      out.verdict = EV.sized(EV.verdict(out.average, t, pol), sizeChange(p));
       out.predictedStatus = out.verdict.status;
     }
     out.items = plan.complete.map((it, k) => {
@@ -241,7 +255,7 @@
     const summary = RA.ofBands(r, pol.primary), avg = RA.of(r), mid = RA.mid(r);
     const used = summary.included.map(b => b.f), bands = EV.bandRows(Object.fromEntries(r.bands.map(b => [b.f, RA.eligible(b) ? b.rt60 : null])), pol, used)
       .map(row => { const b = r.bands.find(x => x.f === row.f); return Object.assign(row, { n: b ? b.n : 0, of: b ? b.of : r.count }); });
-    const verdict = EV.verdict(summary, t, pol);
+    const changed = sizeChange(p), verdict = EV.sized(EV.verdict(summary, t, pol), changed);
     const out = {
       target: t, policy: pol, summary, average: avg, available: summary.available, reason: summary.available ? null : summary.reason, bands,
       verdict, explanation: EV.explain(verdict, t, pol), mid,
@@ -253,7 +267,9 @@
     };
     // Provisional while fewer positions than the session needs were measured, or while fewer than three bands of the
     // average were measured at enough of them (the 3-band rule).
-    out.provisional = !r.complete || (summary.available && summary.n - out.thinBands.length < RA.MIN_BANDS);
+    // So is one whose room size was changed after measuring.
+    out.sizeChange = changed;
+    out.provisional = !!out.sizeChange || !r.complete || (summary.available && summary.n - out.thinBands.length < RA.MIN_BANDS);
     // blocked: a short sentence for the step's action bar.
     if (!summary.available) return Object.assign(out, { rt: null, diff: null, status: null, reliability: null, blocked: `No RT60 for this room: fewer than ${RA.MIN_BANDS} pitches were measured reliably. Measure again.` });
     return Object.assign(out, { rt: summary.value, diff: summary.value - aim(t), status: verdict.status, reliability: reliability(r, out) });
@@ -261,7 +277,8 @@
 
   /* How far the result can be relied on, in one word and its first reason, from what the room's values rest on. It
      changes no value. Over the bands of the average:
-       limited  fewer positions than the session needs
+       limited  fewer positions than the session needs; or the low pitches missing from an average that is not above the
+                target (evaluation.js: the verdict is then not confirmed)
        fair     a band of the average with no value (left out: the 3-band rule); one at fewer positions than needed; positions
                 that differ by more than SPREAD in a band (ISO 3382-2 expects the survey method to be within about 10 % in
                 octave bands, so two positions within that of the room's value differ by up to 20 %); a band whose decay
@@ -269,9 +286,11 @@
        good     none of these */
   const SPREAD = 0.2;
   function reliability(r, a) {
+    if (a.sizeChange) return { level: 'limited', word: 'Limited', reason: 'The room size was changed after measuring.' };
     const fmt = AM.util.fmt, hz = fmt.hzList;
     const judged = a.verdict.used.map(f => r.bands.find(x => x.f === f)).filter(Boolean), missing = a.verdict.leftOut;
     if (!r.complete) return { level: 'limited', word: 'Limited', reason: `Measured at ${r.count} position${r.count > 1 ? 's' : ''} only. Measure at least ${r.minimum} for a firm result.` };
+    if (!a.verdict.confirmed) return { level: 'limited', word: 'Limited', reason: `${a.verdict.open.text}, so the average is over the other ${judged.length} pitches.` };
     if (missing.length) return { level: 'fair', word: 'Fair', reason: `${hz(missing)} could not be measured, so the average is over the other ${judged.length} pitches.` };
     if (a.thinBands.length) {
       const at = fmt.list([...new Set(r.bands.filter(b => a.thinBands.includes(b.f)).flatMap(b => b.values.filter(v => v.rt60 == null).map(v => v.position)))]);
@@ -740,8 +759,8 @@
       // As the top bar shows them: the target once it is confirmed (step 2 finished), the prediction once Treatment is
       // reached, and a verdict only when the room rests on enough positions (a provisional result is not a verdict).
       target: t && shownTarget ? aim(t) : null, targetText: t && shownTarget ? AM.services.target.valueText(t) : null, targetForm: t ? AM.services.target.form(t) : null,
-      status: a && !a.provisional ? a.status : null, provisional: !!(a && a.provisional), // the verdict: above, within or below
-      treatment: { items: plan.items.length, predicted: pred && shownPred ? pred.predicted : null, predictedStatus: pred && t && shownPred ? pred.predictedStatus : null, required: treatmentRequired(p) },
+      status: a && !a.provisional && a.verdict.confirmed ? a.status : null, unconfirmed: !!(a && a.available && !a.provisional && !a.verdict.confirmed), sizeChanged: !!(a && a.sizeChange), provisional: !!(a && a.provisional), // the verdict: above, within or below
+      treatment: { items: plan.items.length, predicted: pred && shownPred ? pred.predicted : null, predictedStatus: pred && t && shownPred && pred.verdict && pred.verdict.confirmed ? pred.predictedStatus : null, required: treatmentRequired(p) },
       done: p.completed.filter(id => id !== 'home').length, total: W.NUMBERED, next: next ? next.title : null,
       review: p.review.length, reviewNext: rev ? rev.title : null,
       pinned: !!p.pinned, updatedAt: p.updatedAt, createdAt: p.createdAt,
@@ -757,5 +776,5 @@
     return { value: chosen == null ? suggested : chosen, chosen, suggested, volume: V };
   }
 
-  AM.derive = { takeLength, geometry, target, aim, measured, room, positions, positionResults, positionOf: posOf, policy, summaryRT60, summaryBands, headlineMeasured, averageRT60, midAverageRT60, noiseChange, treatmentItems, treatmentSelection, treatmentPlan, planProblem, overfill, prediction, predictionMissing, predictionStarted, assessment, SOUND_GROUPS: GROUPS, absorptionGap, treatmentForTarget, autoPlan, autoAmount, headroom, betterProduct, startItem, isAutoAmount, recommendConfig, treatmentRequired, noTreatment, coverage, summary, takeSummary, takeComparison, coveredBy: covered, laterTakes, diagnostics };
+  AM.derive = { sizeChange, takeLength, geometry, target, aim, measured, room, positions, positionResults, positionOf: posOf, policy, summaryRT60, summaryBands, headlineMeasured, averageRT60, midAverageRT60, noiseChange, treatmentItems, treatmentSelection, treatmentPlan, planProblem, overfill, prediction, predictionMissing, predictionStarted, assessment, SOUND_GROUPS: GROUPS, absorptionGap, treatmentForTarget, autoPlan, autoAmount, headroom, betterProduct, startItem, isAutoAmount, recommendConfig, treatmentRequired, noTreatment, coverage, summary, takeSummary, takeComparison, coveredBy: covered, laterTakes, diagnostics };
 })(window.AM);

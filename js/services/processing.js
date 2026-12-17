@@ -155,7 +155,7 @@
       issues: [], warnings: [], recordingId: take.id, takenAt: take.takenAt, processedAt: new Date().toISOString(), engine: 'live', rtMethod: 'T20',
       meta: {
         deviceLabel: take.deviceLabel, sampleRate: take.sampleRate, settings: take.settings, tap: take.tap, plan: take.plan, levels: take.levels,
-        deviceKind: take.deviceKind || null, outputLabel: take.outputLabel || null, position: take.position || null,
+        deviceKind: take.deviceKind || null, outputLabel: take.outputLabel || null, position: take.position || null, room: take.room || null,
         latencySec: take.analysis && take.analysis.latencySec, arrivalClarityDb: take.analysis && take.analysis.arrivalClarityDb,
         irSeconds: take.analysis && take.analysis.irSeconds, distortion: (take.analysis && take.analysis.distortion) || null,
         timing: (take.analysis && take.analysis.timing) || null, clicks: (take.analysis && take.analysis.clicks) || null,
@@ -240,17 +240,21 @@
     const missing = bands.filter(b => b.rt60 == null);
     // A take shorter than the longest (CRITERIA.take.lengths) that lost bands to the decay itself (it rang on past the end
     // of the recording, or stood too little above the background): a longer take gives the decay more time and more
-    // sound. Said with the result; the 10 s take, the longest, never says it.
+    // sound. Said with the result; the 10 s take, the longest, never says it. A longer sweep adds only 10·lg(its length
+    // ÷ this one's) dB (1 to 2.2 dB; 1 dB measured from 7 to 10 s), so it is the advice only for a band that is short by no more
+    // than that, and only where it could give enough bands; else the room has to be quieter or the speaker louder (plain).
     const len = take.plan && take.plan.length, lens = AM.analysis.takeLengths(), longer = len ? lens.filter(x => x > len) : [];
-    const cut = longer.length ? missing.filter(b => { const a = take.analysis.bands.find(x => x.f === b.f); return a && a.supported !== false && !a.damage && (a.reachedEnd || (b.decayRangeDb != null && b.decayRangeDb < REQUIRED.T20)); }) : [];
-    const longerText = cut.length ? `This was a ${len} s take: at ${cut.map(b => `${b.f}`).join(', ')} Hz the room's decay ${cut.some(b => (take.analysis.bands.find(x => x.f === b.f) || {}).reachedEnd) ? 'rang on past the end of the recording or ' : ''}stood too little above the background. A ${longer.join(' or ')} s take (Take length, on the Measure step) gives the decay more time and more sound.` : null;
+    const gain = longer.length ? 10 * Math.log10(AM.analysis.CRITERIA.take.lengths[longer[longer.length - 1]].sweepSeconds / AM.analysis.CRITERIA.take.lengths[len].sweepSeconds) + 0.5 : 0;
+    const nearly = b => b.decayRangeDb != null && b.decayRangeDb < REQUIRED.T20 && b.decayRangeDb >= REQUIRED.T20 - gain;
+    const cut = longer.length ? missing.filter(b => { const a = take.analysis.bands.find(x => x.f === b.f); return a && a.supported !== false && !a.damage && (a.reachedEnd || nearly(b)); }) : [];
+    const longerText = cut.length && n + cut.length >= need ? `This was a ${len} s take: at ${cut.map(b => `${b.f}`).join(', ')} Hz the room's decay ${cut.some(b => (take.analysis.bands.find(x => x.f === b.f) || {}).reachedEnd) ? 'rang on past the end of the recording or ' : ''}stood too little above the background. A ${longer.join(' or ')} s take (Take length, on the Measure step) gives the decay more time and more sound.` : null;
     if (longerText) base.meta.longerTake = { length: len, bands: cut.map(b => b.f), lengths: longer };
     // Why too few bands are left: the damage that cost them (with what to do about it), else a band's own reason.
     const cause = (take.analysis.damage || []).find(d => missing.some(b => b.reason && b.reason.startsWith(d.what)));
     const first = missing.find(b => b.f === base.referenceBand && b.reason) || missing.find(b => b.reason);
     // A band's own reason is technical (dB of decay, T20): it is followed by what to do, in plain words, unless a longer
     // take is the advice (longerText).
-    const plain = 'Make the room quieter, or raise the sweep level, then measure again.';
+    const plain = 'Make the room quieter (fans, AC, music, open doors) or turn the speaker volume up, then measure again.';
     const why = cause ? `${cause.what}. ${cause.advice}` : first ? `${first.f} Hz: ${first.reason}${longerText ? '' : ` ${plain}`}` : longerText ? '' : plain;
     if (valid && longerText) warnings.push(longerText);
     Object.assign(base, {
