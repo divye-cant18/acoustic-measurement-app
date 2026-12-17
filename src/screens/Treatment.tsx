@@ -2,7 +2,7 @@
    own amount and placement. Product data comes only from AM.services.catalog; the project keeps the plan
    (js/stages/treatment.js). The prediction adds every item's own area × α band by band. */
 import { useEffect, useRef, useState } from 'react';
-import { acoustics, am, CAT, D, DEMO, fmt, isNum, RA, SURF, TGT, ui } from '../lib';
+import { acoustics, am, CAT, D, DEMO, EVAL, fmt, isNum, RA, SURF, TGT, ui } from '../lib';
 import type { Ctx, PrimaryAction, Project } from '../am';
 import { MountArt, RoomPreview, SolutionArt } from '../ui/solutions';
 import { createRoom3D, type Piece3D, type Room3D, type View3D } from '../ui/room3d';
@@ -368,7 +368,9 @@ function PlanCard({ p, plan, pred, a, sel }: { p: Project; plan: any; pred: any;
       {pred ? (
         <div className="plan-total">
           <span>{n > 1 ? 'All products together' : 'With this product'}</span>
-          <span className="plan-rt"><span className="small muted">Average RT60</span>{` ${fmt.s(pred.measured)} `}<Icon name="arrowR" size={15} sw={2} />{' '}<b className="plan-pred" data-watch="plan-pred">{fmt.s(pred.predicted)}</b>{pred.verdict && pred.predictedStatus === 'within' && !pred.verdict.confirmed ? <Pill tone="warn" text="Not confirmed yet" icon="alert" /> : <ResultPill st={pred.predictedStatus || acoustics.classify(pred.predicted, a.target)} />}</span>
+          {/* No panels in the plan: said in words, not as a result that does not change. */}
+          <span className="plan-rt">{plan.areaM2 > 0 ? <><span className="small muted">Average RT60</span>{` ${fmt.s(pred.measured)} `}<Icon name="arrowR" size={15} sw={2} />{' '}<b className="plan-pred" data-watch="plan-pred">{fmt.s(pred.predicted)}</b></>
+            : <span className="plan-none">{a.status === 'within' && items.every(it => it.amountBy === 'app') ? `None needed, so the room stays at ${fmt.s(pred.measured)}` : `No amount chosen, so the room stays at ${fmt.s(pred.measured)}`}</span>}{pred.verdict && pred.predictedStatus === 'within' && !pred.verdict.confirmed ? <Pill tone="warn" text="Not confirmed yet" icon="alert" /> : <ResultPill st={pred.predictedStatus || acoustics.classify(pred.predicted, a.target)} near={!!(pred.verdict && pred.verdict.near)} />}</span>
         </div>
       ) : D.overfill(p) ? null : <Note tone="info">{D.planProblem(p) || 'Choose a tested configuration for each product to see the combined result.'}</Note>}
       <BetterNote p={p} sel={sel} />
@@ -601,12 +603,13 @@ function AmountCard({ p, sel, pred, a }: { p: Project; sel: any; pred: any; a: a
   // The result in everyday words: meets the target, or what would still be wrong and what would help.
   const verdict = !pred ? null
     : st === 'within' && v && !v.confirmed ? <p className="auto-say">{`Not confirmed: the average would be within the target, but ${v.open.text.replace(/^T/, 't')}. ${v.open.fix}`}</p>
+    : v && v.near ? <p className="auto-say is-good"><Icon name="check" size={16} sw={2.2} />{`Acceptable: the average ${sel.areaM2 > 0 || multi ? 'would be' : 'is'} ${fmt.s(pred.predicted)}, ${EVAL.nearText(a.target)}. Use more to get closer to ${fmt.s(a.target.preferred)}.`}</p>
     : st === 'within' ? <p className="auto-say is-good"><Icon name="seal" size={16} sw={2.2} />{`${multi ? 'With the whole plan the room' : 'The room'} meets the target.`}</p>
       : st === 'below' && a.status === 'below' ? <p className="auto-say">{`The room ${a.verdict.dry ? 'is too dry already' : 'was already below the target'}, so it would become drier still. Treatment is not recommended.`}</p>
         : v && v.dry && st === 'below' ? <p className="auto-say">{`Too much: the average would be ${fmt.s(v.dry.value)}, below ${fmt.s(v.dry.level)}, and the room would feel lifeless. Use less of it.`}</p>
         : v ? <p className="auto-say">{`Not there yet: the average would be ${fmt.s(pred.predicted)}, ${st === 'below' ? 'below the target range. Use less of it.' : `above the ${fmt.s(a.target.max)} limit. Use more of it, add a second product, or choose another mounting.`}`}</p> : null;
   const amountNote = !amt ? null
-    : !amt.needed && amt.areaM2 === 0 ? 'The room already meets the target, so the app suggests none. Move the bar to see what some would do.'
+    : !amt.needed && amt.areaM2 === 0 ? a.verdict.near ? 'The room is already acceptable, so the app suggests none. Move the bar to see what some would do.' : 'The room already meets the target, so the app suggests none. Move the bar to see what some would do.'
       : amt.areaM2 === 0 && D.treatmentPlan(p).complete.length > 1 ? 'With your other products the room needs none of this one, so the app suggests none. Move the bar to use some anyway, or remove it.'
       : amt.capped ? `The room needs more than fits ${whereText(sel.placement)}, so the app suggests covering all the free space there.`
         : amt.needed && !goal ? 'Even a lot of this product does not reach the target here, so the app suggests covering all the free space.' : null;
@@ -617,7 +620,7 @@ function AmountCard({ p, sel, pred, a }: { p: Project; sel: any; pred: any; a: a
         <AmountSlider p={p} sel={sel} keyName="edit" />
         <div className="auto-use">{auto ? <Pill tone="neutral" text="Set by the app" icon="seal" /> : <><Pill tone="neutral" text="Set by you" /><Btn action="useAutoAmount" value={sel.id} size="sm" cls="btn-wrap">Go back to the app's amount</Btn></>}</div>
         {amountNote ? <p className="small muted">{amountNote}</p> : null}
-        {pred ? <div className="auto-result"><span className="small muted">Average RT60</span><span className="auto-rt">{fmt.s(pred.measured)}<Icon name="arrowR" size={16} sw={2} /><b className="plan-pred" data-watch="amount-pred">{fmt.s(pred.predicted)}</b></span><ResultPill st={st} /></div>
+        {pred ? <div className="auto-result"><span className="small muted">Average RT60</span><span className="auto-rt">{fmt.s(pred.measured)}<Icon name="arrowR" size={16} sw={2} /><b className="plan-pred" data-watch="amount-pred">{fmt.s(pred.predicted)}</b></span><ResultPill st={st} near={!!(v && v.near)} /></div>
           : <Note tone="info">{D.planProblem(p) || 'The result appears once the plan is complete.'}</Note>}
         {verdict}
         <AmountAdvice p={p} auto={auto} />
@@ -637,8 +640,8 @@ function AmountCard({ p, sel, pred, a }: { p: Project; sel: any; pred: any; a: a
           [`Added absorption at ${fmt.hz(f0)}`, x && isNum(x.addedA) ? fmt.m2(x.addedA) : '—'],
           // The amount the app sets (its plan, within the free surface, in whole panels) and whether it meets the target;
           // then what meeting it would take of this product alone, which can be more than the surface allows.
-          amt ? ['The app’s amount', `${amt.mode === 'units' && amt.quantity != null ? `${amt.quantity} panels, ` : ''}${fmt.m2(amt.areaM2)}: ${amt.meets ? 'meets the target' : amt.capped ? 'all the free surface it can have here; the target is not reached' : 'the closest to the target the plan gets'}`] : null,
-          goal ? ['The least that meets the target with this product alone', goal.meets ? `${goal.units != null ? `${goal.units} panels, ` : ''}${fmt.m2(goal.areaM2)}${amt && isNum(amt.availableM2) && goal.areaM2 > amt.availableM2 + 1e-9 ? `, more than the ${fmt.m2(amt.availableM2)} free where it goes` : ''}`
+          amt ? ['The app’s amount', `${amt.mode === 'units' && amt.quantity != null ? `${amt.quantity} panels, ` : ''}${fmt.m2(amt.areaM2)}: ${amt.meets ? (a.target.min != null ? 'brings the average inside the allowed range' : 'meets the target') : amt.capped ? 'all the free surface it can have here; the target is not reached' : 'the closest to the target the plan gets'}`] : null,
+          goal ? [a.target.min != null ? 'The least of this product alone that brings the average inside the allowed range' : 'The least that meets the target with this product alone', goal.meets ? `${goal.units != null ? `${goal.units} panels, ` : ''}${fmt.m2(goal.areaM2)}${amt && isNum(amt.availableM2) && goal.areaM2 > amt.availableM2 + 1e-9 ? `, more than the ${fmt.m2(amt.availableM2)} free where it goes` : ''}`
             : 'no whole number of panels brings the average inside the range'] : null,
         ]} />
         <p className="small muted">{covers}</p>
@@ -682,6 +685,7 @@ export function TreatmentScreen({ ctx }: { ctx: Ctx }) {
           ? <Note tone="warn">{`This room is not confirmed yet. ${a.verdict.open.text}. ${a.verdict.open.why} ${a.verdict.open.fix}`}</Note>
         : a.status === 'below'
           ? <Note tone="warn">{`${a.verdict.dry ? `The room is too dry already: its average is below ${fmt.s(a.verdict.dry.level)}` : 'The room is below the target range'}. Adding absorption would make it drier still, so treatment is not recommended. You can continue without it.`}</Note>
+          : a.verdict.near ? <Note tone="good">{`The room is acceptable: its average is ${fmt.s(a.rt)}, ${EVAL.nearText(a.target)}. Treatment is optional: continue without it, or choose a product to bring it closer to ${fmt.s(a.target.preferred as number)}.`}</Note>
           : <Note tone="good">The room already meets the target. Treatment is optional: continue without it, or choose a product to explore.</Note>}
       {removed ? <div className="undo-bar" role="status"><Icon name="trash" size={15} sw={1.9} /><span>{`Removed #${removed.no} ${removed.name} from the plan.`}</span><Btn action="undoRemove" size="sm">Undo</Btn></div> : null}
       {plan.items.length ? <PlanCard p={p} plan={plan} pred={pred} a={a} sel={sel} /> : null}

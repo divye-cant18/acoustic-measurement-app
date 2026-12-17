@@ -36,7 +36,7 @@
                                value, guideText(rec) those for this target (a guide value, or one joined between two rules)
      verifiedText(ref)      -> how the reference's values were checked, in a sentence
      Target values: form(t), complete(t), aim(t) (the value a treatment aims at: preferred, or the upper limit),
-                    rangeText(t), valueText(t), fullText(t)
+                    rangeText(t), valueText(t), meetsText(t), fullText(t)
 
    No target is ever passed off as more than it is: the criteria of js/data/targets.js are never extrapolated or clamped, a
    range without a documented rule is never turned into one value, and one room type's criterion is never used for
@@ -167,6 +167,9 @@
   const aim = t => (t ? (isNum(t.preferred) ? t.preferred : t.max) : null);
   const rangeText = t => (form(t) === 'max' ? `at most ${fmt.s(t.max)}` : `${t.min.toFixed(2)}–${fmt.s(t.max)}`);
   const valueText = t => (form(t) === 'max' ? `≤ ${fmt.s(t.max)}` : fmt.s(t.preferred));
+  // The part of a range that meets the target plainly: from its lower limit to its preferred value. Above that, up to the
+  // upper limit, a room is "Acceptable" (AM.services.evaluation, near).
+  const meetsText = t => { const d = x => x.toFixed(2); return form(t) === 'max' ? valueText(t) : d(t.preferred) === d(t.max) ? rangeText(t) : d(t.min) === d(t.preferred) ? fmt.s(t.preferred) : `${d(t.min)}–${fmt.s(t.preferred)}`; };
   const fullText = t => (form(t) === 'max' ? `at most ${fmt.s(t.max)}` : `${fmt.s(t.preferred)} (${rangeText(t)})`);
 
   /* Each method, exactly as its reference documents it. Returns { ok, T?, preferred?, min?, max?, steps[], detail }. */
@@ -449,6 +452,6 @@
 
   AM.services.target = {
     kind: 'standards-based', usesFor, knownUses, retiredUse, offeredTypes, typeGroups, useGroups, offeredIndustries, category, availability, recommend,
-    form, complete, aim, rangeText, valueText, fullText, isDin, verdictNote, verifiedText, gapRows, GUIDE_NOTE, guideText,
+    form, complete, aim, rangeText, valueText, meetsText, fullText, isDin, verdictNote, verifiedText, gapRows, GUIDE_NOTE, guideText,
   };
 })(window.AM);

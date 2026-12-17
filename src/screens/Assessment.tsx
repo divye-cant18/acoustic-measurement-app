@@ -4,13 +4,15 @@
    firm the measurement is. Folded under the technical details: how it is judged, and the measured pitches the average
    is made of, as information only. */
 import type { ReactNode } from 'react';
-import { D, fmt, TGT } from '../lib';
+import { D, EVAL, fmt, TGT } from '../lib';
 import type { Assessment, Ctx, PrimaryAction } from '../am';
 import { SizeChangeNote } from '../ui/blocks';
 import { Details, Icon, Note, RtScale, TableWrap, TechH } from '../ui/kit';
 
 const VERDICT: Record<string, [string, string, string]> = { within: ['good', 'Meets the target', 'check'], above: ['critical', 'Does not meet the target', 'arrowUp'], below: ['warn', 'Drier than the target', 'arrowDn'] };
 
+// Inside the range, above its preferred value (AM.services.evaluation, near).
+const NEAR: [string, string, string] = ['good', 'Acceptable', 'check'];
 const UNCONFIRMED: [string, string, string] = ['warn', 'Not confirmed yet', 'alert'];
 
 // One sentence the sales person can say about the room, from the average's verdict.
@@ -21,6 +23,7 @@ function advice(a: Assessment): string {
   if (a.verdict.dry && a.status === 'below') return 'The room is so dry that it feels lifeless, and talking in it is tiring. Adding absorption would make it worse.';
   if (a.status === 'above') return 'Sound lingers longer than it should in this kind of room. Sound-absorbing treatment will help.';
   if (a.status === 'below') return 'The room is drier than the goal, so it can sound dull. Adding absorption would make it drier still.';
+  if (a.verdict.near) return `The room is fine to use. Its RT60 is ${EVAL.nearText(a.target)}.`;
   return 'Sound fades as it should in this kind of room.';
 }
 
@@ -31,18 +34,19 @@ const diffText = (rt: number, to: number) => { const d = shown(rt) - shown(to); 
 const diffSub = (a: Assessment) => {
   const t = a.target, rt = a.rt as number, by = (x: number, y: number) => fmt.s((shown(x) - shown(y)) / 100);
   if (t.preferred == null) return a.status === 'above' ? 'over the limit' : 'under the limit';
-  return `from the target · ${a.status === 'above' ? `${by(rt, t.max) === fmt.s(0) ? 'at the edge of' : `${by(rt, t.max)} above`} the range` : a.status === 'below' && t.min != null ? `${by(t.min, rt) === fmt.s(0) ? 'at the edge of' : `${by(t.min, rt)} below`} the range` : 'within the range'}`;
+  return `from the target · ${a.status === 'above' ? `${by(rt, t.max) === fmt.s(0) ? 'at the edge of' : `${by(rt, t.max)} above`} the range` : a.status === 'below' && t.min != null ? `${by(t.min, rt) === fmt.s(0) ? 'at the edge of' : `${by(t.min, rt)} below`} the range` : a.verdict.near ? 'inside the allowed range' : 'within the range'}`;
 };
 
 export function AssessmentScreen({ ctx }: { ctx: Ctx }) {
   const a = D.assessment(ctx.project);
   if (!a) return <Note tone="warn">Assessment needs a target and a valid measurement.</Note>;
   const t = a.target, pol = a.policy, v = a.verdict, ex = a.explanation, ok = a.available && a.rt != null;
-  const open = ok ? v.open : null, vd = open ? UNCONFIRMED : ok && a.status ? VERDICT[a.status] : null, tooDry = a.status === 'below' && !open ? v.dry : null;
+  const open = ok ? v.open : null, vd = open ? UNCONFIRMED : ok && v.near ? NEAR : ok && a.status ? VERDICT[a.status] : null, tooDry = a.status === 'below' && !open ? v.dry : null;
   const verdictWord = tooDry ? 'Too dry' : vd ? vd[1] : 'Not assessed';
   const next: ReactNode = !ok ? null
     : open ? <><b>What to do.</b>{` ${open.fix}`}</>
     : a.status === 'above' ? <><b>Treatment needed.</b>{` The next step works out how much the room needs to reach ${t.preferred != null ? fmt.s(t.preferred) : `the ${fmt.s(t.max)} limit`}.`}</>
+      : v.near ? <><b>Treatment is optional.</b>{` A little more absorption would bring it to ${fmt.s(t.preferred)}.`}</>
       : a.status === 'within' ? <><b>Meets the target.</b> Treatment is optional.</>
         : tooDry ? <><b>{`Under the ${fmt.s(t.max)} limit, but below ${fmt.s(tooDry.level)}.`}</b> That level is the app's own check: the target's source gives no lower limit. Treatment is not recommended.</>
           : <><b>Drier than the target.</b> Adding absorption would move it further away, so treatment is not recommended.</>;
@@ -65,7 +69,7 @@ export function AssessmentScreen({ ctx }: { ctx: Ctx }) {
         </div>
         <div className="av-figs">
           <div className="av-fig is-room"><span className="av-k">RT60 of the room</span><span className="av-n">{ok ? <>{(a.rt as number).toFixed(2)}<small>s</small></> : '—'}</span><span className="av-sub">average</span></div>
-          <div className="av-fig is-target"><span className="av-k">Target</span><span className="av-n">{t.preferred != null ? <>{t.preferred.toFixed(2)}<small>s</small></> : <>{`≤ ${t.max.toFixed(2)}`}<small>s</small></>}</span><span className="av-sub">{t.preferred != null ? `range ${TGT.rangeText(t)}` : 'upper limit'}</span></div>
+          <div className="av-fig is-target"><span className="av-k">Target</span><span className="av-n">{t.preferred != null ? <>{t.preferred.toFixed(2)}<small>s</small></> : <>{`≤ ${t.max.toFixed(2)}`}<small>s</small></>}</span><span className="av-sub">{t.preferred != null ? `allowed ${TGT.rangeText(t)}` : 'upper limit'}</span></div>
           {ok ? <div className="av-fig" data-watch="assessment-diff"><span className="av-k">Difference</span><span className="av-n">{diffText(a.rt as number, TGT.aim(t))}<small>s</small></span><span className="av-sub">{diffSub(a)}</span></div> : null}
           {a.reliability ? <div className={`av-fig is-rel is-${a.reliability.level}`} data-watch="assessment-reliability"><span className="av-k">Reliability</span><span className="av-n">{a.reliability.word}</span><span className="av-sub">{a.reliability.reason}</span></div> : null}
           {ok ? <div className="av-scale"><RtScale target={t} measured={a.rt} /></div> : null}

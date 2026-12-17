@@ -11,6 +11,10 @@
 >   pitches that ring longest, and a room that echoes then read 0.36 s instead of 1.30 s and "met" its target. One low pitch
 >   in the average is enough for a plain verdict; "does not meet" stays firm. (2) The room size was changed after measuring
 >   (`AM.derive.sizeChange`): measure again, or say it is the same room with its size corrected.
+> - **"Acceptable" (2026-12-17).** Inside a range, a room up to the preferred value "Meets the target"; above it, up to the
+>   upper limit, it is "Acceptable" (`verdict.near`). Only the word differs: the limits, the status and the amounts of
+>   treatment are as before. Example: 0.40 s (0.32–0.48 s): 0.40 s meets it, 0.45 s is acceptable, 0.49 s does not meet it.
+>   An upper limit alone has no preferred value, so no such step.
 > - **What it costs.** A room that booms at one pitch can pass on its average. Some sources also set limits for each band
 >   (DIN 18041, EBU Tech 3276, CEDIA/CTA-RP22). Those are no longer checked, and the details on screen and the report say so,
 >   so a verdict is a guide, never the source's own check.

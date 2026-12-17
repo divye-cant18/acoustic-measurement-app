@@ -17,6 +17,7 @@ const stored = (x: number) => String(+x.toFixed(3));
 function sentence(pred: any, t: any, st: string, area: number, measuredStatus: string): string {
   if (!area) return 'No treatment area yet, so the prediction equals the measured value.';
   const gain = `Shortens the average RT60 by ${fmt.s(pred.measured - pred.predicted)}`, v = pred.verdict;
+  if (v && v.near) return `${gain}: ${EVAL.nearText(t)}.`;
   if (st === 'within' || !v) return `${gain}, ${st === 'within' ? 'within the target' : 'with no verdict (the target is not complete)'}.`;
   const less = st !== 'below' ? '' : measuredStatus === 'below' ? ' The room was already below the target range before treatment: adding absorption makes it drier still, so no treatment is recommended.' : ' Less treatment would do.';
   return `${gain}, but not yet within the target: ${EVAL.outside(v, t, true)}.${less}`;
@@ -48,9 +49,9 @@ export function PredictionScreen({ ctx }: { ctx: Ctx }) {
   if (a && !pred && D.noTreatment(p)) {
     // No treatment chosen because the room does not need it: nothing to model, the measured room stands.
     return (
-      <Card icon="target" title="Average RT60 and target" right={a.verdict.confirmed ? <StatusPill status={a.status} /> : <Pill tone="warn" text="Not confirmed yet" icon="alert" />}>
+      <Card icon="target" title="Average RT60 and target" right={a.verdict.near ? <Pill tone="good" text="Acceptable" icon="check" /> : a.verdict.confirmed ? <StatusPill status={a.status} /> : <Pill tone="warn" text="Not confirmed yet" icon="alert" />}>
         <RtScale target={a.target} measured={a.rt} />
-        <p className="lead">{`No treatment was selected, so there is nothing to predict. The room's average RT60 is ${fmt.s(a.rt)}, ${!a.verdict.confirmed ? `but this is not confirmed yet. ${a.verdict.open.text}. ${a.verdict.open.fix.replace(/\.$/, '')}` : a.status === 'within' ? 'within the target' : a.verdict.dry ? `under the limit, but below ${fmt.s(a.verdict.dry.level)}, so the room is too dry` : 'below the target range'}.`}</p>
+        <p className="lead">{`No treatment was selected, so there is nothing to predict. The room's average RT60 is ${fmt.s(a.rt)}, ${!a.verdict.confirmed ? `but this is not confirmed yet. ${a.verdict.open.text}. ${a.verdict.open.fix.replace(/\.$/, '')}` : a.verdict.near ? EVAL.nearText(a.target) : a.status === 'within' ? 'within the target' : a.verdict.dry ? `under the limit, but below ${fmt.s(a.verdict.dry.level)}, so the room is too dry` : 'below the target range'}.`}</p>
       </Card>
     );
   }
@@ -89,12 +90,13 @@ export function PredictionScreen({ ctx }: { ctx: Ctx }) {
   const open = area && v && v.open && (st === 'within' || v.open.kind === 'size') ? v.open : null;
   const [tone, icon, word] = !area ? ['warn', 'minus', 'No treatment yet']
     : open ? ['warn', 'alert', 'Not confirmed yet']
+    : v && v.near ? ['good', 'check', 'Acceptable']
     : st === 'within' ? ['good', 'check', 'Meets the target']
       : st === 'above' ? ['warn', 'arrowUp', 'Still above the target']
         : ['warn', 'arrowDn', v && v.dry ? 'Too dry' : 'Drier than the target'];
   const plan = fmt.list(items.filter(it => (it.mode === 'units' ? it.quantity > 0 : it.areaM2 > 0)).map(it => (it.mode === 'units' ? `${it.quantity} × ${it.product.name}` : `${fmt.m2(it.areaM2)} of ${it.product.name}`)));
   const say = !area ? 'No treatment area yet, so the estimate equals the measured room.'
-    : `With ${plan}, the room's RT60 should go from ${fmt.s(pred.measured)} to about ${fmt.s(pred.predicted)}. ${st === 'within' ? `That is within the target${t.min == null ? '' : ' range'}.`
+    : `With ${plan}, the room's RT60 should go from ${fmt.s(pred.measured)} to about ${fmt.s(pred.predicted)}. ${v && v.near ? `That is ${EVAL.nearText(t)}.` : st === 'within' ? `That is within the target${t.min == null ? '' : ' range'}.`
       : !v ? 'The target is not complete, so there is no verdict yet.' : v.dry ? `That is below ${fmt.s(v.dry.level)}: the room would feel lifeless.` : st === 'above' ? `That is still above the ${fmt.s(t.max)} limit.` : 'That is below the target range.'}`;
   // How closely it passes: a limit met by next to nothing is said, with both numbers (AM.derive.headroom).
   const room = area && st === 'within' ? D.headroom(p) : null, digits = room && Math.abs(room.by) < 0.01 ? 3 : 2;
@@ -123,7 +125,7 @@ export function PredictionScreen({ ctx }: { ctx: Ctx }) {
         <div className="av-figs is-three">
           <div className="av-fig is-room"><span className="av-k">Now</span><span className="av-n">{pred.measured.toFixed(2)}<small>s</small></span><span className="av-sub">measured average</span></div>
           <div className="av-fig is-pred" data-watch="pred-headline"><span className="av-k">After</span><span className="stat-v av-n">{pred.predicted.toFixed(2)}<small>s</small></span><span className="av-sub">estimated average</span></div>
-          <div className="av-fig"><span className="av-k">Target</span><span className="av-n">{t.preferred != null ? <>{t.preferred.toFixed(2)}<small>s</small></> : <>{`≤ ${t.max.toFixed(2)}`}<small>s</small></>}</span><span className="av-sub">{t.preferred != null ? `range ${TGT.rangeText(t)}` : 'upper limit'}</span></div>
+          <div className="av-fig"><span className="av-k">Target</span><span className="av-n">{t.preferred != null ? <>{t.preferred.toFixed(2)}<small>s</small></> : <>{`≤ ${t.max.toFixed(2)}`}<small>s</small></>}</span><span className="av-sub">{t.preferred != null ? `allowed ${TGT.rangeText(t)}` : 'upper limit'}</span></div>
           <div className="av-scale"><RtScale target={t} measured={pred.measured} predicted={pred.predicted} arrow /></div>
         </div>
       </section>

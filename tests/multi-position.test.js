@@ -240,8 +240,20 @@
       const judge = judgeWith(t, pol);
       // 250 Hz 0.80 s, longer than the range's 0.72; the average (0.80 + 0.58 + 0.56 + 0.62) ÷ 4 = 0.64 s is inside it.
       const m = judge([0.65, 0.80, 0.58, 0.56, 0.62, 0.55]);
-      check('A6 The average decides: 2.56 ÷ 4 = 0.64 s is inside 0.48–0.72 s, so the room meets the target although 250 Hz is 0.80 s; nothing is said about that band',
-        close(m.sm.value, 2.56 / 4, 1e-12) && m.v.status === 'within' && m.ex.headline === 'Meets the target' && !/0\.80 s/.test(m.ex.lines.join(' ')), `${m.ex.headline}: ${m.ex.lines.join(' ')}`);
+      check('A6 The average decides: 2.56 ÷ 4 = 0.64 s is inside 0.48–0.72 s, so the room passes although 250 Hz is 0.80 s ("Acceptable": above the preferred 0.60 s); nothing is said about that band',
+        close(m.sm.value, 2.56 / 4, 1e-12) && m.v.status === 'within' && m.v.near && m.ex.headline === 'Acceptable' && !/0\.80 s/.test(m.ex.lines.join(' ')), `${m.ex.headline}: ${m.ex.lines.join(' ')}`);
+      // Up to the preferred value the room meets the target; above it, up to the limit, it is acceptable (17 December 2026).
+      // The room that raised it: 61 m³, DIN A3 0.40 s (0.32–0.48 s), (0.714 + 0.435 + 0.362 + 0.270) ÷ 4 = 0.445 s.
+      {
+        const tt = { preferred: 0.40, min: 0.32, max: 0.48 }, flat = x => judgeWith(tt, pol)([null, x, x, x, x, null]), word = x => flat(x).ex.headline;
+        const real = judgeWith(tt, pol)([null, 0.714, 0.435, 0.362, 0.270, 0.240]), cap = judgeWith({ preferred: null, min: null, max: 0.60 }, pol)([null, 0.59, 0.59, 0.59, 0.59, null]);
+        const TG = AM.services.target;
+        check('A6 0.32–0.40 s meets the target, 0.41–0.48 s is "Acceptable" (a pass still), above 0.48 s does not meet it; compared at the digits shown; an upper limit alone has no such step',
+          real.v.status === 'within' && real.v.near && real.ex.headline === 'Acceptable' && real.ex.tone === 'good' && /above the 0\.40 s target, but inside the allowed range \(0\.32–0\.48 s\)/.test(real.ex.lines[0])
+            && json([0.32, 0.36, 0.40, 0.404, 0.41, 0.48, 0.49, 0.31].map(word)) === json(['Meets the target', 'Meets the target', 'Meets the target', 'Meets the target', 'Acceptable', 'Acceptable', 'Does not meet the target', 'Drier than the target'])
+            && !cap.v.near && cap.ex.headline === 'Meets the target' && TG.meetsText(tt) === '0.32–0.40 s' && TG.meetsText({ form: 'max', preferred: null, min: null, max: 0.6 }) === '≤ 0.60 s',
+          `${real.ex.headline}: ${real.ex.lines.join(' ')}`);
+      }
       // Three bands well inside the range and one very long: (1.20 + 0.60 + 0.58 + 0.62) ÷ 4 = 0.75 s, above.
       const m2 = judge([0.65, 1.20, 0.60, 0.58, 0.62, 0.55]);
       check('A6 The average decides the other way too: 3.00 ÷ 4 = 0.75 s is above 0.72 s, so the room does not meet the target although three of its four bands are inside the range',
@@ -307,7 +319,7 @@
       const d = Math.round(Number(aw.rt.toFixed(2)) * 100) - 55, want = `${d > 0 ? '+' : d < 0 ? '−' : ''}${(Math.abs(d) / 100).toFixed(2)}s`;
       const diffEl = ad.querySelector('[data-watch="assessment-diff"]'), relEl = ad.querySelector('[data-watch="assessment-reliability"]');
       check('A6b Assessment shows the difference from the target (worked out here from the values as shown) with where the average lies, and the reliability word with its reason',
-        diffEl && diffEl.querySelector('.av-n').textContent === want && /from the target · (within the range|0\.\d\d s (above|below) the range)/.test(diffEl.textContent)
+        diffEl && diffEl.querySelector('.av-n').textContent === want && /from the target · (within the range|inside the allowed range|0\.\d\d s (above|below) the range)/.test(diffEl.textContent)
           && relEl && relEl.querySelector('.av-n').textContent === 'Fair' && relEl.textContent.includes(aw.reliability.reason),
         `${diffEl && diffEl.textContent} · ${relEl && relEl.textContent}`);
 
@@ -322,6 +334,20 @@
         wm.status === 'within' && close(wm.rt, av3, 1e-12) && !wm.provisional && pr && close(pr.measured, av3, 1e-12) && pr.average.n === 3 && pr.predictedStatus === pr.verdict.status
           && views.every(([, t]) => !/where measured|not confirmed/i.test(t)) && /Meets the target/.test(views[0][1]) && !bad(views.map(v => v[1]).join(' ')),
         `${wm.rt.toFixed(3)} s → ${wm.status}; predicted ${pr && pr.predictedStatus}`);
+
+      // Inside the range, above the preferred value: "Acceptable" on every screen, on the project card and in the report.
+      {
+        const kept = p.treatment, item = amountBy => ({ items: [Object.assign({}, kept.items[0], { quantity: 0, amountBy })], active: 'w1' });
+        p.treatment = { items: [], active: null };
+        const near = set(base, with500(base, 0.70)), sumN = D.summary(p), t0 = ['assessment', 'treatment', 'prediction', 'final'].map(id => textOf(W.get(id).view(ctx()).body)), pdf = pdfText((await AM.report.build(p)).bytes);
+        p.treatment = item('app'); S.emit();
+        const none = textOf(W.get('treatment').view(ctx()).body);
+        p.treatment = kept; S.emit();
+        check('A6b Above the preferred value, inside the range: every screen and the report say "Acceptable", none says "Meets the target" or that it fails; no treatment is asked for; a product the room does not need says "None needed"',
+          near.status === 'within' && near.verdict.near && sumN.near && sumN.status === 'within' && !D.treatmentRequired(p) && t0.every(t => /acceptable/i.test(t) && !/Meets the target|does not meet/i.test(t) && !bad(t))
+            && pdf.includes('Acceptable') && !/Meets the target/.test(pdf) && /None needed, so the room stays at/.test(none),
+          `${near.rt.toFixed(3)} s; ${t0.map(t => /acceptable/i.test(t) && !/Meets the target/.test(t)).join(', ')}; pdf ${pdf.includes('Acceptable')}`);
+      }
 
       // No low pitch measured at all (a weak laptop speaker, 17 December 2026): the RT60 is still given, but a pass is not
       // confirmed on any screen, in the report or on the project's card. "Does not meet" stays firm.

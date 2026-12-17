@@ -111,7 +111,7 @@ export interface AvailableAverage extends Average { available: true; value: numb
 export interface Geometry { L: number; W: number; H: number; V: number; floor: number; ceiling: number; walls: number; total: number }
 export interface Policy { id: string; name: string; label: string; short: string; span: string; primary: Band[]; basis: string; brief: string; interpretation: boolean; criterion: string | null; custom: boolean; open: boolean; dry: { level: number; why: string } | null }
 export interface BandRow { f: Band; rt: number | null; inMean: boolean; n?: number; of?: number }
-export interface Verdict { available: boolean; status: Status | null; value: number | null; used: Band[]; leftOut: Band[]; open: { kind: 'low' | 'size'; text: string; why: string; fix: string; short: string } | null; confirmed: boolean; dry: { level: number; why: string; value: number } | null; reason: string | null }
+export interface Verdict { available: boolean; status: Status | null; near: boolean; value: number | null; used: Band[]; leftOut: Band[]; open: { kind: 'low' | 'size'; text: string; why: string; fix: string; short: string } | null; confirmed: boolean; dry: { level: number; why: string; value: number } | null; reason: string | null }
 export interface Explanation { headline: string; tone: string; lines: string[] }
 export interface Assessment {
   target: ValidTarget; policy: Policy; summary: Average; average: Average; mid: Average; available: boolean; reason: string | null;
@@ -126,8 +126,8 @@ export interface PositionRow { id: string; name: string; detail: string; no: num
 export interface Positions { rows: PositionRow[]; count: number; required: number; need: number; complete: boolean; next: string | null }
 export interface Summary {
   id: string; kind: string; name: string; industry: string; type: string; geometry: Geometry | null; measured: number | null; average: number | null; summary: number | null;
-  summaryLabel: string; summaryName: string; summaryShort: string; positions: number; positionsRequired: number; measuredAt: string | null; target: number | null; targetText: string | null; status: Status | null; unconfirmed: boolean; sizeChanged: boolean; provisional: boolean;
-  treatment: { items: number; predicted: number | null; predictedStatus: Status | null; required: boolean };
+  summaryLabel: string; summaryName: string; summaryShort: string; positions: number; positionsRequired: number; measuredAt: string | null; target: number | null; targetText: string | null; status: Status | null; near: boolean; unconfirmed: boolean; sizeChanged: boolean; provisional: boolean;
+  treatment: { items: number; predicted: number | null; predictedStatus: Status | null; near: boolean; required: boolean };
   done: number; total: number; next: string | null; review: number; reviewNext: string | null; pinned: boolean; updatedAt: string;
 }
 export interface Product { id: string; name: string; category?: string; thickness?: { mm: number }; gsm?: { value: number }; finish?: string; size: { options: { label: string; areaM2: number }[] }; [k: string]: unknown }

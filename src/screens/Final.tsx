@@ -3,7 +3,7 @@
    under the project details. Then what is left to do, and the project report (PDF), offered once, at the bottom, and only
    after this project's report form has been received (js/services/report-gate.js decides; this screen shows its state). */
 import type { ReactNode } from 'react';
-import { am, D, fmt, stageModel, TGT, W } from '../lib';
+import { am, D, EVAL, fmt, stageModel, TGT, W } from '../lib';
 import type { Ctx, PrimaryAction, Project } from '../am';
 import { SizeChangeNote } from '../ui/blocks';
 import { amountWords, Btn, Card, Details, Icon, Kv, KvNote, Logo, Note, NoteActions, RfCheck, RfInput, RfSelect, RfTextarea, RtScale, Spin } from '../ui/kit';
@@ -173,10 +173,13 @@ export function FinalScreen({ ctx }: { ctx: Ctx }) {
   const [tone, icon, verdict, say] = open && (none || totalArea)
     ? ['warn', 'alert', 'Not confirmed yet', none ? `The room's RT60 is ${fmt.s(a.rt)}. ${low}` : `With ${what}, ${drop}. ${low}`]
     : none
-    ? (a.status === 'within'
+    ? (a.verdict.near
+      ? ['good', 'check', 'Acceptable', `The room's RT60 is ${fmt.s(a.rt)}, ${EVAL.nearText(t)}. Treatment is optional, and none was chosen.`]
+      : a.status === 'within'
       ? ['good', 'check', 'No treatment needed', `The room's RT60 is ${fmt.s(a.rt)}, already within the target (${TGT.rangeText(t)}).`]
       : ['warn', 'arrowDn', a.verdict.dry ? 'Too dry' : 'Below the target', `The room's RT60 is ${fmt.s(a.rt)}, ${a.verdict.dry ? `so dry that the room feels lifeless (the app warns below ${fmt.s(a.verdict.dry.level)})` : 'below the target range'}. More absorption would make it drier, so no treatment was selected.`])
     : !totalArea ? ['warn', 'minus', 'No treatment amount yet', `The room stays at ${fmt.s(pred.measured)} until an amount is chosen in Treatment.`]
+      : pv && pv.near ? ['good', 'check', 'Acceptable', `With ${what}, ${drop}. That is ${EVAL.nearText(t)}.`]
       : st === 'within' ? ['good', 'check', 'Meets the target', `With ${what}, ${drop}.`]
         : st === 'above' ? ['warn', 'arrowUp', 'Still above the target', `With ${what}, ${drop}. That is above the ${fmt.s(t.max)} limit.`]
           : a.status === 'below' ? ['warn', 'arrowDn', 'Treatment not recommended', `The room was already ${a.verdict.dry ? 'too dry' : 'below the target'}, and ${what} would make it drier still.`]
@@ -218,10 +221,10 @@ export function FinalScreen({ ctx }: { ctx: Ctx }) {
             <div className="fx-step is-now"><span className="fx-k">RT60 now</span><span className="fx-n">{a.rt.toFixed(2)}<small>s</small></span><span className="fx-s">measured</span></div>
             <span className="fx-arrow" aria-hidden="true"><Icon name="arrowR" size={18} sw={2} /></span>
             <div className="fx-step is-treat"><span className="fx-k">Treatment</span><span className="fx-t">{amount}</span>
-              <span className="fx-s">{none ? (open ? 'none chosen' : a.status === 'within' ? 'not needed' : 'not recommended') : shown.map(it => it.product.name).join(', ') || 'no amount chosen'}</span></div>
+              <span className="fx-s">{none ? (open ? 'none chosen' : a.verdict.near ? 'optional' : a.status === 'within' ? 'not needed' : 'not recommended') : shown.map(it => it.product.name).join(', ') || 'no amount chosen'}</span></div>
             <span className="fx-arrow" aria-hidden="true"><Icon name="arrowR" size={18} sw={2} /></span>
             <div className="fx-step is-after"><span className="fx-k">RT60 after</span><span className="fx-n">{none ? '—' : <>{pred.predicted.toFixed(2)}<small>s</small></>}</span><span className="fx-s">{none ? 'nothing to predict' : 'estimated'}</span></div>
-            <div className="fx-step is-target"><span className="fx-k">Target</span><span className="fx-n">{t.preferred != null ? <>{t.preferred.toFixed(2)}<small>s</small></> : <>{`≤ ${t.max.toFixed(2)}`}<small>s</small></>}</span><span className="fx-s">{t.preferred != null ? `range ${TGT.rangeText(t)}` : 'upper limit'}</span></div>
+            <div className="fx-step is-target"><span className="fx-k">Target</span><span className="fx-n">{t.preferred != null ? <>{t.preferred.toFixed(2)}<small>s</small></> : <>{`≤ ${t.max.toFixed(2)}`}<small>s</small></>}</span><span className="fx-s">{t.preferred != null ? `allowed ${TGT.rangeText(t)}` : 'upper limit'}</span></div>
           </div>
           {none ? <RtScale target={t} measured={a.rt} /> : <RtScale target={t} measured={pred.measured} predicted={pred.predicted} arrow />}
           <Details id="final-details" summary="Show the project details">

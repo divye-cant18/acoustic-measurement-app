@@ -759,8 +759,8 @@
       // As the top bar shows them: the target once it is confirmed (step 2 finished), the prediction once Treatment is
       // reached, and a verdict only when the room rests on enough positions (a provisional result is not a verdict).
       target: t && shownTarget ? aim(t) : null, targetText: t && shownTarget ? AM.services.target.valueText(t) : null, targetForm: t ? AM.services.target.form(t) : null,
-      status: a && !a.provisional && a.verdict.confirmed ? a.status : null, unconfirmed: !!(a && a.available && !a.provisional && !a.verdict.confirmed), sizeChanged: !!(a && a.sizeChange), provisional: !!(a && a.provisional), // the verdict: above, within or below
-      treatment: { items: plan.items.length, predicted: pred && shownPred ? pred.predicted : null, predictedStatus: pred && t && shownPred && pred.verdict && pred.verdict.confirmed ? pred.predictedStatus : null, required: treatmentRequired(p) },
+      status: a && !a.provisional && a.verdict.confirmed ? a.status : null, near: !!(a && a.verdict.near), unconfirmed: !!(a && a.available && !a.provisional && !a.verdict.confirmed), sizeChanged: !!(a && a.sizeChange), provisional: !!(a && a.provisional), // the verdict: above, within or below
+      treatment: { items: plan.items.length, predicted: pred && shownPred ? pred.predicted : null, predictedStatus: pred && t && shownPred && pred.verdict && pred.verdict.confirmed ? pred.predictedStatus : null, near: !!(pred && pred.verdict && pred.verdict.near), required: treatmentRequired(p) },
       done: p.completed.filter(id => id !== 'home').length, total: W.NUMBERED, next: next ? next.title : null,
       review: p.review.length, reviewNext: rev ? rev.title : null,
       pinned: !!p.pinned, updatedAt: p.updatedAt, createdAt: p.createdAt,

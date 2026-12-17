@@ -38,7 +38,8 @@ export function StatusPill({ status, text }: { status: Status | 'insufficient' |
   return <Pill tone={tone} text={text || label} icon={ic} />;
 }
 /** The predicted verdict as a tag in everyday words (Treatment). */
-export function ResultPill({ st }: { st: string | null | undefined }) {
+export function ResultPill({ st, near }: { st: string | null | undefined; near?: boolean }) {
+  if (near) return <Pill tone="good" text="Acceptable" icon="check" />;
   if (st === 'within') return <Pill tone="good" text="Meets the target" icon="seal" />;
   if (st === 'above') return <Pill tone="warn" text="Still too echoey" icon="arrowUp" />;
   if (st === 'below') return <Pill tone="warn" text="Too dull" icon="arrowDn" />;
@@ -345,7 +346,7 @@ const areaError = (sel: Item) => (isNum(sel.rawAreaM2) && sel.rawAreaM2 < 0 ? 'E
 export const whereWords = (pl: string) => (/^Wall \d+$/.test(pl) ? pl : pl === 'Ceiling' ? 'the ceiling' : pl === 'Walls' ? 'the walls' : `the ${pl.toLowerCase()}`);
 export function amountWords(p: unknown, it: Item): string {
   // None, set by the app: the other products are enough (AM.derive.autoPlan).
-  if (!(it.areaM2 > 0) && it.amountBy === 'app') return 'none needed with the other products';
+  if (!(it.areaM2 > 0) && it.amountBy === 'app') return (am.derive as any).treatmentPlan(p).complete.length > 1 ? 'none needed with the other products' : 'none needed';
   const D = am.derive as any, cov = D.coverage(p, it.placement)[0], share = cov && cov.surfaceM2 > 0 ? it.areaM2 / cov.surfaceM2 : null;
   const of = share != null ? `${share < 0.995 ? 'about ' : ''}${Math.round(Math.min(1, share) * 100)} % of ${whereWords(it.placement)}` : `on ${whereWords(it.placement)}`;
   return it.mode === 'units' ? `${it.quantity} panel${it.quantity === 1 ? '' : 's'}, covering ${of}` : share != null ? `covering ${of}` : `on ${whereWords(it.placement)}`;
@@ -418,8 +419,11 @@ export function RtScale({ target, measured, predicted, arrow = false, max }: { t
   for (let k = 1; k * 0.1 < M - 1e-9; k++) minor.push(<i key={k} className={k % 5 ? '' : 'mj'} style={{ left: `${pos(k * 0.1)}%` }} />);
   const legend: [string, string][] = [];
   const lo = target && isNum(target.min) ? target.min : 0;
-  if (target) legend.push(isNum(target.min) ? ['zone', `Target range ${target.min.toFixed(2)}–${target.max.toFixed(2)} s`] : ['zone', `Target: at most ${target.max.toFixed(2)} s`]);
-  if (target && isNum(target.preferred)) legend.push(['pref', `Preferred ${target.preferred.toFixed(2)} s`]);
+  // A range is drawn in two parts: up to its preferred value a room meets the target, from there to the limit it is acceptable.
+  const split = target && isNum(target.min) && isNum(target.preferred) && target.preferred.toFixed(2) !== target.max.toFixed(2) ? target.preferred : null;
+  if (target) legend.push(split != null ? ['zone', `Target ${target.min!.toFixed(2)}–${split.toFixed(2)} s`] : isNum(target.min) ? ['zone', `Target range ${target.min.toFixed(2)}–${target.max.toFixed(2)} s`] : ['zone', `Target: at most ${target.max.toFixed(2)} s`]);
+  if (target && split != null) legend.push(['zone is-ok', `Acceptable up to ${target.max.toFixed(2)} s`]);
+  else if (target && isNum(target.preferred)) legend.push(['pref', `Preferred ${target.preferred.toFixed(2)} s`]);
   if (isNum(measured)) legend.push(['measured lg-dot', 'Measured']);
   if (isNum(predicted)) legend.push(['predicted lg-dot', 'Predicted (modelled)']);
   const aria = [isNum(measured) ? `Measured ${fmt.s(measured)}` : '', isNum(predicted) ? `predicted ${fmt.s(predicted)}` : '', target ? (isNum(target.min) ? `target ${target.min}–${target.max} s` : `target at most ${target.max} s`) : ''].filter(Boolean).join(', ');
@@ -427,7 +431,7 @@ export function RtScale({ target, measured, predicted, arrow = false, max }: { t
     <div className="rts" role="img" aria-label={aria}>
       <div className="rts-row">{isNum(measured) ? lab(measured, `Measured ${fmt.s(measured)}`) : null}</div>
       <div className="rts-track">
-        {target ? <><div className="rts-band" style={{ left: `${pos(lo)}%`, width: `${pos(target.max) - pos(lo)}%` }} />{isNum(target.preferred) ? <div className="rts-pref" style={{ left: `${pos(target.preferred)}%` }} /> : null}</> : null}
+        {target ? <><div className="rts-band" style={{ left: `${pos(lo)}%`, width: `${pos(split != null ? split : target.max) - pos(lo)}%` }} />{split != null ? <div className="rts-band is-ok" style={{ left: `${pos(split)}%`, width: `${pos(target.max) - pos(split)}%` }} /> : null}{isNum(target.preferred) ? <div className="rts-pref" style={{ left: `${pos(target.preferred)}%` }} /> : null}</> : null}
         {arrow && isNum(measured) && isNum(predicted) && predicted < measured - 0.005 ? <div className="rts-arrow" style={{ left: `${pos(predicted)}%`, width: `${pos(measured) - pos(predicted)}%` }} /> : null}
         {isNum(measured) ? <span className="rts-dot measured" style={{ left: `${pos(measured)}%` }} /> : null}
         {isNum(predicted) ? <span className="rts-dot predicted" style={{ left: `${pos(predicted)}%` }} /> : null}

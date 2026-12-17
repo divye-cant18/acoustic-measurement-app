@@ -600,6 +600,7 @@ svg.i{display:inline-block;flex:none;vertical-align:middle}
 .lg-material{background:var(--material)}
 .lg-material-soft{background:var(--material);opacity:.38}
 .lg-zone{background:var(--target-wash);box-shadow:inset 0 0 0 1px var(--target-line)}
+.lg-zone.is-ok{opacity:.5}
 .lg-eval{background:var(--eval-wash);box-shadow:inset 0 0 0 1px var(--acoustic)}
 .lg-line{height:2px!important;width:16px!important;border-radius:1px!important;background:var(--measured)}
 .lg-faint{height:1px!important;width:16px!important;background:var(--faint)}
@@ -623,6 +624,7 @@ svg.i{display:inline-block;flex:none;vertical-align:middle}
 .rts-lab.a-end{transform:translateX(calc(-100% + 8px))}
 .rts-track{position:relative;height:8px;border-radius:4px;background:var(--sunken);margin:10px 0}
 .rts-band{position:absolute;top:-9px;bottom:-9px;background:var(--target-wash);border-left:1.5px dashed var(--target-line);border-right:1.5px dashed var(--target-line)}
+.rts-band.is-ok{opacity:.5;border-left:0}
 .rts-pref{position:absolute;top:-12px;bottom:-12px;width:0;border-left:2px solid var(--target-line);transform:translateX(-1px)}
 .rts-dot{position:absolute;top:50%;width:16px;height:16px;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 3px var(--surface)}
 .rts-dot.measured{background:var(--measured)}
@@ -1203,7 +1205,7 @@ details.tech[open]>summary svg{transform:rotate(90deg)}
 .src span{overflow-wrap:anywhere}
 .plan-total{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;padding:12px 14px;border-radius:var(--r);background:var(--predicted-tint);border:1px dashed color-mix(in srgb,var(--predicted) 45%,transparent);font-size:14px}
 .plan-rt{display:inline-flex;align-items:center;gap:8px;font-family:var(--font-num)}
-.plan-rt .pill,.plan-rt .small{font-family:var(--font)}
+.plan-rt .pill,.plan-rt .small,.plan-none{font-family:var(--font)}
 .plan-pred{font-weight:600;border-radius:5px;padding:1px 4px;margin:-1px -4px}
 .pl-tbl td{vertical-align:top}
 .pl-tbl th{white-space:normal;vertical-align:bottom}

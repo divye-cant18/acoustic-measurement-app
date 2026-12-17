@@ -109,7 +109,7 @@ function TopBar({ stage }: { stage: Stage }) {
     facts = (
       <div className="facts" aria-label="Project values">
         <Fact cls="room" icon="room" k="Room" v={g ? fmt.m3(g.V) : null} />
-        <Fact cls="target" icon="target" k="Target" v={t && (W.isDone(p, 'target') || stage.id === 'target') ? (am.services.target as any).valueText(t) : null} tip={t && t.preferred == null ? `Target RT60: an upper limit for the average, ${pol.short}` : `Preferred target RT60; the range is for the average, ${pol.short}`} />
+        <Fact cls="target" icon="target" k="Target" v={t && (W.isDone(p, 'target') || stage.id === 'target') ? (am.services.target as any).meetsText(t) : null} tip={t && t.preferred == null ? `Target RT60: an upper limit for the average, ${pol.short}` : `An average RT60 (${pol.short}) in this range meets the target; up to ${fmt.s(t ? t.max : 0)} is acceptable`} />
         <Fact cls="measured" icon="mic" k="Measured" v={avg.available ? fmt.s(avg.value) : null} tip={measuredTip} stale={!!later} />
         <Fact cls="predicted" icon="trend" k="Predicted" v={pr ? fmt.s(pr.predicted) : null} tip={`Predicted average RT60, ${pol.short}, after treatment (model estimate)`} />
       </div>

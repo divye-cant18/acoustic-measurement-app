@@ -37,12 +37,13 @@
     above: { word: 'Above range', long: 'Above the target range', color: C.critical },
     below: { word: 'Below range', long: 'Below the target range', color: C.warn },
   };
+  const ACCEPTABLE = 'Acceptable'; // inside the range, above its preferred value (AM.services.evaluation, near)
   // A range target, or an upper limit only (form 'max', min null).
   const range = t => (isNum(t.min) ? `${t.min.toFixed(2)}–${fmt.s(t.max)}` : `at most ${fmt.s(t.max)}`);
   /* Treatment in everyday words, as on screen (no areas): how much of a surface each product covers. The areas, α and the calculation are in the consultant's details at the end. */
   const whereW = pl => (/^Wall \d+$/.test(pl) ? pl : pl === 'Ceiling' ? 'the ceiling' : pl === 'Walls' ? 'the walls' : `the ${String(pl).toLowerCase()}`);
   const covering = (M, it) => {
-    if (!(it.areaM2 > 0) && it.amountBy === 'app') return 'none needed with the other products';
+    if (!(it.areaM2 > 0) && it.amountBy === 'app') return M.plan.complete.length > 1 ? 'none needed with the other products' : 'none needed';
     const c = (M.coverage || []).find(x => x.placement === it.placement), sh = c && c.surfaceM2 > 0 ? it.areaM2 / c.surfaceM2 : null;
     return sh != null ? `covering ${sh < 0.995 ? 'about ' : ''}${Math.round(Math.min(1, sh) * 100)} % of ${whereW(it.placement)}` : `on ${whereW(it.placement)}`;
   };
@@ -163,14 +164,14 @@
       return out;
     }
     const EV = AM.services.evaluation, v0 = a.verdict;
-    out.push(`Measured at ${over}. ${a.explanation.headline}: ${v0.status === 'within' ? `the average, ${fmt.s(a.rt)}, is ${isNum(t.min) ? `within ${range(t)}` : `within the ${fmt.s(t.max)} limit`}` : EV.outside(v0, t)}.${v0.confirmed ? '' : ` ${v0.open.text}. ${v0.open.why}`}`);
+    out.push(`Measured at ${over}. ${a.explanation.headline}: ${v0.near ? `the average, ${fmt.s(a.rt)}, is ${EV.nearText(t)}` : v0.status === 'within' ? `the average, ${fmt.s(a.rt)}, is ${isNum(t.min) ? `within ${range(t)}` : `within the ${fmt.s(t.max)} limit`}` : EV.outside(v0, t)}.${v0.confirmed ? '' : ` ${v0.open.text}. ${v0.open.why}`}`);
     const pr = M.prediction, ps = M.predictedStatus;
     if (pr) {
       const n = pr.items.length, what = n > 1 ? `The selected treatment plan (${fmt.list(pr.items.map(it => howMuch(M, it)))})` : `The selected treatment (${howMuch(M, pr.items[0])})`;
       const v = pr.predicted, pv = pr.verdict;
       const fails = pv ? EV.outside(pv, t, true) : '';
       if (ps === 'within' && pv && !pv.confirmed) out.push(`${what} is predicted to bring the average to ${fmt.s(v)}, within the target, but this is not confirmed. ${pv.open.text}. This is a model estimate, not a measurement.`);
-      else if (ps === 'within') out.push(`${what} is predicted to bring the average to ${fmt.s(v)}, within the target.${M.headroom && M.headroom.tight ? ` It only just passes: the average comes to ${M.headroom.value.toFixed(3)} s against a limit of ${M.headroom.max.toFixed(3)} s, closer than a real room can be predicted.` : ''} This is a model estimate, not a measurement.`);
+      else if (ps === 'within') out.push(`${what} is predicted to bring the average to ${fmt.s(v)}, ${pv && pv.near ? EV.nearText(t) : 'within the target'}.${M.headroom && M.headroom.tight ? ` It only just passes: the average comes to ${M.headroom.value.toFixed(3)} s against a limit of ${M.headroom.max.toFixed(3)} s, closer than a real room can be predicted.` : ''} This is a model estimate, not a measurement.`);
       else if (ps === 'above') out.push(`${what} is predicted to bring the average to ${fmt.s(v)}, but the room would not yet meet the target: ${fails}. This is a model estimate, not a measurement.`);
       else if (a.status === 'below') out.push(`The room is already below the target range, and ${what.charAt(0).toLowerCase()}${what.slice(1)} would make it drier still: ${fails}. This is a model estimate, not a measurement.`);
       else out.push(`${what} is predicted to bring the average to ${fmt.s(v)}, but it would over-treat the room: ${fails}. This is a model estimate, not a measurement.`);
@@ -223,7 +224,7 @@
     const out = [`Found: ${a.verdict.confirmed ? `the room ${verb}` : 'the result is not confirmed yet'} (average ${fmt.s(a.rt)} against ${goal}).`];
     if (pr) {
       const ps = M.predictedStatus;
-      out.push(`With the plan: ${pr.items.length > 1 ? 'the treatment plan' : howMuch(M, pr.items[0])} would bring the average to about ${fmt.s(pr.predicted)}${ps === 'within' ? (pr.verdict && !pr.verdict.confirmed ? ', within the target, but not confirmed' : ', within the target') : ps === 'above' ? ', still above the target' : ps === 'below' ? ', below the target' : ''}. A model estimate, not a measurement.`);
+      out.push(`With the plan: ${pr.items.length > 1 ? 'the treatment plan' : howMuch(M, pr.items[0])} would bring the average to about ${fmt.s(pr.predicted)}${ps === 'within' ? (pr.verdict && !pr.verdict.confirmed ? ', within the target, but not confirmed' : pr.verdict && pr.verdict.near ? `, ${AM.services.evaluation.nearText(t)}` : ', within the target') : ps === 'above' ? ', still above the target' : ps === 'below' ? ', below the target' : ''}. A model estimate, not a measurement.`);
     }
     if (next) out.push(next);
     if (review) out.push(review);
@@ -417,9 +418,9 @@
       : { label: 'TARGET RT60 · UPPER LIMIT', value: fmt.s(t.max), sub: `At most this, on average over ${t.bands}; no lower limit`, color: C.muted, dash: true })
       : { label: 'TARGET RT60', value: 'Not set', sub: M.noTarget ? 'No verified criteria for this room' : 'No target in this project', color: C.muted, dash: true });
     const st = a && a.available && STATUS[a.status];
-    boxes.push(st && !a.verdict.confirmed ? { label: 'VERDICT · ON THE AVERAGE', value: 'Not confirmed', sub: `Average ${fmt.s(a.rt)}; ${a.verdict.open.short}`, color: C.warn } : st ? { label: 'VERDICT · ON THE AVERAGE', value: st.word, sub: a.verdict.dry && a.status === 'below' ? `Too dry: average ${fmt.s(a.verdict.dry.value)}, below ${fmt.s(a.verdict.dry.level)}` : `Average ${fmt.s(a.rt)}, ${a.status === 'within' ? 'within' : 'outside'} ${range(t)}`, color: st.color }
+    boxes.push(st && !a.verdict.confirmed ? { label: 'VERDICT · ON THE AVERAGE', value: 'Not confirmed', sub: `Average ${fmt.s(a.rt)}; ${a.verdict.open.short}`, color: C.warn } : st ? { label: 'VERDICT · ON THE AVERAGE', value: a.verdict.near ? ACCEPTABLE : st.word, sub: a.verdict.dry && a.status === 'below' ? `Too dry: average ${fmt.s(a.verdict.dry.value)}, below ${fmt.s(a.verdict.dry.level)}` : `Average ${fmt.s(a.rt)}, ${a.status === 'within' ? 'within' : 'outside'} ${range(t)}`, color: st.color }
       : { label: 'VERDICT', value: 'Not available', sub: !meas ? 'Needs a valid measurement' : a ? `No result for ${SHORT}` : 'Needs a target RT60', color: C.muted });
-    if (pr) boxes.push({ label: 'PREDICTED RT60 · MODEL ESTIMATE', value: fmt.s(pr.predicted), sub: [`Average ${SHORT}`, M.predictedStatus === 'within' && pr.verdict && !pr.verdict.confirmed ? 'Not confirmed' : STATUS[M.predictedStatus] ? STATUS[M.predictedStatus].word : '', 'with the treatment plan'].filter(Boolean).join(' · '), color: C.predicted });
+    if (pr) boxes.push({ label: 'PREDICTED RT60 · MODEL ESTIMATE', value: fmt.s(pr.predicted), sub: [`Average ${SHORT}`, M.predictedStatus === 'within' && pr.verdict && !pr.verdict.confirmed ? 'Not confirmed' : pr.verdict && pr.verdict.near ? ACCEPTABLE : STATUS[M.predictedStatus] ? STATUS[M.predictedStatus].word : '', 'with the treatment plan'].filter(Boolean).join(' · '), color: C.predicted });
     else boxes.push({ label: 'TREATMENT', value: M.none ? 'None' : M.plan.items.length ? 'No prediction' : 'Not selected', sub: M.none ? (a && !a.verdict.confirmed ? 'The result is not confirmed yet' : a && a.status === 'within' ? 'Not needed: within the target range' : 'Not recommended: below the target range') : M.plan.items.length ? 'The treatment plan is not complete' : 'No product chosen yet', color: C.acoustic });
     {
       const gap = 8, w = (WD - gap * (boxes.length - 1)) / boxes.length, h = 54;
@@ -626,7 +627,7 @@
         const ps = M.predictedStatus, pv = pr.verdict, off = pv ? EV.outside(pv, t, true) : '';
         kv([[
           ['Average RT60', `Measured ${fmt.s(pr.measured)}  →  predicted ${fmt.s(pr.predicted)} (${fmt.signedS(pr.predicted - pr.measured)})`, { bold: true, color: C.predicted }],
-          ...(t ? [['Predicted verdict', `${STATUS[ps] ? STATUS[ps].long : '—'}${off ? `: ${off}` : ''}${ps === 'within' && pv && !pv.confirmed ? ', not confirmed' : ''}`, { bold: true, color: ps === 'within' && pv && !pv.confirmed ? C.warn : STATUS[ps] ? STATUS[ps].color : C.ink }]] : []),
+          ...(t ? [['Predicted verdict', `${pv && pv.near ? `${ACCEPTABLE}: ${EV.nearText(t)}` : STATUS[ps] ? STATUS[ps].long : '—'}${off ? `: ${off}` : ''}${ps === 'within' && pv && !pv.confirmed ? ', not confirmed' : ''}`, { bold: true, color: ps === 'within' && pv && !pv.confirmed ? C.warn : STATUS[ps] ? STATUS[ps].color : C.ink }]] : []),
         ]], { labelW: 120 });
         if (t && pv && pv.available) rangeRows([Object.assign(EV.meanRow(pr.predicted, t, pr.policy, pv.status, pr.measured), { open: pv.status === 'within' || (pv.open && pv.open.kind === 'size') ? pv.open : null })], isNum(t.preferred) ? t.preferred : null);
       }

@@ -12,7 +12,10 @@
        { id, name, label, short, span, primary: [f] (the bands of the average), open (the average has to be inside the
          limits, not on them: EBU), dry: { level, why } | null, basis, brief, interpretation, criterion, custom }
      verdict(summary, target, policy) -> Verdict
-       { available, status (above | within | below), value, dry, used: [f], leftOut: [f], reason }
+       { available, status (above | within | below), near, value, dry, used: [f], leftOut: [f], reason }
+       near: inside the range, but above its preferred value: called "Acceptable", not "Meets the target" (asked for on
+         17 December 2026). Only the word changes: the limits, the status and the amounts of treatment are the same
+     nearText(target) -> "above the 0.40 s target, but inside the allowed range (0.32–0.48 s)"
        summary: the average (AM.services.rt60Average.ofBands, or .ofPrediction for a prediction)
        dry: the average, when the target is only an upper limit and the average is under the app's own "too dry" level
          (pol.dry, AM.services.target): the status is then below, never a plain pass
@@ -139,10 +142,10 @@
   // The room size was changed after measuring (AM.derive.sizeChange): no verdict is confirmed, "above" included.
   const SIZE_OPEN = { kind: 'size', text: 'The room size was changed after measuring', why: 'The measurement belongs to the old size.',
     fix: 'Measure the room again, or press “Same room, keep it” if you only corrected the size.', short: 'room size changed after measuring' };
-  const sized = (v, changed) => (changed && v.available ? Object.assign({}, v, { open: SIZE_OPEN, confirmed: false }) : v);
+  const sized = (v, changed) => (changed && v.available ? Object.assign({}, v, { open: SIZE_OPEN, confirmed: false, near: false }) : v);
   function verdict(summary, t, pol) {
     if (!summary || !summary.available) {
-      return { available: false, status: null, value: null, dry: null, used: [], open: null, confirmed: false, leftOut: summary ? summary.missing.map(m => m.f) : [], reason: summary && summary.reason ? summary.reason : `No average over ${pol.short}.` };
+      return { available: false, status: null, near: false, value: null, dry: null, used: [], open: null, confirmed: false, leftOut: summary ? summary.missing.map(m => m.f) : [], reason: summary && summary.reason ? summary.reason : `No average over ${pol.short}.` };
     }
     const value = summary.value;
     // Only an upper limit, and the average under the app's own level: too dry, whatever the limit says.
@@ -153,9 +156,11 @@
       : A.classify(value, t);
     const status = dry ? 'below' : against, used = summary.included.map(b => b.f), unheard = unheardOf(used, pol);
     const open = status !== 'above' && unheard.length ? lowOpen(unheard) : null;
-    return { available: true, status, value, dry, used, open, confirmed: !open, leftOut: summary.missing.map(m => m.f), reason: null };
+    const near = status === 'within' && !open && isNum(t.min) && isNum(t.preferred) && shown(value) > shown(t.preferred);
+    return { available: true, status, near, value, dry, used, open, confirmed: !open, leftOut: summary.missing.map(m => m.f), reason: null };
   }
   const rangeOf = t => (isNum(t.min) ? `${t.min.toFixed(2)}–${fmt.s(t.max)}` : `at most ${fmt.s(t.max)}`);
+  const nearText = t => `above the ${fmt.s(t.preferred)} target, but inside the allowed range (${rangeOf(t)})`;
   const meanRow = (value, t, pol, status, from) => Object.assign({ f: 0, label: 'Average', sub: pol.short, rt: isNum(value) ? value : null, min: isNum(t.min) ? t.min : null, max: t.max,
     status: isNum(value) ? status : 'insufficient' }, from != null ? { from } : {});
   // would: for a prediction ("would be outside").
@@ -176,9 +181,10 @@
       return { headline: 'Too dry', tone: 'warn', lines: [`${avg}. It is within the limit (${range}), but so dry that the room feels lifeless and is tiring to talk in.`,
         `The target's source gives no lower limit. The app warns below ${fmt.s(v.dry.level)}: ${v.dry.why}.`, ...lost] };
     }
+    if (v.near) return { headline: 'Acceptable', tone: 'good', lines: [`${avg}: ${nearText(t)}.`, ...lost] };
     if (v.status === 'within') return { headline: 'Meets the target', tone: 'good', lines: [`${avg}, ${isNum(t.min) ? range : `within the ${fmt.s(t.max)} limit`}.`, ...lost] };
     return { headline: v.status === 'above' ? 'Does not meet the target' : 'Drier than the target', tone: 'warn', lines: [`${avg}: it should be ${range}.`, ...lost] };
   }
 
-  AM.services.evaluation = { POLICIES, policyFor, bandRows, verdict, meanRow, outside, explain, sized };
+  AM.services.evaluation = { POLICIES, policyFor, bandRows, verdict, meanRow, outside, nearText, explain, sized };
 })(window.AM);

@@ -339,8 +339,8 @@
       const over = PRIM.filter(f => A.classify(bv(resA, f), oneOver) === 'above');
       p.target = Object.assign({ source: 'custom', basis: 'Test' }, oneOver); S.emit();
       const a1 = D.assessment(p), t1 = textOf(W.get('assessment').view(ctx()).body);
-      check('9 A target whose range holds the average but not the longest pitch of it: the room meets the target, plainly, and nothing is said about that pitch',
-        over.length > 0 && a1.status === 'within' && a1.explanation.headline === 'Meets the target' && /VerdictMeets the target/.test(t1) && !/Too much echo|where measured|rings? long|250 Hz \(/i.test(t1) && D.treatmentRequired(p) === false,
+      check('9 A target whose range holds the average but not the longest pitch of it: the room passes, plainly, and nothing is said about that pitch',
+        over.length > 0 && a1.status === 'within' && a1.explanation.headline === (a1.verdict.near ? 'Acceptable' : 'Meets the target') && t1.includes(`Verdict${a1.explanation.headline}`) && !/Too much echo|where measured|rings? long|250 Hz \(/i.test(t1) && D.treatmentRequired(p) === false,
         `${over.map(f => `${f} Hz ${bv(resA, f)} s`).join(', ')} over ${oneOver.max} s; average ${a1.rt.toFixed(3)} s → ${a1.status}`);
       p.target = Object.assign({ source: 'custom', basis: 'Test' }, tgt); S.emit();
       check('9 The pitches are listed with their own measured values and whether they are in the average (250 Hz–2 kHz); none has a limit or a status',

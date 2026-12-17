@@ -59,13 +59,13 @@ export function ProjectCard({ s, activeId }: { s: Summary; activeId?: string | n
   const stat = (k: string, v: string, c = '') => <div className={cx('pc-stat', c)} key={k}><span className="pc-k">{k}</span><span className="pc-v">{v}</span></div>;
   // The status is the verdict and the figure what it is about: the room's average against the target.
   // A room measured at fewer positions than it needs has no verdict yet (Assessment calls it provisional).
-  const result = s.status ? <Pill tone={RESULT[s.status][0]} text={RESULT[s.status][1]} />
+  const result = s.status ? <Pill tone={RESULT[s.status][0]} text={s.near ? 'Acceptable' : RESULT[s.status][1]} />
     : s.unconfirmed ? <Pill tone="warn" text="Not confirmed · low sounds missing" icon="alert" />
 : s.sizeChanged ? <Pill tone="warn" text="Room size changed · measure again" icon="alert" />
     : s.provisional ? <Pill tone="neutral" text={s.positions < s.positionsRequired ? `Provisional · ${s.positions} of ${s.positionsRequired} positions` : 'Provisional'} icon="pin" />
       : s.measured != null ? <Pill tone="warn" text="Not assessed" icon="alert" /> : <Pill tone="neutral" text="Not measured yet" />;
   const treatment = !s.status ? ''
-    : t.items ? `Treatment: ${t.items} product${t.items === 1 ? '' : 's'}${t.predictedStatus ? ` · predicted ${RESULT[t.predictedStatus][1].toLowerCase()}` : ''}`
+    : t.items ? `Treatment: ${t.items} product${t.items === 1 ? '' : 's'}${t.predictedStatus ? ` · predicted ${t.near ? 'acceptable' : RESULT[t.predictedStatus][1].toLowerCase()}` : ''}`
       : t.required ? 'No treatment chosen yet' : 'No treatment needed';
   const progress = s.review ? `${s.review} step${s.review > 1 ? 's' : ''} to review · next: ${s.reviewNext}` : s.next ? `${s.done} of ${s.total} steps · next: ${s.next}` : 'Complete';
   return (
