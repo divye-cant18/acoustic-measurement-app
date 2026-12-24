@@ -14,22 +14,43 @@ import { lookOf } from './looks';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // A part of a wall from its left end, as fractions of its length; a door or window: fractions along it, heights in m.
-export interface Part3D { type: string; f0: number; f1: number; info: string }
-export interface Opening3D { kind: string; f0: number; f1: number; z0: number; z1: number }
-export interface Wall3D { key: 'wall1' | 'wall2' | 'wall3' | 'wall4'; name: string; parts: Part3D[]; ops: Opening3D[] }
+// id: a part that can be dragged (a section; the wall's own type fills what is left).
+export interface Part3D { id?: string; type: string; f0: number; f1: number; info: string }
+// id and n: which door or window it is (the nth of its entry), for dragging it.
+export interface Opening3D { kind: string; f0: number; f1: number; z0: number; z1: number; id: string; n: number; glass?: boolean }
+// Something on a wall: what covers part of it, or equipment ticked in Room Setup (type: its kind).
+export interface Thing3D { id: string; what: 'cover' | 'equipment'; type: string; info: string; f0: number; f1: number; z0: number; z1: number }
+// A part of the floor or ceiling that is something else: its centre from the room's, and its size, in m.
+export interface Patch3D { id: string; key: 'floor' | 'ceiling'; type: string; info: string; x: number; z: number; w: number; h: number }
+export interface Wall3D { key: 'wall1' | 'wall2' | 'wall3' | 'wall4'; name: string; parts: Part3D[]; ops: Opening3D[]; things: Thing3D[] }
 export interface Snapshot {
   L: number; W: number; H: number; floorOk: boolean; wallsOk: boolean; size: string; message: string;
-  walls: Wall3D[]; floor: { type: string; info: string }; ceiling: { type: string; info: string };
+  walls: Wall3D[]; patches: Patch3D[]; floor: { type: string; info: string }; ceiling: { type: string; info: string };
 }
 /* A product piece to draw (the Treatment step, from AM.services.placement): on a wall (u along it from its left end, z up
    from the floor, in m) or on the ceiling (x along the length, z along the width, from the room's centre; w × h its
    footprint). look: how its face is drawn; shape: its outline on the ceiling; depth and gap (off the surface) in m. */
 export interface Piece3D {
+  item?: string; idx?: number; // the plan item it belongs to and its number in it
   key: string; ghost: boolean; look: string; shape: string; depth: number; gap: number; hung: boolean; info: string;
   u0?: number; u1?: number; z0?: number; z1?: number; x?: number; z?: number; w?: number; h?: number;
 }
+/* Something held in the drawing: a door or window, a part of a wall or what is on it ('sec:' + the section's id, a
+   Thing3D's or a Patch3D's id), or a piece of a product. to: where it would land if let go there, as the
+   screen decides (null: it stays where it was): on a wall u its left end and z its bottom, in m of the drawn wall; on the
+   ceiling and floor x and z its centre. say: that place in words, shown beside the pointer. snap: the room with it there
+   (all but a product's piece, which is drawn by itself). */
+export type Held3D = { what: 'opening'; key: string; id: string; n: number } | { what: 'thing'; key: string; id: string } | { what: 'piece'; key: string; item: string; idx: number };
+export interface Spot3D { key: string; u: number; z: number; say: string; snap?: Snapshot }
+export interface Moves3D { hint: string; can(h: Held3D): boolean; to(h: Held3D, key: string, u: number, z: number): Spot3D | null; drop(h: Held3D, at: Spot3D): void }
 export type View3D = 'overview' | 'wall' | 'eye';
-export interface Room3D { update(s: Snapshot): void; mark(k: string): void; focus(k: string): void; orbit(dir: number): void; tour(): void; products(list: Piece3D[]): void; view(v: View3D, k?: string): void; dispose(): void }
+export interface Room3D { update(s: Snapshot): void; mark(k: string): void; focus(k: string): void; orbit(dir: number): void; tour(): void; products(list: Piece3D[]): void; view(v: View3D, k?: string, from?: Angle3D | null, on?: string[]): void; angle(): Angle3D | null; dispose(): void }
+/* The side the whole room is seen from. Kept per project while the app is open, so Treatment shows the room as it was left
+   on Room Setup: one room, now with the products in it. */
+export interface Angle3D { theta: number; phi: number }
+const kept: Record<string, Angle3D> = {};
+export const keepAngle = (project: string, a: Angle3D | null) => { if (a) kept[project] = a; };
+export const keptAngle = (project: string): Angle3D | null => kept[project] || null;
 
 const T = 0.12, CUT = 0.14;   // wall thickness (m); a lowered wall keeps 14 % of its height
 // Wall 1 runs along the length, Wall 2 along the width, and so on round the room (corners as fractions of L and W).
@@ -38,7 +59,7 @@ const TILE: Record<string, number> = { felt: 0.6, slots: 0.6, perf: 0.6, plaster
 const ROUGH: Record<string, number> = { felt: 1, slots: 0.75, perf: 0.7, plaster: 0.92, drywall: 0.9, brick: 0.95, block: 0.93, concrete: 0.88, wood: 0.62, fabric: 1, panels: 0.8, ctiles: 0.95, metal: 0.38, carpet: 1, tiles: 0.35, vinyl: 0.55, mirror: 0.06 };
 
 // onPick: a tap on a surface (its key), or on nothing (null). It never moves the page.
-export function createRoom3D(host: HTMLElement, onPick: (k: string | null) => void): Room3D | null {
+export function createRoom3D(host: HTMLElement, onPick: (k: string | null) => void, moves?: Moves3D, start?: Angle3D | null): Room3D | null {
   let renderer: THREE.WebGLRenderer;
   try {
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
@@ -53,7 +74,7 @@ export function createRoom3D(host: HTMLElement, onPick: (k: string | null) => vo
   const labels = new CSS2DRenderer(); labels.domElement.className = 'v-labels'; host.appendChild(labels.domElement);
   const div = (cls: string, text = '') => { const d = document.createElement('div'); d.className = cls; d.textContent = text; host.appendChild(d); return d; };
   const touch = !!window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-  const tip = div('v-tip'), hint = div('v-hint', touch ? 'Swipe sideways to turn · tap a wall to see what it is' : 'Drag to turn · click a wall to see what it is'), size = div('v-size'), msg = div('v-msg');
+  const tip = div('v-tip'), hint = div('v-hint', moves ? moves.hint : touch ? 'Swipe sideways to turn · tap a wall to see what it is' : 'Drag to turn · click a wall to see what it is'), size = div('v-size'), msg = div('v-msg');
 
   const scene = new THREE.Scene();
   const pmrem = new THREE.PMREMGenerator(renderer), env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -171,6 +192,9 @@ export function createRoom3D(host: HTMLElement, onPick: (k: string | null) => vo
   // glass: see-through without writing depth, so panes behind each other never flicker as the view turns
   const PANE = keep(new THREE.MeshStandardMaterial({ color: 0xDCEFF3, transparent: true, opacity: 0.26, roughness: 0.05, metalness: 0, envMapIntensity: 1.4, depthWrite: false }));
   const GLOW = keep(new THREE.MeshBasicMaterial({ color: 0xEE4935, transparent: true, opacity: 0.85 }));
+  const DARK = keep(new THREE.MeshStandardMaterial({ color: 0x2B2829, roughness: 0.55, envMapIntensity: 0.6 }));
+  const SCREEN = keep(new THREE.MeshStandardMaterial({ color: 0x18222E, roughness: 0.12, metalness: 0.3, envMapIntensity: 1.2 }));
+  const PIPE = keep(new THREE.MeshStandardMaterial({ color: 0xA9A4A2, roughness: 0.45, metalness: 0.5, envMapIntensity: 0.7 }));
   const LAMP = keep(new THREE.MeshBasicMaterial({ color: 0xFFF7E8 }));
   const glassOf = (hex: string) => mats[`glass:${hex}`] || (mats[`glass:${hex}`] = keep(new THREE.MeshStandardMaterial({ color: new THREE.Color(hex), transparent: true, opacity: 0.38, roughness: 0.05, metalness: 0.05, envMapIntensity: 1.5, depthWrite: false })));
 
@@ -201,31 +225,31 @@ export function createRoom3D(host: HTMLElement, onPick: (k: string | null) => vo
   function buildWall(w: Wall3D) {
     const g = new THREE.Group(), f = frameOf(w.key), H = snap!.H, k = w.key, len = f.len;
     g.userData = Object.assign({ k }, f);
-    const ops = w.ops.map(o => ({ kind: o.kind, u0: o.f0 * len, u1: o.f1 * len, z0: o.z0, z1: Math.min(o.z1, H) })).filter(o => o.u1 > o.u0);
+    const ops = w.ops.map(o => ({ kind: o.kind, id: o.id, n: o.n, glass: o.glass, u0: o.f0 * len, u1: o.f1 * len, z0: o.z0, z1: Math.min(o.z1, H) })).filter(o => o.u1 > o.u0);
     w.parts.forEach(p => {
       const u0 = p.f0 * len, u1 = p.f1 * len;
       if (u1 - u0 <= 0) return;
       let rects: Rect[] = [{ u0, u1, z0: 0, z1: H }];
       ops.forEach(o => { rects = minus(rects, o); });
-      const l = lookOf('wall', p.type), info = `${w.name} · ${p.info}`;
+      const l = lookOf('wall', p.type), info = `${w.name} · ${p.info}`, held: Held3D | undefined = p.id ? { what: 'thing', key: k, id: `sec:${p.id}` } : undefined;
       rects.forEach(r => {
         if (l && l.look === 'glass') {
-          const pane = onWall(f, r.u0, r.u1, r.z0, r.z1, 0.014, -T / 2, glassOf(l.color)); pane.castShadow = false; pane.userData = { k, info }; g.add(pane);
+          const pane = onWall(f, r.u0, r.u1, r.z0, r.z1, 0.014, -T / 2, glassOf(l.color)); pane.castShadow = false; pane.userData = { k, info, held }; g.add(pane);
           const bars = [onWall(f, r.u0, r.u1, r.z0, r.z0 + 0.07, 0.06, -T / 2, FRAME), onWall(f, r.u0, r.u1, r.z1 - 0.05, r.z1, 0.06, -T / 2, FRAME)];
           const cols = Math.max(1, Math.round((r.u1 - r.u0) / 1.1));
           for (let i = 0; i <= cols; i++) { const u = r.u0 + (r.u1 - r.u0) * i / cols; bars.push(onWall(f, Math.max(r.u0, u - 0.025), Math.min(r.u1, u + 0.025), r.z0, r.z1, 0.06, -T / 2, FRAME)); }
-          bars.forEach(b => { b.userData = { k, info }; g.add(b); });
+          bars.forEach(b => { b.userData = { k, info, held }; g.add(b); });
         } else {
-          const m = onWall(f, r.u0, r.u1, r.z0, r.z1, T, -T / 2, surface('wall', p.type), tileOf('wall', p.type)); m.userData = { k, info }; g.add(m);
+          const m = onWall(f, r.u0, r.u1, r.z0, r.z1, T, -T / 2, surface('wall', p.type), tileOf('wall', p.type)); m.userData = { k, info, held }; g.add(m);
         }
       });
     });
     ops.forEach(o => {
-      const info = `${w.name} · ${o.kind === 'window' ? 'window' : o.kind === 'door' ? 'door' : 'opening'}`, add = (m: THREE.Mesh) => { m.userData = { k, info }; g.add(m); }, fw = 0.05;
+      const info = `${w.name} · ${o.kind === 'window' ? 'window' : o.kind === 'door' ? 'door' : 'opening'}`, held: Held3D = { what: 'opening', key: k, id: o.id, n: o.n }, add = (m: THREE.Mesh) => { m.userData = { k, info, held }; g.add(m); }, fw = 0.05;
       add(onWall(f, o.u0, o.u0 + fw, o.z0, o.z1, T + 0.02, -T / 2, WHITE)); add(onWall(f, o.u1 - fw, o.u1, o.z0, o.z1, T + 0.02, -T / 2, WHITE));
       add(onWall(f, o.u0, o.u1, o.z1 - fw, o.z1, T + 0.02, -T / 2, WHITE));
       if (o.kind === 'door') {
-        add(onWall(f, o.u0 + fw, o.u1 - fw, 0, o.z1 - fw, 0.04, -0.03, LEAF));
+        add(onWall(f, o.u0 + fw, o.u1 - fw, 0, o.z1 - fw, 0.04, -0.03, o.glass ? PANE : LEAF));
         add(onWall(f, o.u1 - fw - 0.12, o.u1 - fw - 0.06, 1.0, 1.03, 0.06, 0.02, FRAME));
       } else if (o.kind === 'window') {
         add(onWall(f, o.u0, o.u1, o.z0, o.z0 + fw, T + 0.06, -T / 2 + 0.02, WHITE));
@@ -233,7 +257,40 @@ export function createRoom3D(host: HTMLElement, onPick: (k: string | null) => vo
         add(onWall(f, (o.u0 + o.u1) / 2 - 0.02, (o.u0 + o.u1) / 2 + 0.02, o.z0 + fw, o.z1 - fw, 0.04, -T / 2, WHITE));
       }
     });
+    w.things.forEach(x => {
+      const u0 = x.f0 * len, u1 = x.f1 * len, z1 = Math.min(x.z1, H), info = `${w.name} · ${x.info}`, held: Held3D = { what: 'thing', key: k, id: x.id };
+      const add = (m: THREE.Mesh) => { m.userData = { k, info, held }; g.add(m); };
+      if (u1 - u0 <= 0.001) return;
+      if (x.what === 'equipment') { drawEquipment(x.type, f, u0, u1, x.z0, z1, add); return; }
+      let rects: Rect[] = [{ u0, u1, z0: x.z0, z1 }];
+      ops.forEach(o => { rects = minus(rects, o); });
+      rects.forEach(r => add(onWall(f, r.u0, r.u1, r.z0, r.z1, 0.03, 0.017, surface('wall', x.type), tileOf('wall', x.type))));
+    });
     return g;
+  }
+  // Equipment, simply drawn: what it is, not a make or a size.
+  function drawEquipment(type: string, f: ReturnType<typeof frameOf>, u0: number, u1: number, z0: number, z1: number, add: (m: THREE.Mesh) => void) {
+    const w = u1 - u0, h = z1 - z0, u = (u0 + u1) / 2, z = (z0 + z1) / 2, box = (a: number, b: number, c: number, e: number, d: number, off: number, m: THREE.Material) => add(onWall(f, a, b, c, e, d, off, m));
+    if (type === 'services') { [[0.28, 0.05], [0.74, 0.035]].forEach(([p, r]) => { const c = new THREE.CylinderGeometry(r / 1.2, r / 1.2, w, 14); c.rotateZ(Math.PI / 2); add(atWall(new THREE.Mesh(c, PIPE), f, u, z0 + h * p, 0.07)); }); return; }
+    const d = type === 'ac' ? 0.2 : type === 'speaker' ? 0.2 : type === 'display' ? 0.05 : type === 'electrical' ? 0.015 : 0.12;
+    const body = atWall(new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, Math.min(0.02, d / 3)), type === 'ac' || type === 'electrical' ? WHITE : type === 'other' ? PIPE : DARK), f, u, z, d / 2 + 0.002);
+    body.castShadow = true; body.receiveShadow = true; add(body);
+    if (type === 'ac') { box(u0 + 0.05, u1 - 0.05, z0 + 0.03, z0 + 0.06, 0.01, d + 0.001, DARK); box(u1 - 0.16, u1 - 0.08, z1 - 0.1, z1 - 0.08, 0.01, d + 0.001, PIPE); }
+    else if (type === 'display') box(u0 + 0.02, u1 - 0.02, z0 + 0.02, z1 - 0.02, 0.006, d + 0.002, SCREEN);
+    else if (type === 'electrical') [-0.25, 0.25].forEach(p => box(u + w * p - 0.018, u + w * p + 0.018, z - 0.018, z + 0.018, 0.006, d + 0.002, DARK));
+    else if (type === 'speaker') [[0.3, 0.085], [0.74, 0.04]].forEach(([p, r]) => { const c = new THREE.CylinderGeometry(r, r, 0.012, 28); c.rotateX(Math.PI / 2); add(atWall(new THREE.Mesh(c, PIPE), f, u, z0 + h * p, d + 0.004)); });
+  }
+  // What covers part of the floor or ceiling, and the ceiling's further sections (seen from below, as the ceiling is).
+  let patched: THREE.Mesh[] = [];
+  function drawPatches() {
+    patched.forEach(m => { if (m.parent) m.parent.remove(m); m.geometry.dispose(); }); patched = [];
+    if (!snap || !room) return;
+    snap.patches.forEach(p => {
+      const up = p.key === 'floor', m = new THREE.Mesh(tiled(new THREE.PlaneGeometry(p.w, p.h), p.w, p.h, null, tileOf(p.key, p.type)), surface(p.key, p.type));
+      m.rotation.x = up ? -Math.PI / 2 : Math.PI / 2; m.position.set(p.x, up ? 0.012 : snap!.H - (p.id === 'cover' ? 0.012 : 0.006), p.z); m.receiveShadow = true;
+      m.userData = { k: p.key, info: `${up ? 'Floor' : 'Ceiling'} · ${p.info}`, held: { what: 'thing', key: p.key, id: p.id } as Held3D };
+      room!.add(m); patched.push(m);
+    });
   }
   // The surface being edited: a frame on a wall's inner face, and its badge lit.
   function drawGlow() {
@@ -295,8 +352,12 @@ export function createRoom3D(host: HTMLElement, onPick: (k: string | null) => vo
   function clearProducts() { drawn.forEach(m => { if (m.parent) m.parent.remove(m); m.traverse((c: any) => { if (c.isMesh) c.geometry.dispose(); }); }); drawn = []; }
   function drawProducts() {
     if (!snap || !room || !snap.wallsOk) return;
-    const H = snap.H, put = (parent: THREE.Object3D, m: THREE.Mesh, info?: string, k?: string) => { if (info) m.userData = { k, info }; parent.add(m); drawn.push(m); return m; };
-    pieces.forEach(p => {
+    pieces.forEach(drawPiece);
+    shade();
+  }
+  function drawPiece(p: Piece3D) {
+      const H = snap!.H, held: Held3D | null = p.item != null && p.idx != null ? { what: 'piece', key: p.key, item: p.item, idx: p.idx } : null;
+      const put = (parent: THREE.Object3D, m: THREE.Mesh, info?: string, k?: string) => { m.userData = info ? { k, info, held, piece: p } : { piece: p }; parent.add(m); drawn.push(m); return m; };
       if (p.u0 != null && p.u1 != null && p.z0 != null && p.z1 != null && walls[p.key]) {
         const f = frameOf(p.key), g = walls[p.key], w = p.u1 - p.u0, h = p.z1 - p.z0, u = (p.u0 + p.u1) / 2, z = (p.z0 + p.z1) / 2;
         if (p.ghost) {
@@ -318,8 +379,6 @@ export function createRoom3D(host: HTMLElement, onPick: (k: string | null) => vo
           wire.position.set(p.x! + a * p.w! * 0.25, y + t / 2 + len / 2, p.z! + b * p.h! * 0.25);
         });
       }
-    });
-    shade();
   }
   function build() {
     drawn = [];   // the old room's products go with it
@@ -340,6 +399,7 @@ export function createRoom3D(host: HTMLElement, onPick: (k: string | null) => vo
     const floor = new THREE.Mesh(tiled(new THREE.PlaneGeometry(L, W), L, W, null, tileOf('floor', s.floor.type)), surface('floor', s.floor.type)); floor.rotation.x = -Math.PI / 2; floor.position.y = 0.002; floor.receiveShadow = true;
     floor.userData = { k: 'floor', info: `Floor · ${s.floor.info}` }; room.add(floor);
     const bf = badge('floor', 'Floor', true); bf.position.set(0, 0.06, 0); badges.floor = bf; room.add(bf);
+    patched = []; drawPatches();
     if (!wallsOk) { drawGlow(); return; }
     const ceil = new THREE.Mesh(tiled(new THREE.PlaneGeometry(L, W), L, W, null, tileOf('ceiling', s.ceiling.type)), surface('ceiling', s.ceiling.type)); ceil.rotation.x = Math.PI / 2; ceil.position.y = H;
     ceil.userData = { k: 'ceiling', info: `Ceiling · ${s.ceiling.info}` }; room.add(ceil);
@@ -389,30 +449,121 @@ export function createRoom3D(host: HTMLElement, onPick: (k: string | null) => vo
   controls.addEventListener('end', () => { dragging = false; });
   controls.addEventListener('change', () => wake());
 
+  /* ---------- moving a door, a window or a piece ----------
+     Pressed on one, it follows the pointer along the walls that are standing (or the ceiling) to the nearest place it fits,
+     as the screen says (moves.to); let go, that place is kept. Pressed anywhere else, the room turns as always. */
+  let grab: { h: Held3D; du: number; dz: number; from: [number, number]; id: number; at: Spot3D | null; moved: boolean; start: Snapshot; list: Piece3D[] } | null = null;
+  const sizeOf = (h: Held3D) => {
+    if (h.what === 'piece') { const p = pieces.find(q => !q.ghost && q.item === h.item && q.idx === h.idx); return p ? { u: p.u0 ?? p.x!, z: p.z0 ?? p.z!, w: p.u1 != null ? p.u1 - p.u0! : 0 } : null; }
+    if (h.key === 'floor' || h.key === 'ceiling') { const p = snap!.patches.find(q => q.key === h.key && q.id === h.id); return p ? { u: p.x, z: p.z, w: 0 } : null; }
+    const w = snap!.walls.find(q => q.key === h.key);
+    if (h.what === 'thing') { const t = w && (w.things.find(q => q.id === h.id) || w.parts.map(q => ({ ...q, z0: 0 })).find(q => `sec:${q.id}` === h.id)), l = frameOf(h.key).len; return t ? { u: t.f0 * l, z: t.z0, w: (t.f1 - t.f0) * l } : null; }
+    const o = w && w.ops.find(q => q.id === h.id && q.n === h.n), len = frameOf(h.key).len;
+    return o ? { u: o.f0 * len, z: o.z0, w: (o.f1 - o.f0) * len } : null;
+  };
+  // Where the pointer meets a surface: on the ceiling's plane, on the standing wall it is over, else level with the wall it is on.
+  function over(ev: PointerEvent, h: Held3D): { key: string; u: number; z: number } | null {
+    aim(ev);
+    const s = snap!, o = ray.ray.origin, d = ray.ray.direction;
+    if (h.key === 'ceiling' || h.key === 'floor') {
+      const p = h.what === 'piece' && pieces.find(q => q.item === h.item && q.idx === h.idx), y = h.key === 'floor' ? 0 : p && p.hung ? s.H - 0.45 : s.H, t = (y - o.y) / d.y;
+      return Number.isFinite(t) && t > 0 ? { key: h.key, u: o.x + d.x * t, z: o.z + d.z * t } : null;
+    }
+    const cross = (k: string) => {
+      const f = frameOf(k), nx = f.n.x, nz = f.n.y, px = f.A.x - s.L / 2, pz = f.A.y - s.W / 2, dn = d.x * nx + d.z * nz;
+      if (dn > -1e-4 || walls[k].userData.low) return null;
+      const t = ((px - o.x) * nx + (pz - o.z) * nz) / dn;
+      return t > 0 ? { key: k, u: (o.x + d.x * t - px) * f.d.x + (o.z + d.z * t - pz) * f.d.y, z: o.y + d.y * t, len: f.len } : null;
+    };
+    const all = Object.keys(walls).map(cross).filter(Boolean) as { key: string; u: number; z: number; len: number }[];
+    const cur = grab && grab.at ? grab.at.key : h.key;
+    return all.find(q => q.u >= 0 && q.u <= q.len && q.z >= -0.05 && q.z <= s.H + 0.05) || all.find(q => q.key === cur) || null;
+  }
+  // Draws what is held at a place: a piece by itself; anything else as the room with it there (its walls drawn again).
+  function rebuildWall(k: string) {
+    const w = snap!.walls.find(q => q.key === k), old = walls[k]; if (!w || !old || !room) return;
+    const g = buildWall(w); g.scale.y = old.scale.y; g.userData.low = old.userData.low;
+    drawn.filter(m => m.parent === old).forEach(m => g.add(m));
+    if (glow && glow.parent === old) { old.remove(glow); g.add(glow); }
+    room.remove(old); dispose(old); walls[k] = g; room.add(g);
+  }
+  function showAt(h: Held3D, at: Spot3D) {
+    const g = grab!;
+    if (h.what === 'piece') {
+      const p = g.list.find(q => !q.ghost && q.item === h.item && q.idx === h.idx); if (!p) return;
+      const out = drawn.filter(m => { const q = m.userData.piece as Piece3D | undefined; return !!q && !q.ghost && q.item === h.item && q.idx === h.idx; });
+      out.forEach(m => { if (m.parent) m.parent.remove(m); m.traverse((c: any) => { if (c.isMesh) c.geometry.dispose(); }); });
+      drawn = drawn.filter(m => !out.includes(m));
+      drawPiece(at.key === 'ceiling' ? { ...p, x: at.u, z: at.z } : { ...p, key: at.key, u0: at.u, u1: at.u + (p.u1! - p.u0!), z0: at.z, z1: at.z + (p.z1! - p.z0!) });
+    } else if (at.snap) {
+      const was = g.at ? g.at.key : h.key;
+      snap = at.snap;
+      if (walls[h.key]) new Set([h.key, was, at.key]).forEach(rebuildWall); else drawPatches();
+    }
+    shade();
+  }
+  function letGo(keep: boolean) {
+    const g = grab; if (!g) return;
+    grab = null; controls.enabled = true; cv.style.cursor = 'grab'; tip.classList.remove('show');
+    if (cv.hasPointerCapture(g.id)) cv.releasePointerCapture(g.id);
+    if (!g.moved) return;
+    snap = g.start; // what is drawn is the screen's again: it hands over the room with the new place in it
+    if (keep && g.at) { if (g.h.what !== 'piece') sig = ''; moves!.drop(g.h, g.at); }
+    if (!keep || !g.at) { build(); wake(); }
+  }
+
   /* ---------- pointing at the room ---------- */
   const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(), cv = renderer.domElement;
   let downAt: [number, number, number] | null = null;
-  function hit(ev: PointerEvent) {
-    const b = cv.getBoundingClientRect(); ptr.set(((ev.clientX - b.left) / b.width) * 2 - 1, -((ev.clientY - b.top) / b.height) * 2 + 1);
-    ray.setFromCamera(ptr, camera);
+  function aim(ev: { clientX: number; clientY: number }) { const b = cv.getBoundingClientRect(); ptr.set(((ev.clientX - b.left) / b.width) * 2 - 1, -((ev.clientY - b.top) / b.height) * 2 + 1); ray.setFromCamera(ptr, camera); }
+  function hit(ev: { clientX: number; clientY: number }) {
+    aim(ev);
     const hits = room ? ray.intersectObjects(room.children, true).filter(h => h.object.userData && h.object.userData.info && h.object.visible) : [];
     return hits[0] || null;
   }
+  // The door, window or piece under the pointer, if it can be moved (one on a lowered wall cannot: turn the room first).
+  const holdable = (h: THREE.Intersection | null): Held3D | null => {
+    const held = h && moves ? h.object.userData.held as Held3D | undefined : null;
+    return held && (held.key === 'ceiling' || !(walls[held.key] && walls[held.key].userData.low)) && moves!.can(held) ? held : null;
+  };
+  const showTip = (ev: PointerEvent, text: string) => { const b = host.getBoundingClientRect(); tip.textContent = text; tip.style.left = `${Math.max(6, Math.min(ev.clientX - b.left + 14, b.width - tip.offsetWidth - 6))}px`; tip.style.top = `${ev.clientY - b.top + 12}px`; tip.classList.add('show'); };
+  const onGrab = (ev: PointerEvent) => {
+    if (grab || ev.button !== 0 || !snap) return;
+    const h = holdable(hit(ev)); if (!h) return;
+    const s = sizeOf(h), p = s && over(ev, h); if (!s || !p) return;
+    controls.enabled = false; stopGlide(); clearTimeout(settle); cv.setPointerCapture(ev.pointerId);
+    grab = { h, du: p.u - s.u, dz: p.z - s.z, from: [ev.clientX, ev.clientY], id: ev.pointerId, at: null, moved: false, start: snap, list: pieces.slice() };
+  };
+  const onDrag = (ev: PointerEvent) => {
+    const g = grab!;
+    if (ev.pointerId !== g.id) return;
+    if (!g.moved && Math.hypot(ev.clientX - g.from[0], ev.clientY - g.from[1]) < 5) return;
+    g.moved = true; cv.style.cursor = 'grabbing';
+    const p = over(ev, g.h), at = p && moves!.to(g.h, p.key, p.u - g.du, p.z - g.dz);
+    if (at) { const c = g.at; if (!c || c.key !== at.key || c.u !== at.u || c.z !== at.z) { showAt(g.h, at); g.at = at; } showTip(ev, at.say); }
+    else if (g.at) showTip(ev, g.at.say);
+  };
+  // A finger on something that moves drags it; anywhere else it scrolls the page or turns the room as before.
+  const onTouch = (ev: TouchEvent) => { if (ev.touches.length === 1 && holdable(hit(ev.touches[0]))) ev.preventDefault(); };
+  const onKey = (ev: KeyboardEvent) => { if (grab && ev.key === 'Escape') { ev.stopPropagation(); letGo(false); } };
   const onMove = (ev: PointerEvent) => {
+    if (grab) { onDrag(ev); return; }
     if (ev.buttons) { tip.classList.remove('show'); return; }   // turning the view: no tooltip
-    const h = hit(ev), b = host.getBoundingClientRect();
-    if (h) { tip.textContent = h.object.userData.info; tip.style.left = `${ev.clientX - b.left + 14}px`; tip.style.top = `${ev.clientY - b.top + 12}px`; tip.classList.add('show'); cv.style.cursor = 'pointer'; }
+    const h = hit(ev), m = holdable(h);
+    if (h) { showTip(ev, m ? `${h.object.userData.info} · drag to move` : h.object.userData.info); cv.style.cursor = m ? 'move' : 'pointer'; }
     else { tip.classList.remove('show'); cv.style.cursor = 'grab'; }
   };
   const onLeave = () => tip.classList.remove('show');
   const onDown = (ev: PointerEvent) => { downAt = [ev.clientX, ev.clientY, performance.now()]; hint.classList.add('gone'); stopGlide(); };
   // A tap: pressed and let go within 6 px and 450 ms (anything longer or further is turning the room, never a tap).
   const onUp = (ev: PointerEvent) => {
+    if (grab) { const moved = grab.moved; letGo(true); if (moved) { downAt = null; return; } }
     const d = downAt; downAt = null;
     if (!d || Math.hypot(ev.clientX - d[0], ev.clientY - d[1]) > 6 || performance.now() - d[2] > 450) return;
     const h = hit(ev); onPick(h && h.object.userData.k ? h.object.userData.k : null);
   };
-  const onCancel = () => { downAt = null; };   // the page took the touch to scroll
+  const onCancel = () => { downAt = null; letGo(false); };   // the page took the touch to scroll
+  if (moves) { cv.addEventListener('pointerdown', onGrab, true); cv.addEventListener('touchstart', onTouch, { passive: false }); window.addEventListener('keydown', onKey, true); }   // onGrab: before the camera's own
   cv.addEventListener('pointermove', onMove); cv.addEventListener('pointerleave', onLeave); cv.addEventListener('pointerdown', onDown); cv.addEventListener('pointerup', onUp); cv.addEventListener('pointercancel', onCancel);
 
   /* ---------- size and frames: drawn while something moves, then at rest ---------- */
@@ -459,6 +610,7 @@ export function createRoom3D(host: HTMLElement, onPick: (k: string | null) => vo
   let first = true;
   return {
     update(s: Snapshot) {
+      if (grab) return;   // something is being moved: what is let go of is handed over then
       const sg = JSON.stringify(s);
       if (sg === sig) return;
       sig = sg; snap = s; build(); wake();
@@ -468,7 +620,8 @@ export function createRoom3D(host: HTMLElement, onPick: (k: string | null) => vo
         resize();   // the view's own shape first: the framing depends on it
         const v = viewFor(sel), start0 = new THREE.Spherical(v.r * 1.7, 0.6, v.theta - 0.7);
         controls.target.copy(v.t); camera.position.copy(v.t).add(new THREE.Vector3().setFromSpherical(start0)); camera.lookAt(v.t);
-        glideTo(v, 1500);
+        if (start) { Object.assign(v, start); camera.position.copy(v.t).add(new THREE.Vector3().setFromSpherical(new THREE.Spherical(v.r, v.phi, v.theta))); camera.lookAt(v.t); }   // already seen from there: no flight
+        else glideTo(v, 1500);
       } else if (key !== lastKey || Math.abs(span - lastSpan) / lastSpan > 0.15) {
         // the room grew or shrank enough to need re-framing: once the typing has paused, unless the user is turning it
         lastKey = key; lastSpan = span; clearTimeout(settle);
@@ -482,14 +635,20 @@ export function createRoom3D(host: HTMLElement, onPick: (k: string | null) => vo
       glideTo({ t: controls.target.clone(), r: sph.radius, phi: sph.phi, theta: sph.theta + dir * Math.PI / 2, maxPolar: controls.maxPolarAngle }, 800);
     },
     tour,
-    products(list: Piece3D[]) { pieces = list; if (snap && room) { clearProducts(); drawProducts(); wake(); } },
-    /* The Treatment step's views: the whole room; a wall from a little above and to one side, with a wider lens so the
+    products(list: Piece3D[]) { if (grab) return; pieces = list; if (snap && room) { clearProducts(); drawProducts(); wake(); } },
+    /* The Treatment step's views: the whole room as Room Setup shows it (from: the side it was left at; else as it opens
+       there), turned to wall k only when every wall the product is on would be lowered from that side; a wall from a little above and to one side, with a wider lens so the
        pieces read; or standing in the room at eye level (1.6 m) by the wall opposite, with a wider lens still, as a person
        sees it. */
-    view(v: View3D, k?: string) {
+    view(v: View3D, k?: string, from?: Angle3D | null, on: string[] = []) {
       if (!snap) return;
       camera.fov = v === 'eye' ? 58 : v === 'wall' ? 44 : 34; camera.updateProjectionMatrix();
-      if (v === 'overview' || !k || !walls[k]) { glideTo(viewFor('overview'), 1100); return; }
+      if (v === 'overview' || !k || !walls[k]) {
+        const w = Object.assign(viewFor('wall1'), from || {});
+        const stands = (q: string) => { const n = frameOf(q).n; return Math.sin(w.theta) * n.x + Math.cos(w.theta) * n.y > 0.15; };
+        if (k && on.length && !on.some(stands)) w.theta = viewFor(k).theta;
+        glideTo(w, 1100); return;
+      }
       const s = snap, f = frameOf(k), mx = f.A.x + f.d.x * f.len / 2 - s.L / 2, mz = f.A.y + f.d.y * f.len / 2 - s.W / 2, depth = Math.abs(f.n.x) > 0.5 ? s.L : s.W;
       const vf = camera.fov * Math.PI / 180, hf = 2 * Math.atan(Math.tan(vf / 2) * camera.aspect), fit = Math.max(f.len / 2 / Math.tan(hf / 2), s.H / 2 / Math.tan(vf / 2)) * 1.08;
       const eye = v === 'eye', dist = eye ? depth * 0.96 : fit * 1.12, side = eye ? 0 : 0.22, th = eye ? 1.5 : s.H * 0.45, ch = eye ? 1.6 : s.H * 1.15;
@@ -497,13 +656,20 @@ export function createRoom3D(host: HTMLElement, onPick: (k: string | null) => vo
       const t = new THREE.Vector3(mx, th, mz), sph = new THREE.Spherical().setFromVector3(new THREE.Vector3(mx + nx * dist, ch, mz + ny * dist).sub(t));
       glideTo({ t, r: sph.radius, phi: sph.phi, theta: sph.theta, maxPolar: Math.PI * (eye ? 0.98 : 0.49) }, 1100);
     },
+    // The side the room is seen from now (or once a glide ends); none from inside or below.
+    angle() {
+      if (!snap) return null;
+      const s = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target)), phi = glide ? glide.p1 : s.phi;
+      return phi > Math.PI / 2 ? null : { theta: glide ? glide.th1 : s.theta, phi: Math.min(1.2, Math.max(0.75, phi)) };
+    },
     dispose() {
       if (raf) cancelAnimationFrame(raf);
       clearTimeout(settle); ro.disconnect(); controls.dispose();
+      cv.removeEventListener('pointerdown', onGrab, true); cv.removeEventListener('touchstart', onTouch); window.removeEventListener('keydown', onKey, true);
       cv.removeEventListener('pointermove', onMove); cv.removeEventListener('pointerleave', onLeave); cv.removeEventListener('pointerdown', onDown); cv.removeEventListener('pointerup', onUp); cv.removeEventListener('pointercancel', onCancel);
       clearProducts();
       if (room) dispose(room);
-      Object.values(cache).forEach(t => t.dispose()); [...Object.values(mats), BLANK, FRAME, WHITE, LEAF, PANE, GLOW, LAMP, GHOST, GHOST_EDGE, WIRE].forEach(m => m.dispose()); env.dispose(); pmrem.dispose();
+      Object.values(cache).forEach(t => t.dispose()); [...Object.values(mats), BLANK, FRAME, WHITE, LEAF, PANE, GLOW, LAMP, GHOST, GHOST_EDGE, WIRE, DARK, SCREEN, PIPE].forEach(m => m.dispose()); env.dispose(); pmrem.dispose();
       renderer.dispose(); renderer.forceContextLoss();
       host.innerHTML = '';
     },

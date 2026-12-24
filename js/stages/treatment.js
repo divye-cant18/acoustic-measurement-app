@@ -65,6 +65,7 @@
     const t = ctx.project.treatment, sel = AM.derive.treatmentSelection(ctx.project);
     const fresh = AM.derive.startItem(ctx.project, product); // its panel size and, where it can go in one place only, that place
     if (placement) fresh.placement = placement;
+    fresh.spots = undefined; // another product: the places its pieces were dragged to were the old one's
     let changed = null;
     if (!sel || adding) {
       const item = Object.assign(D.newTreatmentItem(t.items), fresh);
@@ -149,12 +150,12 @@
         applyAutoPlan();
       },
       // Another panel size: the app's amounts are worked out again in whole panels of it.
-      setSize: (ctx, v, el) => { const it = itemOf(el.dataset.key); if (!it) return; S.set(`${it.path}.size`, v); applyAutoPlan(); },
+      setSize: (ctx, v, el) => { const it = itemOf(el.dataset.key); if (!it) return; S.set(it.path, Object.assign({}, S.state.project.treatment.items[it.index], { size: v, spots: undefined })); applyAutoPlan(); },
       // Where it goes: the amount follows when it was the app's (another surface has another free area and finish).
       setPlacement: (ctx, v, el) => {
         const it = itemOf(el.dataset.key);
         if (!it) return;
-        S.set(`${it.path}.placement`, v);
+        S.set(it.path, Object.assign({}, S.state.project.treatment.items[it.index], { placement: v, spots: undefined }));
         applyAutoPlan();
       },
     },

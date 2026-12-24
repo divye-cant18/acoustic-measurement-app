@@ -393,7 +393,8 @@
   const planCache = new Map();
   function cached(kind, p, extra, fn) {
     // The measured room enters by its values, band by band (not by take ids, which a test or an import may lack).
-    const r = room(p), key = JSON.stringify([kind, extra, p.room, p.target, r ? r.bands.map(b => [b.f, b.rt60, b.n]) : null, p.treatment.items]);
+    // Where a door, a window or a piece was dragged to (at, spots) changes no result, so it does not count here.
+    const r = room(p), key = JSON.stringify([kind, extra, p.room, p.target, r ? r.bands.map(b => [b.f, b.rt60, b.n]) : null, p.treatment.items], (k, v) => (k === 'at' || k === 'spots' || k === 'equipmentAt' ? undefined : v));
     if (planCache.has(key)) return planCache.get(key);
     const v = fn();
     planCache.set(key, v);

@@ -11,8 +11,9 @@ import type { Ctx } from '../am';
 import { SizeChangeNote } from '../ui/blocks';
 import { Btn, Card, Field, GuideThumb, Icon, Kv, KvNote, Note, NumberInput, Pill, Seg, SelectInput, SyncSelect, TextInput } from '../ui/kit';
 import { fillOf, lookDefs, lookOf } from '../ui/looks';
-import { createRoom3D, type Room3D } from '../ui/room3d';
-import { BOX, snapshotOf, surfOf, typeIdOf, typeLabel, wallLayout } from '../ui/roomSnapshot';
+import { createRoom3D, keepAngle, type Room3D } from '../ui/room3d';
+import { BOX, pickedText, snapshotOf, surfOf, typeIdOf, typeLabel, wallLayout } from '../ui/roomSnapshot';
+import { canUndo, roomMoves, undoMove } from '../ui/arrange';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 interface Question { id: string; label: string; kind: 'int' | 'choice' | 'multi'; options?: string[]; hint?: string }
@@ -71,17 +72,11 @@ function legendOf(r: any) {
   return [...out.values()].sort((a, b) => (b.m2 || 0) - (a.m2 || 0));
 }
 const surfName = (r: any, k: string) => { const d = SURF.surfaceDef(k, r); return d ? d.name : k; };
-// A surface tapped in the drawing, in words: its name, what it is, how many parts, its area.
-function pickedText(r: any, k: string) {
-  const def = SURF.surfaceDef(k, r);
-  if (!def) return null;
-  const s = surfOf(r, k), m = SURF.surfaceModel(r, k), n = def.kind === 'wall' ? SURF.sectionsOf(s).length : 0;
-  return { name: s.label ? `${def.name} (${s.label})` : def.name, text: [SURF.typeText(s, def.kind) || 'Not described yet', n ? `${n + 1} parts` : '', m.grossM2 != null ? fmt.m2(m.grossM2) : ''].filter(Boolean).join(' · ') };
-}
 /* The room in 3D as it is described (src/ui/room3d.ts): it builds up as the size is entered (the floor, then the walls),
    shows each wall's parts, doors and windows and the floor and ceiling in their types' colours, and turns to the surface
    being edited (the card last clicked or typed in). A tap on a wall in the drawing highlights it and names it, with
-   "Edit" to go to its card: the page never moves by itself. Without WebGL, the flat sketch. */
+   "Edit" to go to its card: the page never moves by itself. Doors, windows, parts and equipment are dragged to where they really are
+   (src/ui/arrange.ts); Undo is there once one has been moved. Without WebGL, the flat sketch. */
 function RoomView({ r }: { r: any }) {
   const host = useRef<HTMLDivElement>(null), view = useRef<Room3D | null>(null), selRef = useRef('wall1'), follow = useRef(true), room = useRef(r);
   room.current = r;
@@ -110,7 +105,7 @@ function RoomView({ r }: { r: any }) {
     const on = (e: Event) => { const c = e.target instanceof Element ? e.target.closest('details.surf') : null; if (c && c.id.startsWith('surf-card-')) { pick(c.id.slice(10)); setPicked(null); } };
     // Started once the screen has settled, so a step passed straight through (a new project going on) never builds it.
     const later = window.setTimeout(() => {
-      const v = createRoom3D(el, k => { if (k) pick(k); setPicked(k); });   // a tap: that surface, or nothing
+      const v = createRoom3D(el, k => { if (k) pick(k); setPicked(k); }, roomMoves());   // a tap: that surface, or nothing
       if (!v) { setFailed(true); return; }
       view.current = v;
       v.mark(selRef.current); v.update(snapshotOf(room.current));
@@ -119,7 +114,7 @@ function RoomView({ r }: { r: any }) {
     return () => {
       window.clearTimeout(later);
       document.removeEventListener('focusin', on); document.removeEventListener('click', on);
-      if (view.current) { view.current.dispose(); view.current = null; }
+      if (view.current) { keepAngle(S.state.project ? S.state.project.id : '', view.current.angle()); view.current.dispose(); view.current = null; } // Treatment shows it from the same side
     };
   }, []);
   useEffect(() => { const v = view.current; if (v) { v.mark(selRef.current); v.update(snapshotOf(r)); } }); // redrawn only where something changed
@@ -142,6 +137,7 @@ function RoomView({ r }: { r: any }) {
       </div>
       <div className={cx('viewer-wrap', info && 'has-pick')}>
         <div className="viewer" ref={host} />
+        {canUndo('room') ? <div className="v-move"><button type="button" className="btn btn-secondary btn-sm" onClick={undoMove}>Undo move</button></div> : null}
         {info && picked ? (
           <div className="v-pick" role="status">
             <span className="v-pick-dot" aria-hidden="true" />
@@ -320,7 +316,7 @@ function EquipmentTicks({ keyName, s }: { keyName: string; s: any }) {
   const on = new Set((s.equipment || []).map((e: any) => (e && typeof e === 'object' ? e.type : e)));
   return (
     <div className="surf-eq">
-      <Field label="On this wall" hint="Tick what is mounted on it. Recorded for the recommendations; nothing to measure.">
+      <Field label="On this wall" hint="Tick what is mounted on it: it appears in the 3D room at a typical size, to drag to its place. Nothing to measure.">
         <div className="chips" role="group" aria-label="On this wall">
           {RF().EQUIPMENT.map((t: any) => <button type="button" key={t.id} className="chip" id={`surf-${keyName}-eq-${t.id}`} data-action="toggleEquipment" data-value={`${keyName}|${t.id}`} aria-pressed={on.has(t.id)}>{t.name}</button>)}
         </div>

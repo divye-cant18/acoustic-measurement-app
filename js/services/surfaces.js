@@ -33,6 +33,8 @@
      openings     walls only: [{ id, kind: 'door' | 'window' | 'opening', material, widthM, heightM, count }]
      equipment    walls only: the kinds of equipment on it, ticked (EQUIPMENT ids, e.g. ['ac', 'speaker']);
                   equipmentOther: what "other" is, when given. No sizes: recorded for the recommendations only
+     Where a thing was dragged to in the 3D room, in m (src/ui/arrange.ts); it changes no area and no result: an
+     opening's, a section's and a cover's `at`, a ceiling section's `at`, and equipmentAt { ac: { u, z }, … }
      origin       'user', or 'migrated' when filled from an earlier version's single choice (to be checked); legacy: that
                   earlier choice, kept for reference
    Areas: gross = the surface's size; openings come off the gross (never more than all of it); the cover takes pct %

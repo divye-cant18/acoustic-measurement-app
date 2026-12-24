@@ -5,8 +5,9 @@ import { useEffect, useRef, useState } from 'react';
 import { acoustics, am, CAT, D, DEMO, EVAL, fmt, isNum, RA, SURF, TGT, ui } from '../lib';
 import type { Ctx, PrimaryAction, Project } from '../am';
 import { MountArt, RoomPreview, SolutionArt } from '../ui/solutions';
-import { createRoom3D, type Piece3D, type Room3D, type View3D } from '../ui/room3d';
-import { BOX, snapshotOf } from '../ui/roomSnapshot';
+import { createRoom3D, keepAngle, keptAngle, type Piece3D, type Room3D, type View3D } from '../ui/room3d';
+import { BOX, pickedText, snapshotOf } from '../ui/roomSnapshot';
+import { arrangeForMe, canUndo, type Laid, movedByHand, planMoves, undoMove } from '../ui/arrange';
 import { lookOf } from '../ui/looks';
 import { SizeChangeNote } from '../ui/blocks';
 import { AmountSlider, amountWords, Btn, Card, Chart, CoverageWarning, Icon, Kv, KvNote, Legend, More, Note, NoteActions, Pill, ResultPill, SelectInput, SubH, TableWrap, whereWords } from '../ui/kit';
@@ -514,66 +515,114 @@ function planLayout(p: Project, selId: string) {
   const snap = snapshotOf(p.room), lenOf = (k: string) => (k === 'wall1' || k === 'wall3' ? snap.L : snap.W);
   // doors, windows, glass and treatment already fitted take their width of the wall
   const blocked = (t: string) => { const l = lookOf('wall', t); return (!!l && l.look === 'glass') || SURF.fittedTreatment(SURF.typeOf('wall', t)); };
+  // so do what covers part of a wall (its area is not free for treatment) and its equipment, but not sockets and pipes
+  const inWay = (w: any) => w.things.filter((x: any) => x.what === 'cover' || !['electrical', 'services'].includes(x.type)).map((x: any) => ({ u0: x.f0 * lenOf(w.key), u1: x.f1 * lenOf(w.key), z0: x.z0, z1: x.z1 }));
   const room = { L: snap.L, W: snap.W, H: snap.H, walls: snap.walls.map(w => ({ key: w.key, len: lenOf(w.key),
-    blocks: [...w.ops.map(o => [o.f0 * lenOf(w.key) - 0.05, o.f1 * lenOf(w.key) + 0.05]), ...w.parts.filter(x => blocked(x.type)).map(x => [x.f0 * lenOf(w.key), x.f1 * lenOf(w.key)])] })) };
+    blocks: [...w.ops.map(o => [o.f0 * lenOf(w.key) - 0.05, o.f1 * lenOf(w.key) + 0.05]), ...w.parts.filter(x => blocked(x.type)).map(x => [x.f0 * lenOf(w.key), x.f1 * lenOf(w.key)]), ...inWay(w).map((x: any) => [x.u0, x.u1])],
+    // what a piece placed by hand keeps clear of: the openings themselves, so one can hang above a door or under a window
+    solids: [...w.ops.map(o => ({ u0: o.f0 * lenOf(w.key) - 0.05, u1: o.f1 * lenOf(w.key) + 0.05, z0: o.z0 - 0.05, z1: o.z1 + 0.05 })), ...w.parts.filter(x => blocked(x.type)).map(x => ({ u0: x.f0 * lenOf(w.key), u1: x.f1 * lenOf(w.key), z0: 0, z1: snap.H })), ...inWay(w)] })) };
   const items = D.treatmentItems(p).filter((it: any) => it.complete).map((it: any) => {
     const pc = piecesOf(it), keys: string[] = SURF.placementKeys(it.placement, p.room);
     return pc.w > 0 && pc.h > 0 ? { it, pc, keys: keys.filter(k => BOX.includes(k) || k.startsWith('ceiling')), hidden: keys.filter(k => k.startsWith('wall') && !BOX.includes(k)) } : null;
   }).filter(Boolean) as any[];
-  const lay = snap.wallsOk ? PL().layout(room, items.map(x => ({ id: x.it.id, keys: x.keys, hung: x.pc.hung, w: x.pc.w, h: x.pc.h, n: x.pc.n })), { ghostsFor: selId }) : { items: {}, pieces: [] };
+  const lay = snap.wallsOk ? PL().layout(room, items.map(x => ({ id: x.it.id, keys: x.keys, hung: x.pc.hung, w: x.pc.w, h: x.pc.h, n: x.pc.n, spots: (p.treatment.items[x.it.index] as any).spots })), { ghostsFor: selId }) : { items: {}, pieces: [] };
   const byId: Record<string, any> = Object.fromEntries(items.map(x => [x.it.id, x]));
   const pieces: Piece3D[] = lay.pieces.map((q: any) => {
     const x = byId[q.item];
     return Object.assign({}, q, { look: x.pc.look, shape: x.pc.shape, depth: x.pc.depth, gap: x.pc.gap, hung: !!q.hung, info: `${x.it.product.name} · ${x.pc.label}` });
   });
-  return { snap, pieces, lay, byId };
+  const laid: Laid = { room, pieces, keysOf: id => (byId[id] ? byId[id].keys.map((k: string) => (BOX.includes(k) ? k : 'ceiling')) : []) };
+  return { snap, pieces, lay, byId, laid };
 }
+/* What is on a surface tapped in the drawing: how many pieces of the plan, their area and how much of the surface. */
+function onSurface(p: Project, laid: Laid, k: string) {
+  const mine = laid.pieces.filter(q => !q.ghost && q.key === k), m = SURF.surfaceModel(p.room, k);
+  if (!mine.length) return 'nothing of the plan on it';
+  const area = mine.reduce((s, q) => s + (q.u1 != null ? (q.u1 - q.u0!) * (q.z1! - q.z0!) : q.w! * q.h! * (q.shape === 'round' ? Math.PI / 4 : 1)), 0);
+  return `${mine.length} piece${mine.length === 1 ? '' : 's'} of the plan, ${fmt.m2(area)}${m.grossM2 > 0 ? ` (${Math.round(area / m.grossM2 * 100)} % of it)` : ''}`;
+}
+// sel: the product being edited; null while none is (the whole plan in the room, src TreatmentScreen).
 function PlanRoom({ p, sel, cov }: { p: Project; sel: any; cov: any }) {
   const host = useRef<HTMLDivElement>(null), view = useRef<Room3D | null>(null), drawn = useRef('');
-  const [failed, setFailed] = useState(false), [mode, setMode] = useState<View3D>('wall');
-  const { snap, pieces, lay, byId } = planLayout(p, sel.id), here = byId[sel.id];
+  const [failed, setFailed] = useState(false), [mode, setMode] = useState<View3D>('overview'), [picked, setPicked] = useState<string | null>(null);
+  const selId: string = sel ? sel.id : '', { snap, pieces, lay, byId, laid } = planLayout(p, selId), here = byId[selId];
   // the wall it is on (spread over several: the one with most of it, none outlined)
-  const onWalls: string[] = here ? here.keys.filter((k: string) => BOX.includes(k)) : [], got = (k: string) => (lay.items[sel.id] && lay.items[sel.id].on[k]) || 0;
+  const onWalls: string[] = here ? here.keys.filter((k: string) => BOX.includes(k)) : [], got = (k: string) => (lay.items[selId] && lay.items[selId].on[k]) || 0;
   const wallKey: string | null = onWalls.length ? onWalls.slice().sort((x, y) => got(y) - got(x))[0] : null, outline = onWalls.length === 1 ? wallKey : null;
-  const now = useRef({ snap, pieces, mode, wallKey, outline });
-  now.current = { snap, pieces, mode, wallKey, outline };
+  const byHand = movedByHand(p);
+  const onAny = onWalls.filter(k => got(k) > 0);
+  const now = useRef({ snap, pieces, mode, wallKey, outline, laid, onAny });
+  now.current = { snap, pieces, mode, wallKey, outline, laid, onAny };
   // at eye level the room as a person sees it, without the outline of the wall being edited
-  const show = (v: Room3D) => { const c = now.current; v.mark(c.mode === 'eye' ? '' : c.outline || ''); v.view(c.mode, c.wallKey || (c.mode === 'eye' ? 'wall1' : undefined)); };
+  // The whole room is the one on Room Setup, from the side it was left at; that side is kept when a closer view is chosen.
+  const shown = useRef<View3D>('overview');
+  const show = (v: Room3D) => {
+    const c = now.current;
+    if (shown.current === 'overview') keepAngle(p.id, v.angle());
+    shown.current = c.mode;
+    v.mark(c.mode === 'wall' ? c.outline || '' : '');
+    // turned only if nothing of the product would be seen from there (its walls are lowered)
+    v.view(c.mode, c.wallKey || (c.mode === 'eye' ? 'wall1' : undefined), keptAngle(p.id), c.onAny);
+  };
   useEffect(() => {
     const el = host.current;
     if (!el || !el.closest('#app')) return undefined; // not when the screen is drawn as HTML (the step's view)
     const later = window.setTimeout(() => {
-      const v = createRoom3D(el, () => undefined);
+      const v = createRoom3D(el, setPicked, planMoves(() => now.current.laid), keptAngle(p.id));
       if (!v) { setFailed(true); return; }
-      view.current = v; v.update(now.current.snap); v.products(now.current.pieces); drawn.current = JSON.stringify(now.current.pieces); show(v);
+      view.current = v; v.update(now.current.snap); v.products(now.current.pieces); drawn.current = JSON.stringify(now.current.pieces);
+      shown.current = 'eye'; show(v); // nothing seen yet whose side should be kept
     }, 120);
-    return () => { window.clearTimeout(later); if (view.current) { view.current.dispose(); view.current = null; } };
+    return () => { window.clearTimeout(later); if (view.current) { if (shown.current === 'overview') keepAngle(p.id, view.current.angle()); view.current.dispose(); view.current = null; } };
   }, []);
   useEffect(() => { // redrawn only where something changed
     const v = view.current; if (!v) return;
     v.update(snap);
     const sig = JSON.stringify(pieces); if (sig !== drawn.current) { drawn.current = sig; v.products(pieces); }
   });
-  useEffect(() => { if (view.current) show(view.current); }, [mode, wallKey]);
-  if (failed) return <RoomSketch p={p} sel={sel} cov={cov} />;
-  const r = lay.items[sel.id], pc = here && here.pc, where = whereText(sel.placement);
+  // The camera moves when the view or the product's place is changed, never because a piece was dragged.
+  const aim = `${mode} ${selId} ${sel ? sel.placement : ''} ${byHand || mode === 'overview' ? '' : wallKey}`, aimed = useRef(aim), hand = useRef(byHand);
+  useEffect(() => { const same = hand.current !== byHand || aimed.current === aim; hand.current = byHand; aimed.current = aim; if (!same && view.current) show(view.current); }, [aim, byHand]);
+  if (failed) return sel ? <RoomSketch p={p} sel={sel} cov={cov} /> : null;
+  const r = lay.items[selId], pc = here && here.pc, where = sel ? whereText(sel.placement) : '';
   const say = !snap.wallsOk ? 'The room appears in 3D once its length, width and height are complete in Room Setup.'
     : !r || !pc ? null
       : r.over > 0 ? `As whole ${pc.label} pieces, ${r.placed} of the ${r.wanted} fit ${where}: the other ${r.over} would need cutting or another place. The prediction counts the area as set.`
         : `${r.placed} ${pc.unit} ${where}, drawn at their real size (${pc.label} each). ${r.fits > r.placed ? `Room for ${r.fits - r.placed} more there, shown dotted.` : 'No room for more there.'}`;
-  const others = Object.values(byId).filter((x: any) => x.it.id !== sel.id && lay.items[x.it.id] && lay.items[x.it.id].placed > 0);
+  const others = Object.values(byId).filter((x: any) => x.it.id !== selId && lay.items[x.it.id] && lay.items[x.it.id].placed > 0);
   const hidden = here && here.hidden.length ? ` ${here.hidden.map((k: string) => SURF.surfaceDef(k, p.room).name).join(' and ')} ${here.hidden.length > 1 ? 'are' : 'is'} not drawn in 3D.` : '';
+  // on several walls: said, since the walls nearest to you are lowered
+  const used = onAny.map(k => SURF.surfaceDef(k, p.room).name), spread = used.length > 1 ? ` On ${used.slice(0, -1).join(', ')} and ${used[used.length - 1]}: turn the room to see them all.` : '';
+  const info = picked ? pickedText(p.room, picked) : null;
+  const act = (label: string, fn: (v: Room3D) => void, icon?: string, text?: string) => <button type="button" className="btn btn-ghost btn-sm" aria-label={label} title={label} onClick={() => { if (view.current) fn(view.current); }}>{icon ? <Icon name={icon} size={15} sw={2.1} /> : null}{text}</button>;
   return (
     <figure className="plan3d">
+      <div className="v-head">
       <div className="plan3d-bar" role="group" aria-label="View of the room">
-        {(['overview', 'wall', 'eye'] as View3D[]).map(m => (
-          <button type="button" key={m} className={mode === m ? 'on' : ''} aria-pressed={mode === m} onClick={() => setMode(m)}>{m === 'overview' ? 'Whole room' : m === 'wall' ? (wallKey ? 'Where it goes' : 'Ceiling') : 'Eye level'}</button>
+        {((sel ? ['overview', 'wall', 'eye'] : ['overview', 'eye']) as View3D[]).map(m => (
+          <button type="button" key={m} className={mode === m ? 'on' : ''} aria-pressed={mode === m} onClick={() => setMode(m)}>{m === 'overview' ? 'Whole room' : m === 'wall' ? (wallKey ? 'Close-up' : 'Ceiling') : 'Eye level'}</button>
         ))}
       </div>
-      <div className="viewer plan3d-view" ref={host} />
+        <span className="v-acts">{act('A slow turn around the room', v => v.tour(), undefined, '360°')}{act('Turn left', v => v.orbit(-1), 'chevL')}{act('Turn right', v => v.orbit(1), 'chevR')}</span>
+      </div>
+      <div className={info ? 'viewer-wrap has-pick' : 'viewer-wrap'}>
+        <div className="viewer plan3d-view" ref={host} />
+        {canUndo('any') || byHand ? <div className="v-move">
+          {canUndo('any') ? <button type="button" className="btn btn-secondary btn-sm" onClick={undoMove}>Undo move</button> : null}
+          {byHand ? <button type="button" className="btn btn-secondary btn-sm" title="Puts every panel back where the app would hang it" onClick={arrangeForMe}>Arrange for me</button> : null}
+        </div> : null}
+        {info && picked ? (
+          <div className="v-pick is-info" role="status">
+            <span className="v-pick-dot" aria-hidden="true" />
+            <span className="v-pick-t"><b>{info.name}</b>{` · ${info.text}${picked === 'floor' ? '' : ` · ${onSurface(p, laid, picked)}`}`}</span>
+            <button type="button" className="v-pick-x" aria-label="Close" onClick={() => setPicked(null)}><Icon name="x" size={14} sw={2.4} /></button>
+          </div>
+        ) : null}
+      </div>
       <figcaption>
-        {say ? <span>{`${say}${pc && !pc.sized ? ' Sold by area: drawn in its largest size.' : ''}${hidden}`}</span> : null}
-        {others.length ? <span className="muted">{`Also in the room: ${others.map((x: any) => { const o = lay.items[x.it.id]; return `${o.placed} × ${x.it.product.name}${o.over ? ` (${o.over} more do not fit as whole pieces)` : ''}`; }).join(', ')}.`}</span> : null}
+        {say ? <span>{`${say}${pc && !pc.sized ? ' Sold by area: drawn in its largest size.' : ''}${spread}${hidden}`}</span> : null}
+        {others.length ? <span className="muted">{`${sel ? 'Also in the room' : 'In the room'}: ${others.map((x: any) => { const o = lay.items[x.it.id]; return `${o.placed} × ${x.it.product.name}${o.over ? ` (${o.over} more do not fit as whole pieces)` : ''}`; }).join(', ')}.`}</span> : null}
+        {byHand ? <span className="muted">Placed by hand. Moving panels changes where they hang, not the predicted RT60.</span> : null}
       </figcaption>
     </figure>
   );
@@ -658,6 +707,8 @@ export function TreatmentScreen({ ctx }: { ctx: Ctx }) {
   // Sabine's equivalent absorption for the average RT60: what reaching the target needs, and what the plan adds.
   const need = D.absorptionGap(p) || 0;
   const added = pred ? acoustics.absorptionFromRT(g.V, pred.predicted) - acoustics.absorptionFromRT(g.V, pred.measured) : 0, share = need > 0 ? added / need : 0;
+  const c = ctx.state.ui.catalog, sol = c.view === 'product' && c.group ? SOL().get(c.group) : null;
+  const first = sol ? chosenIn(p, sol) : [], edited = first.find((it: any) => it.id === p.treatment.active) || first[0], open = !!edited && edited.complete;
   const removed = ctx.state.ui.removed as { no: number; name: string } | null | undefined;
   return (
     <>
@@ -689,6 +740,8 @@ export function TreatmentScreen({ ctx }: { ctx: Ctx }) {
           : <Note tone="good">The room already meets the target. Treatment is optional: continue without it, or choose a product to explore.</Note>}
       {removed ? <div className="undo-bar" role="status"><Icon name="trash" size={15} sw={1.9} /><span>{`Removed #${removed.no} ${removed.name} from the plan.`}</span><Btn action="undoRemove" size="sm">Undo</Btn></div> : null}
       {plan.items.length ? <PlanCard p={p} plan={plan} pred={pred} a={a} sel={sel} /> : null}
+      {/* One 3D room at a time: here while products are looked through, beside the amount once one of the plan is open. */}
+      {open ? null : <Card icon="room" title="The room in 3D" sub="The room from Room Setup with all that is on its walls, and your products in it. Tap a wall or the ceiling to see what is on it."><PlanRoom p={p} sel={null} cov={null} /></Card>}
       <Explorer ctx={ctx} />
     </>
   );

@@ -21,7 +21,15 @@
               gets what remains.
      several  (Walls; Walls and ceiling) the pieces are shared out in proportion to what fits on each surface.
      ceiling  a grid over the room, 0.5 m clear of the walls, spaced by the largest piece (+ 0.6 m when any is hung),
-              filled from the centre in plan order. */
+              filled from the centre in plan order.
+   Pieces moved by hand (the plan item's spots, kept in piece order: { k: 'wall1', u, z } its left end and its bottom, or
+   { k: 'ceiling', x, z } its centre): each stays where it was put for as long as it still fits there; the others, and
+   any added since, take the free places nearest to them. With no spots at all the layout is the one above, unchanged.
+     item.spots, wall.solids [{ u0, u1, z0, z1 }]   what a hand-placed piece must keep clear of: the openings themselves
+                                                    (a panel may hang above a door or under a window), glass, fitted panels
+     idx      each real piece's number within its item
+     land(box, size, others, want) -> { u, z } | null   the free place nearest to where a piece is held, lined up with its
+                                                    neighbours when it is within 7 cm of them; null when there is none */
 (function (AM) {
   'use strict';
   const BAND = 0.26, CORNER = 0.15, GAP = 0.01, APART = 0.3, EDGE = 0.5;
@@ -118,9 +126,107 @@
     return got;
   }
 
+  /* ---------- pieces moved by hand ---------- */
+  const EPS = 0.004, SNAP = 0.07, MARGIN = 0.02;   // EPS: positions are kept in whole mm
+  const clash = (a, b, e = EPS) => a.u0 < b.u1 - e && a.u1 > b.u0 + e && a.z0 < b.z1 - e && a.z1 > b.z0 + e;
+  const rectOf = (u, z, w, h) => ({ u0: u, u1: u + w, z0: z, z1: z + h });
+  // A surface as a flat box: a wall from its left end and the floor, the ceiling from the room's centre.
+  const boxOf = (room, k) => {
+    if (k === 'ceiling') return { u0: -room.L / 2 + MARGIN, u1: room.L / 2 - MARGIN, z0: -room.W / 2 + MARGIN, z1: room.W / 2 - MARGIN };
+    const w = (room.walls || []).find(x => x.key === k);
+    return w ? { u0: MARGIN, u1: w.len - MARGIN, z0: MARGIN, z1: room.H - MARGIN } : null;
+  };
+  const inside = (b, r) => r.u0 >= b.u0 - EPS && r.u1 <= b.u1 + EPS && r.z0 >= b.z0 - EPS && r.z1 <= b.z1 + EPS;
+
+  function land(box, size, others, want) {
+    const { w, h } = size;
+    if (!box || w > box.u1 - box.u0 + EPS || h > box.z1 - box.z0 + EPS) return null;
+    const lim = (v, a, b) => Math.max(a, Math.min(Math.max(a, b), v)), lu = v => lim(v, box.u0, box.u1 - w), lz = v => lim(v, box.z0, box.z1 - h);
+    const u = lu(want.u), z = lz(want.z), me = rectOf(u, z, w, h);
+    const ok = (a, b) => { const r = rectOf(a, b, w, h); return inside(box, r) && !others.some(o => clash(r, o, EPS / 4)); }; // stricter than when it is read back, so rounding never undoes a drop
+    const away = o => Math.hypot(Math.max(0, o.u0 - me.u1, me.u0 - o.u1), Math.max(0, o.z0 - me.z1, me.z0 - o.z1));
+    const near = others.slice().sort((a, b) => away(a) - away(b)).slice(0, 14);
+    // The lines it can sit on: beside or level with a neighbour, the middle of the surface, its edges.
+    const us = [(box.u0 + box.u1 - w) / 2], zs = [];
+    near.forEach(o => { const g = o.gap == null ? GAP : o.gap; us.push(o.u1 + g, o.u0 - g - w, o.u0, o.u1 - w); zs.push(o.z1 + g, o.z0 - g - h, o.z0, o.z1 - h); });
+    const best = (list, v) => list.filter(x => Math.abs(x - v) <= SNAP).sort((a, b) => Math.abs(a - v) - Math.abs(b - v))[0];
+    const su = best(us, u), sz = best(zs, z);
+    for (const [a, b] of [[su, sz], [su, z], [u, sz], [u, z]]) if (a != null && b != null && ok(a, b)) return { u: a, z: b };
+    const all = [];
+    [u, box.u0, box.u1 - w, ...us].forEach(a => [z, box.z0, box.z1 - h, ...zs].forEach(b => all.push([a, b, Math.hypot(a - u, b - z)])));
+    all.sort((a, b) => a[2] - b[2]);
+    const hit = all.find(([a, b]) => ok(a, b));
+    return hit ? { u: hit[0], z: hit[1] } : null;
+  }
+
+  // Every free place for a piece on a surface: in rows as the layout above makes them, left to right between what is there.
+  function openings(room, k, it, taken) {
+    const out = [], full = boxOf(room, k), c = k === 'ceiling';
+    if (!full) return out;
+    const e = c ? EDGE : CORNER, u0 = full.u0 - MARGIN + e, u1 = full.u1 + MARGIN - e, step = c ? (it.hung ? 0.6 : GAP) : GAP;
+    let rows = c ? [] : rowsOf(it.h, room.H).map(r => r[0]);
+    if (c) { const a = full.z0 - MARGIN + e, len = full.z1 + MARGIN - e - a, n = Math.max(0, Math.floor((len + step) / (it.h + step))), used = n * it.h + (n - 1) * step; rows = Array.from({ length: n }, (_, i) => a + (len - used) / 2 + i * (it.h + step)); }
+    rows.forEach(z => {
+      let u = u0;
+      while (u + it.w <= u1 + 1e-9) {
+        const r = rectOf(u, z, it.w, it.h), b = taken.filter(o => clash(r, o));
+        if (b.length) u = Math.max(u + 0.005, ...b.map(o => o.u1 + (o.gap == null ? GAP : o.gap)));
+        else { out.push(r); u += it.w + step; }
+      }
+    });
+    return out;
+  }
+
+  function arranged(room, list, ghostsFor) {
+    const wallOf = k => (room.walls || []).find(w => w.key === k), taken = {}, at = k => taken[k] || (taken[k] = k === 'ceiling' ? [] : ((wallOf(k) || {}).solids || []).map(s => Object.assign({ gap: 0 }, s)));
+    const mid = r => [(r.u0 + r.u1) / 2, (r.z0 + r.z1) / 2];
+    const jobs = list.map(it => {
+      const keys = [...new Set((it.keys || []).map(k => (isWall(k) ? k : 'ceiling')))].filter(k => k === 'ceiling' || wallOf(k));
+      return { it, keys, got: [], ghosts: [] };
+    });
+    const put = (j, i, k, r) => { j.got.push({ i, k, r }); at(k).push(r); };
+    // First every piece where it was put, whichever product it is of, then the rest around them.
+    jobs.forEach(j => (j.it.spots || []).slice(0, j.it.n).forEach((s, i) => {
+      if (!s || !j.keys.includes(s.k)) return;
+      const c = s.k === 'ceiling', r = rectOf(c ? s.x - j.it.w / 2 : s.u, c ? s.z - j.it.h / 2 : s.z, j.it.w, j.it.h);
+      if (Number.isFinite(r.u0 + r.z0) && inside(boxOf(room, s.k), r) && !at(s.k).some(o => clash(r, o))) put(j, i, s.k, r);
+    }));
+    const free = j => j.keys.flatMap(k => openings(room, k, j.it, at(k)).map(r => ({ k, r })));
+    jobs.forEach(j => {
+      const has = new Set(j.got.map(g => g.i)), left = [];
+      for (let i = 0; i < j.it.n; i++) if (!has.has(i)) left.push(i);
+      if (!left.length) return;
+      const spots = free(j), mine = j.got.slice();
+      const far = ({ k, r }) => {
+        const [u, z] = mid(r), same = mine.filter(g => g.k === k);
+        if (same.length) return Math.min(...same.map(g => { const [a, b] = mid(g.r); return Math.hypot(a - u, b - z); }));
+        const b = boxOf(room, k);
+        return (mine.length ? 1000 : 0) + Math.hypot(u - (b.u0 + b.u1) / 2, (z - (b.z0 + b.z1) / 2) / 10);
+      };
+      let pick = spots.map(s => [far(s), s]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+      if (!mine.length && j.keys.length > 1) { // a product with nothing placed yet: shared over its surfaces, as above
+        const per = j.keys.map(k => pick.filter(s => s.k === k)), n = share(left.length, per.map(x => x.length));
+        pick = per.flatMap((x, i) => x.slice(0, n[i]));
+      }
+      pick.slice(0, left.length).forEach((s, q) => put(j, left[q], s.k, s.r));
+    });
+    const res = {}, pieces = [];
+    const out = (j, k, r, extra) => pieces.push(Object.assign({ key: k, item: j.it.id }, k === 'ceiling' ? { hung: !!j.it.hung, x: (r.u0 + r.u1) / 2, z: (r.z0 + r.z1) / 2, w: j.it.w, h: j.it.h } : r, extra));
+    jobs.forEach(j => {
+      const on = {}, more = free(j).length;
+      j.keys.forEach(k => { on[k] = j.got.filter(g => g.k === k).length; });
+      j.got.sort((a, b) => a.i - b.i).forEach((g, idx) => out(j, g.k, g.r, { ghost: false, idx }));
+      res[j.it.id] = { wanted: j.it.n, placed: j.got.length, fits: j.got.length + more, over: Math.max(0, j.it.n - j.got.length), on };
+    });
+    const g = jobs.find(j => j.it.id === ghostsFor);
+    if (g) free(g).forEach(s => out(g, s.k, s.r, { ghost: true }));
+    return { items: res, pieces };
+  }
+
   function layout(room, items, opts) {
     const ghostsFor = opts && opts.ghostsFor, on = {}, wallOf = k => (room.walls || []).find(w => w.key === k);
     const list = (items || []).filter(it => it && it.w > 0 && it.h > 0 && it.n >= 0);
+    if (list.some(it => (it.spots || []).length)) return arranged(room, list, ghostsFor);
     // Each item's pieces shared over its surfaces, in plan order (an item's share is worked out against those before it).
     list.forEach(it => {
       const keys = [...new Set((it.keys || []).map(k => (isWall(k) ? k : 'ceiling')))].filter(k => k === 'ceiling' || wallOf(k));
@@ -137,8 +243,10 @@
       r.pieces.forEach(p => pieces.push(Object.assign({ key: k }, p)));
     });
     Object.values(res).forEach(s => { s.over = Math.max(0, s.wanted - s.placed); });
+    const nth = {};
+    pieces.forEach(p => { if (!p.ghost) { p.idx = nth[p.item] || 0; nth[p.item] = p.idx + 1; } });
     return { items: res, pieces };
   }
 
-  AM.services.placement = { layout, rowsOf, freeOf, BAND, CORNER, GAP, APART };
+  AM.services.placement = { layout, land, boxOf, rowsOf, freeOf, BAND, CORNER, GAP, APART };
 })(window.AM);
