@@ -51,7 +51,7 @@ export const DeleteButton = ({ s, at }: { s: Summary; at: string }) => (
   <button type="button" className="iconbtn del-btn" id={`${at}-del-${s.id}`} data-action="askDelete" data-value={s.id} aria-label={`Delete ${s.name}`} title="Delete project"><Icon name="trash" size={17} sw={1.9} /></button>
 );
 
-const RESULT: Record<string, [string, string]> = { above: ['warn', 'Above target'], within: ['good', 'Within target'], below: ['warn', 'Below target'] };
+const RESULT: Record<string, [string, string]> = { above: ['critical', 'Above target'], within: ['good', 'Within target'], below: ['warn', 'Below target'] };
 /** A saved project on Home (Pinned and Recent). s = AM.derive.summary(project). */
 export function ProjectCard({ s, activeId }: { s: Summary; activeId?: string | null }) {
   const open = s.id === activeId, t = s.treatment;
@@ -59,7 +59,7 @@ export function ProjectCard({ s, activeId }: { s: Summary; activeId?: string | n
   const stat = (k: string, v: string, c = '') => <div className={cx('pc-stat', c)} key={k}><span className="pc-k">{k}</span><span className="pc-v">{v}</span></div>;
   // The status is the verdict and the figure what it is about: the room's average against the target.
   // A room measured at fewer positions than it needs has no verdict yet (Assessment calls it provisional).
-  const result = s.status ? <Pill tone={RESULT[s.status][0]} text={s.near ? 'Acceptable' : RESULT[s.status][1]} />
+  const result = s.status ? <Pill tone={s.near ? 'fair' : RESULT[s.status][0]} text={s.near ? 'Acceptable' : RESULT[s.status][1]} />
     : s.unconfirmed ? <Pill tone="warn" text="Not confirmed · low sounds missing" icon="alert" />
 : s.sizeChanged ? <Pill tone="warn" text="Room size changed · measure again" icon="alert" />
     : s.provisional ? <Pill tone="neutral" text={s.positions < s.positionsRequired ? `Provisional · ${s.positions} of ${s.positionsRequired} positions` : 'Provisional'} icon="pin" />

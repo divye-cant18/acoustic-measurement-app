@@ -367,6 +367,7 @@ function PlanSide({ p, plan, pred, a, sel, note }: { p: Project; plan: any; pred
       </div>
       <div className="ts-goal"><span>{`Target ${t.preferred != null ? `${fmt.s(t.preferred)} (${TGT.rangeText(t)})` : `up to ${fmt.s(t.max)}`}`}</span>
         {!pred ? <Pill tone="neutral" text={items.length ? 'Not complete' : 'No treatment yet'} /> : v && pred.predictedStatus === 'within' && !v.confirmed ? <Pill tone="warn" text="Not confirmed yet" icon="alert" /> : <ResultPill st={pred.predictedStatus} near={!!(v && v.near)} />}</div>
+      {pred && !(plan.areaM2 > 0) ? <p className="small muted">{a.status === 'within' && items.every(it => it.amountBy === 'app') ? `None needed, so the room stays at ${fmt.s(pred.measured)}` : `No amount chosen, so the room stays at ${fmt.s(pred.measured)}`}</p> : null}
       {pred || !items.length || D.overfill(p) ? null : <Note tone="info">{D.planProblem(p) || 'Choose a tested configuration for each product to see the combined result.'}</Note>}
       {items.length ? <>
         <h3 className="ts-h">What to install</h3>
@@ -675,7 +676,7 @@ function AmountCard({ p, sel, pred, a }: { p: Project; sel: any; pred: any; a: a
   // The result in everyday words: meets the target, or what would still be wrong and what would help.
   const verdict = !pred ? null
     : st === 'within' && v && !v.confirmed ? <p className="auto-say">{`Not confirmed: the average would be within the target, but ${v.open.text.replace(/^T/, 't')}. ${v.open.fix}`}</p>
-    : v && v.near ? <p className="auto-say is-good"><Icon name="check" size={16} sw={2.2} />{`Acceptable: the average ${sel.areaM2 > 0 || multi ? 'would be' : 'is'} ${fmt.s(pred.predicted)}, ${EVAL.nearText(a.target)}. Use more to get closer to ${fmt.s(a.target.preferred)}.`}</p>
+    : v && v.near ? <p className="auto-say is-fair"><Icon name="check" size={16} sw={2.2} />{`Acceptable: the average ${sel.areaM2 > 0 || multi ? 'would be' : 'is'} ${fmt.s(pred.predicted)}, ${EVAL.nearText(a.target)}. Use more to get closer to ${fmt.s(a.target.preferred)}.`}</p>
     : st === 'within' ? <p className="auto-say is-good"><Icon name="seal" size={16} sw={2.2} />{`${multi ? 'With the whole plan the room' : 'The room'} meets the target.`}</p>
       : st === 'below' && a.status === 'below' ? <p className="auto-say">{`The room ${a.verdict.dry ? 'is too dry already' : 'was already below the target'}, so it would become drier still. Treatment is not recommended.`}</p>
         : v && v.dry && st === 'below' ? <p className="auto-say">{`Too much: the average would be ${fmt.s(v.dry.value)}, below ${fmt.s(v.dry.level)}, and the room would feel lifeless. Use less of it.`}</p>

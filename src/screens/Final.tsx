@@ -174,14 +174,14 @@ export function FinalScreen({ ctx }: { ctx: Ctx }) {
     ? ['warn', 'alert', 'Not confirmed yet', none ? `The room's RT60 is ${fmt.s(a.rt)}. ${low}` : `With ${what}, ${drop}. ${low}`]
     : none
     ? (a.verdict.near
-      ? ['good', 'check', 'Acceptable', `The room's RT60 is ${fmt.s(a.rt)}, ${EVAL.nearText(t)}. Treatment is optional, and none was chosen.`]
+      ? ['fair', 'check', 'Acceptable', `The room's RT60 is ${fmt.s(a.rt)}, ${EVAL.nearText(t)}. Treatment is optional, and none was chosen.`]
       : a.status === 'within'
       ? ['good', 'check', 'No treatment needed', `The room's RT60 is ${fmt.s(a.rt)}, already within the target (${TGT.rangeText(t)}).`]
       : ['warn', 'arrowDn', a.verdict.dry ? 'Too dry' : 'Below the target', `The room's RT60 is ${fmt.s(a.rt)}, ${a.verdict.dry ? `so dry that the room feels lifeless (the app warns below ${fmt.s(a.verdict.dry.level)})` : 'below the target range'}. More absorption would make it drier, so no treatment was selected.`])
     : !totalArea ? ['warn', 'minus', 'No treatment amount yet', `The room stays at ${fmt.s(pred.measured)} until an amount is chosen in Treatment.`]
-      : pv && pv.near ? ['good', 'check', 'Acceptable', `With ${what}, ${drop}. That is ${EVAL.nearText(t)}.`]
+      : pv && pv.near ? ['fair', 'check', 'Acceptable', `With ${what}, ${drop}. That is ${EVAL.nearText(t)}.`]
       : st === 'within' ? ['good', 'check', 'Meets the target', `With ${what}, ${drop}.`]
-        : st === 'above' ? ['warn', 'arrowUp', 'Still above the target', `With ${what}, ${drop}. That is above the ${fmt.s(t.max)} limit.`]
+        : st === 'above' ? ['critical', 'arrowUp', 'Still above the target', `With ${what}, ${drop}. That is above the ${fmt.s(t.max)} limit.`]
           : a.status === 'below' ? ['warn', 'arrowDn', 'Treatment not recommended', `The room was already ${a.verdict.dry ? 'too dry' : 'below the target'}, and ${what} would make it drier still.`]
             : ['warn', 'arrowDn', pv && pv.dry ? 'Too dry' : 'Drier than the target', `With ${what}, ${drop}, ${pv && pv.dry ? 'so dry that it would feel lifeless' : 'below the target range'}. Less treatment would do.`];
 

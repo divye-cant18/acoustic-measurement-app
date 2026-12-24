@@ -165,7 +165,7 @@
       chapters: [
         { id: 'intro', min: 7, title: 'The workflow', scene: 'tourIntro', captions: [
           'Welcome! In the next few minutes, you’ll see how to turn a room full of echo into a clear, professional report.',
-          'There are ten simple steps, and the menu on the left always shows where you are.',
+          'There are ten simple steps, and the bar at the top always shows where you are.',
         ] },
         { id: 'room', min: 11, title: 'Room Setup', scene: 'tourRoom', captions: [
           'Step one: Room Setup. Give the room a name, pick what it is used for, and type in its length, width and height.',

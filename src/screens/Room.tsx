@@ -555,10 +555,10 @@ const withSaved = (list: string[], v: string, mark: string) => (v && !list.inclu
 
 /* Whether a target can be generated for the room as described (AM.services.target.availability). */
 function CriterionStatus({ av, rec }: { av: any; rec: any }) {
-  if (rec && rec.criterion.join) return <Note tone="warn">{`${TGT.guideText(rec)} Step 2 shows both.`}</Note>;
-  if (rec && rec.guide) return <Note tone="warn">{`${TGT.GUIDE_NOTE} No source covers this room at this size, so the app uses the closest similar one (${rec.reference.short}). Step 2 shows it.`}</Note>;
-  if (rec && rec.criterion.sheet) return <Note tone="good" icon="seal">{`Published value: ${rec.reference.short}, ${rec.criterion.name}. The target is worked out in step 2.`}</Note>;
-  if (rec) return <Note tone="good" icon="seal">{`Verified criterion: ${rec.reference.short}, ${rec.criterion.name}${rec.reference.evidence === 'primary' ? '' : rec.reference.kind ? ` (${TGT.verifiedText(rec.reference).replace(/\.$/, '').replace(/^./, (x: string) => x.toLowerCase())})` : ' (values cross-checked in published summaries of the standard)'}. The target is worked out in step 2.`}</Note>;
+  if (rec && rec.criterion.join) return <Note tone="warn">{`${TGT.guideText(rec)} The Target step shows both.`}</Note>;
+  if (rec && rec.guide) return <Note tone="warn">{`${TGT.GUIDE_NOTE} No source covers this room at this size, so the app uses the closest similar one (${rec.reference.short}). The Target step shows it.`}</Note>;
+  if (rec && rec.criterion.sheet) return <Note tone="good" icon="seal">{`Published value: ${rec.reference.short}, ${rec.criterion.name}. The target is worked out in the Target step.`}</Note>;
+  if (rec) return <Note tone="good" icon="seal">{`Verified criterion: ${rec.reference.short}, ${rec.criterion.name}${rec.reference.evidence === 'primary' ? '' : rec.reference.kind ? ` (${TGT.verifiedText(rec.reference).replace(/\.$/, '').replace(/^./, (x: string) => x.toLowerCase())})` : ' (values cross-checked in published summaries of the standard)'}. The target is worked out in the Target step.`}</Note>;
   if (av.status === 'unselected') return null;
   if (av.status === 'needs-input') return <p className="small muted">{av.message}</p>;
   return <Note tone="warn">{av.message}</Note>;
@@ -584,7 +584,7 @@ function VoiceCard({ notes }: { notes: { at: string; text: string }[] }) {
   return (
     <Card icon="mic" title="Describe the room by voice" sub="Say the room's name, size, walls, floor, ceiling, doors and windows in English or Hinglish. You check every change on a card before it is filled in." cls="card-voice">
       <div className="hstack">
-        <Btn action="openVoice" variant="primary" icon="mic" id="voice-open">Describe by voice</Btn>
+        <Btn action="openVoice" icon="mic" id="voice-open">Describe by voice</Btn>
         {notes.length ? <span className="small muted">{`${notes.length} description${notes.length > 1 ? 's' : ''} kept with this project`}</span> : null}
       </div>
       {notes.length ? (
@@ -614,7 +614,7 @@ export function RoomScreen({ ctx }: { ctx: Ctx }) {
   const r: any = ctx.project.room, g = acoustics.geometry(r), m = M(), O = DEMO.OPTIONS as any;
   const validG = g && !m.DIMS.some(([k]) => m.dimError(k, r[k]));
   // Only the rooms the app is made for are offered (AM.demo.INDUSTRIES). Room types and activities with a verified RT60
-  // criterion come first; the others are grouped and marked: they can be measured, and step 2 says why no target is
+  // criterion come first; the others are grouped and marked: they can be measured, and the Target step says why no target is
   // recommended for them. A project saved with a room type no longer offered keeps it, shown as saved.
   const NONE = 'No verified RT60 target (can still be measured)';
   const types: string[] = DEMO.knownTypesFor(r.industry), tg = TGT.typeGroups(r.industry);
@@ -652,7 +652,7 @@ export function RoomScreen({ ctx }: { ctx: Ctx }) {
             <div className="grid g2">
               <SelectInput id="room-industry" label="Industry" changeAction="setIndustry" value={r.industry} options={withSaved(DEMO.INDUSTRIES.map((i: { name: string }) => i.name), r.industry, 'saved')} placeholder="Choose an industry" req />
               <SelectInput id="room-type" label="Room type" changeAction="setType" value={types.includes(r.type) ? r.type : ''} options={[]} groups={typeGroups} placeholder={r.industry ? 'Choose a room type' : 'Choose an industry first'} req disabled={!r.industry}
-                hint="The app is made for everyday rooms: offices, meeting rooms, classrooms, homes, small studios, doctors' and therapy rooms, small cafés and hotel rooms. A room with no target for its size or use can still be measured; step 2 says why." />
+                hint="The app is made for everyday rooms: offices, meeting rooms, classrooms, homes, small studios, doctors' and therapy rooms, small cafés and hotel rooms. A room with no target for its size or use can still be measured; the Target step says why." />
             </div>
             {retired ? <Note tone="warn">{`“${r.type === DEMO.OTHER_TYPE ? (r.typeOther || 'Other') : r.type}” is no longer one of the rooms this app is made for. This project still opens and keeps its target; for a new room, choose one of the listed room types.`}</Note> : null}
             {r.industry === DEMO.OTHER_INDUSTRY || r.type === DEMO.OTHER_TYPE ? (
@@ -736,8 +736,8 @@ export function RoomScreen({ ctx }: { ctx: Ctx }) {
             ['Surfaces described', `${fin.chosen} of ${fin.of}`],
             ['Recommended RT60', rec ? <>{TGT.valueText(rec)}<KvNote>{`${rec.form === 'max' ? 'upper limit' : TGT.rangeText(rec)} · ${rec.reference.short}`}</KvNote></> : av.status === 'unselected' || av.status === 'needs-input' ? '—' : 'None', 'is-strong'],
           ]} />
-          <p className={cx('small', 'muted')}>{rec && rec.guide ? `${TGT.guideText(rec)} Step 2 says why.` : rec ? 'From a published source for this room category and size. Step 2 shows it.'
-            : av.status === 'unselected' || av.status === 'needs-input' ? 'Appears once the room type, main activity and size are entered.' : 'No verified criterion applies, so no target is generated. Step 2 says why.'}</p>
+          <p className={cx('small', 'muted')}>{rec && rec.guide ? `${TGT.guideText(rec)} The Target step says why.` : rec ? 'From a published source for this room category and size. The Target step shows it.'
+            : av.status === 'unselected' || av.status === 'needs-input' ? 'Appears once the room type, main activity and size are entered.' : 'No verified criterion applies, so no target is generated. The Target step says why.'}</p>
         </Card>
       </div>
     </div>

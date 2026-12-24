@@ -35,6 +35,9 @@ export const cx = (...a: (string | false | null | undefined | 0)[]): string => a
 /** The context a stage's view and actions receive (the same object the earlier shell built). */
 export const makeCtx = (): Ctx => ({ project: S.state.project as Project, state: S.state, store: S, render: () => am.app && am.app.render() });
 
+/** The workflow's five phases (W.PHASES) by the plain names the interface shows. */
+export const STAGE_NAME: Record<string, string> = { Define: 'Room', Measure: 'Measure', Analyse: 'Results', Improve: 'Treatment', Summary: 'Report' };
+
 /** "1 position", "2 positions". */
 export const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 

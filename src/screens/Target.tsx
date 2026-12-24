@@ -166,7 +166,7 @@ export function TargetScreen({ ctx }: { ctx: Ctx }) {
           </Card>
           <div className="grid g2">
             <section className="card concept is-target"><Tag kind="target" /><h2>What we want</h2><p>The target is a decision: how reverberant this room should be for the way it is used. It comes from a published source for this kind of room, a standard where there is one, before anything is measured.</p></section>
-            <section className="card concept is-measured"><Tag kind="measured" /><h2>What we measure</h2><p>The measured RT60 is evidence from the room itself. It comes from the acoustic measurement in step 4 and is never adjusted to fit the target.</p></section>
+            <section className="card concept is-measured"><Tag kind="measured" /><h2>What we measure</h2><p>The measured RT60 is evidence from the room itself. It comes from the Acoustic Measurement step and is never adjusted to fit the target.</p></section>
           </div>
         </div>
       </div>

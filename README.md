@@ -38,14 +38,13 @@ the app opens no microphone and says so; saved projects and results can still be
 ```
 index.html                    script order; the page itself is only mount points
 css/app.css                   design tokens (light + dark) and all styles
-css/glass.css                 the glass theme, loaded after app.css: warm white frosted panels on a plain warm
-                              background, the menu and bars as floating rounded panels, the menu in the logo black
+css/theme.css                 "Coral and navy": the colours and the page frame, loaded after app.css
 src/                          THE INTERFACE, React + TypeScript, built into js/app/univicoustic-ui.js (npm run build)
   main.tsx                    renders the shell into #app on every store change (AM.app.render); each stage's view()
                               as HTML for the tests
   events.ts                   the event wiring: data-action / data-bind / data-change-action, tooltips, details
   am.ts, lib.ts               types of the js/ modules the interface reads (window.AM); nothing is calculated here
-  shell/Shell.tsx             workflow rail, context bar (project readouts), stage head, action bar, panels, toast
+  shell/Shell.tsx             top bar, the five stages, the menu of all steps, stage head, action bar, panels, toast
   shell/Tour.tsx              tour of the screen: spotlight on the real controls, its offer, Help menu actions
   screens/*.tsx               one screen per step (Home … Final Result) and its main action; registry.ts lists them
   ui/kit.tsx                  components: icons, pills, tags, panels, notes, figures, fields, steppers, tables,
@@ -1035,16 +1034,15 @@ A reload of the same tab returns to the step on screen (sessionStorage). A new t
 
 ## Visual system
 
-The direction is a measuring instrument. The workflow rail is dark graphite and draws the steps as a signal chain (one
-line, lit where steps are done); the workspace is a cool light grey with white panels and hairline borders; numbers are
-readouts in IBM Plex Mono with small units, labels are tracked capitals (the spacing of the wordmark). The context bar
-shows the project's readouts: room, target, measured, predicted.
+The look (24 December 2026, `css/theme.css` after `css/app.css`) is "Coral and navy": a very light blue-white page, white
+cards with a hairline, navy text, and the logo's red, a little deeper, for the main button, what is chosen and predicted
+values. Results have a colour each, always with an icon and words: green meets the target, yellow is acceptable, red does
+not meet it; orange asks for care. One bar on top has the project and its values (target, measured, predicted); under it
+are five plain stages (Room, Measure, Results, Treatment, Report: the workflow's phases), the steps of the stage you are
+on, and Back and the step's main button (at the bottom on a phone). The list of all ten steps, the history and the project
+options open from the menu button. The theme is light, whatever the device's setting.
 
-Theme (26 October 2026): `css/glass.css`, after `css/app.css`, gives the screens their glass look. The background is a
-plain, soft warm off-white; the cards are warm white frosted glass with a bright edge and a soft shadow; on wider
-screens the menu, the top bar and the action bar float as their own rounded panels; the menu is dark glass in the logo
-black; buttons, choices and steppers are pills. Only the surfaces change: the colours stay the logo's. The theme is
-light (a device set to dark keeps it); without blur support, or with "reduce transparency", the panels are solid.
+Before 24 December 2026 the interface used the logo's two colours only, on warm glass panels with the steps in a dark rail:
 
 Colour: the two colours of the logo, red-orange `#EE4935` (the V//) and warm black `#231E1F` (the U), sampled from
 `assets/brand`, and their shades only (tokens at the top of `css/app.css`; the guide videos and the PDF report use the

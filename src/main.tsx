@@ -133,16 +133,14 @@ function renderOnce() {
   am.charts.hydrate($app);
   lastStage = stage.id;
   $tip.hidden = true; $tip._el = null;
-  // Mobile workflow drawer: the page behind it cannot be reached while it is open (keyboard focus stays in it); focus
+  // The menu of steps: the page behind it cannot be reached while it is open (keyboard focus stays in it); focus
   // moves into it when it opens and back to the menu button when it closes.
   const $main = $app.querySelector('main');
-  if ($main) $main.toggleAttribute('inert', !!st.ui.navOpen && window.matchMedia('(max-width: 900px)').matches);
+  if ($main) $main.toggleAttribute('inert', !!st.ui.navOpen);
   if (!!st.ui.navOpen !== lastNav) {
     lastNav = !!st.ui.navOpen;
-    if (window.matchMedia('(max-width: 900px)').matches) {
-      const t = lastNav ? $app.querySelector<HTMLElement>('.rail .wf-item[aria-current]') || $app.querySelector<HTMLElement>('.rail-close') : $app.querySelector<HTMLElement>('[data-action="openNav"]');
-      if (t) t.focus({ preventScroll: true });
-    }
+    const t = lastNav ? $app.querySelector<HTMLElement>('.rail .wf-item[aria-current]') || $app.querySelector<HTMLElement>('.rail-close') : $app.querySelector<HTMLElement>('[data-action="openNav"]');
+    if (t) t.focus({ preventScroll: true });
   }
   if (stage.mount) stage.mount($app, makeCtx());
   // Panels: the page behind an open panel cannot be reached; the video plays with its panel; focus moves in and back.

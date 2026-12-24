@@ -12,7 +12,7 @@ import { Details, Icon, Note, RtScale, TableWrap, TechH } from '../ui/kit';
 const VERDICT: Record<string, [string, string, string]> = { within: ['good', 'Meets the target', 'check'], above: ['critical', 'Does not meet the target', 'arrowUp'], below: ['warn', 'Drier than the target', 'arrowDn'] };
 
 // Inside the range, above its preferred value (AM.services.evaluation, near).
-const NEAR: [string, string, string] = ['good', 'Acceptable', 'check'];
+const NEAR: [string, string, string] = ['fair', 'Acceptable', 'check'];
 const UNCONFIRMED: [string, string, string] = ['warn', 'Not confirmed yet', 'alert'];
 
 // One sentence the sales person can say about the room, from the average's verdict.

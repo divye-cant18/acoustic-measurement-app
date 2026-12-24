@@ -1,11 +1,11 @@
-/* The application shell: workflow rail, context bar, stage head, the step's screen, action bar, panels (sheets) and
+/* The application shell: the top bar, the five stages, the menu of all steps, stage head, the step's screen, action bar, panels (sheets) and
    the toast. It shows the store's state and the stages' own checks (canContinue); the buttons carry data-action, routed
    by src/events.ts exactly as before. */
 import { createPortal } from 'react-dom';
 import { Component, useLayoutEffect, useRef, type ReactNode } from 'react';
-import { am, cx, D, fmt, S, W } from '../lib';
+import { am, cx, D, fmt, S, STAGE_NAME, W } from '../lib';
 import type { Stage } from '../am';
-import { Btn, Icon, Logo, Pill, Slash } from '../ui/kit';
+import { Btn, Icon, Logo, Pill, Slash, Wordmark } from '../ui/kit';
 import { HistoryList, summaries } from '../ui/blocks';
 import { screenFor, type ScreenDef } from '../screens/registry';
 import { TargetWorkings } from '../screens/Target';
@@ -46,7 +46,7 @@ function Rail() {
           <Logo size={34} />
           <span className="brand-txt"><span className="brand-name">{am.brand.name}</span><span className="brand-sub">Acoustic Measurement</span></span>
         </button>
-        <button type="button" className="iconbtn only-mobile rail-close" data-action="closeNav" aria-label="Close workflow"><Icon name="x" size={18} sw={2} /></button>
+        <button type="button" className="iconbtn rail-close" data-action="closeNav" aria-label="Close workflow"><Icon name="x" size={18} sw={2} /></button>
       </div>
       {p ? (
         <div className="proj">
@@ -61,7 +61,7 @@ function Rail() {
         <RailItem s={W.get('home')} />
         {W.PHASES.map(ph => (
           <div className="wf-group" key={ph}>
-            <div className="wf-phase">{ph}</div>
+            <div className="wf-phase">{STAGE_NAME[ph] || ph}</div>
             {W.STAGES.filter(s => s.phase === ph).map(s => <RailItem s={s} key={s.id} />)}
           </div>
         ))}
@@ -98,18 +98,17 @@ function Fact({ cls, icon, k, v, tip, stale }: { cls: string; icon: string; k: s
   );
 }
 function TopBar({ stage }: { stage: Stage }) {
-  const p = S.state.project, n = W.stepNo(stage.id);
+  const p = S.state.project, size = p ? D.geometry(p) : null;
   let facts: ReactNode = null;
   if (p && stage.id !== 'home') { // Home is the application's page; project values belong to project steps
     // Measured and Predicted: the room's RT60, its average over the bands the target is set for, over the measured positions.
-    const g = D.geometry(p), t = D.target(p), avg = D.summaryRT60(p), RA = am.services.rt60Average;
+    const t = D.target(p), avg = D.summaryRT60(p), RA = am.services.rt60Average;
     const pol = D.policy(p), pos = D.positions(p);
     const pr = D.predictionStarted(p, S.state.current) ? D.prediction(p) : null;
     const later = D.laterTakes(p)[0];
     const measuredTip = `${avg.available ? `Average RT60, ${pol.short}: the mean of ${RA.describe(avg)}, over ${pos.count} position${pos.count === 1 ? '' : 's'}${pos.complete ? '' : ` (at least ${pos.required} needed)`}` : avg.reason || ''}${later ? ` · From an earlier take: the latest take (${fmt.when(later.takenAt)}) ${later.kind === 'unprocessed' ? 'has not been processed yet' : 'gave no value'}.` : ''}`;
     facts = (
       <div className="facts" aria-label="Project values">
-        <Fact cls="room" icon="room" k="Room" v={g ? fmt.m3(g.V) : null} />
         <Fact cls="target" icon="target" k="Target" v={t && (W.isDone(p, 'target') || stage.id === 'target') ? (am.services.target as any).meetsText(t) : null} tip={t && t.preferred == null ? `Target RT60: an upper limit for the average, ${pol.short}` : `An average RT60 (${pol.short}) in this range meets the target; up to ${fmt.s(t ? t.max : 0)} is acceptable`} />
         <Fact cls="measured" icon="mic" k="Measured" v={avg.available ? fmt.s(avg.value) : null} tip={measuredTip} stale={!!later} />
         <Fact cls="predicted" icon="trend" k="Predicted" v={pr ? fmt.s(pr.predicted) : null} tip={`Predicted average RT60, ${pol.short}, after treatment (model estimate)`} />
@@ -118,10 +117,10 @@ function TopBar({ stage }: { stage: Stage }) {
   }
   return (
     <header className="topbar">
-      <button type="button" className="iconbtn only-mobile" data-action="openNav" aria-label="Open workflow"><Icon name="menu" size={20} sw={2} /></button>
+      <button type="button" className="iconbtn" data-action="openNav" aria-label="Menu: all steps, history and options" title="All steps, history and options"><Icon name="menu" size={20} sw={2} /></button>
+      <button type="button" className="tb-brand" data-action="nav" data-value="home" aria-label={`${am.brand.name}, Home`} title="Home">{stage.id === 'home' ? <Wordmark height={38} /> : <Logo size={34} />}</button>
       <div className="crumb">
-        <span className="crumb-project">{stage.id === 'home' ? 'Home' : p ? p.room.name || 'Untitled room' : am.brand.name}</span>
-        {stage.id !== 'home' ? <><span className="crumb-sep">/</span><span className="crumb-stage">{`${n}. ${stage.title}`}</span></> : null}
+        {stage.id === 'home' ? null : <><span className="crumb-project">{p ? p.room.name || 'Untitled room' : am.brand.name}</span>{size ? <span className="crumb-dims">{`${fmt.dims(size)} · ${fmt.m3(size.V)}`}</span> : null}</>}
       </div>
       {facts}
       <AppSwitch />
@@ -176,19 +175,56 @@ function HelpMenu() {
   );
 }
 
+/* ---------- the five stages, and the steps of the one you are on ----------
+   The ten steps in five plain stages (the workflow's phases). A stage opens its first step that is not finished; the
+   line on it fills as its steps are done. Every step at once is in the menu (Rail). */
+function StageBar({ stage }: { stage: Stage }) {
+  const p = S.state.project;
+  if (stage.id === 'home' || !p) return null;
+  const steps = W.STAGES.filter(s => s.phase === stage.phase);
+  return (
+    <nav className="stages" aria-label="Stages of the project">
+      <ol className="stg">
+        {W.PHASES.map((ph, i) => {
+          const list = W.STAGES.filter(s => s.phase === ph), n = list.filter(s => W.isDone(p, s.id)).length, here = ph === stage.phase, all = n === list.length;
+          const to = here ? stage : list.find(s => !W.isDone(p, s.id) && W.canEnter(p, s.id)) || list[0], rev = list.some(s => W.needsReview(p, s.id));
+          return (
+            <li key={ph}>
+              <button type="button" className={cx(here && 'is-here', all && 'is-done')} data-action="nav" data-value={to.id} aria-current={here ? 'true' : undefined} aria-disabled={W.canEnter(p, to.id) ? undefined : 'true'}>
+                <span className="stg-line" aria-hidden="true"><i style={{ width: `${(n / list.length) * 100}%` }} /></span>
+                <span className="stg-n" aria-hidden="true">{all && !here ? <Icon name="check" size={13} sw={2.8} /> : i + 1}</span><span className="stg-t">{STAGE_NAME[ph] || ph}</span>
+                {rev ? <span className="stg-flag" title="An earlier step changed: something here needs a look" /> : null}
+                <span className="sr-only">{all ? ', finished' : `, ${n} of ${list.length} steps finished`}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+      {steps.length > 1 ? (
+        <div className="substeps" role="group" aria-label={`Steps of ${STAGE_NAME[stage.phase!] || stage.phase}`}>
+          {steps.map(s => {
+            const open = W.canEnter(p, s.id), rev = W.needsReview(p, s.id);
+            return <button type="button" key={s.id} className={rev ? 'is-flagged' : undefined} data-action="nav" data-value={s.id} aria-current={s.id === stage.id ? 'step' : undefined} aria-disabled={open ? undefined : 'true'}>
+              {rev ? <Icon name="alert" size={13} sw={2.4} /> : W.isDone(p, s.id) ? <Icon name="check" size={13} sw={2.6} /> : open ? null : <Icon name="lock" size={12} sw={2.2} />}{s.nav}</button>;
+          })}
+        </div>
+      ) : null}
+    </nav>
+  );
+}
+
 /* ---------- stage head and action bar ---------- */
 function StageHead({ stage }: { stage: Stage }) {
-  const p = S.state.project, done = W.isDone(p, stage.id), rev = W.needsReview(p, stage.id);
+  const rev = W.needsReview(S.state.project, stage.id);
   return (
     <header className="stage-head">
       <div className="stage-head-text">
-        <div className="eyebrow"><Slash /><span>{`Step ${W.stepNo(stage.id)} of ${W.NUMBERED}`}</span><span className="eyebrow-sep" aria-hidden="true" /><span>{stage.phase}</span></div>
         <h1 className="stage-title">{stage.title}</h1>
         <p className="stage-purpose">{stage.purpose}</p>
       </div>
       <div className="stage-tools">
-        {rev ? <Pill tone="warn" text="Review: an earlier step changed" icon="alert" /> : done ? <Pill tone="neutral" text="Completed" icon="check" /> : null}
-        <Btn action="explain" size="sm" icon="info">Explain this step</Btn>
+        {rev ? <Pill tone="warn" text="Review: an earlier step changed" icon="alert" /> : null}
+        <Btn action="explain" size="sm" variant="ghost" icon="info">Explain this step</Btn>
       </div>
     </header>
   );
@@ -201,7 +237,7 @@ function ActionBar({ stage, screen }: { stage: Stage; screen: ScreenDef }) {
   const chk = primary.action === 'continue' ? S.check(p, stage) : { ok: true };
   return (
     <footer className="actionbar">
-      {prev ? <button type="button" className="btn btn-secondary" data-action="back"><Icon name="chevL" size={16} sw={2.2} /><span className="hide-sm">{prev.nav}</span><span className="show-sm">Back</span></button> : <span />}
+      {prev ? <button type="button" className="btn btn-secondary" data-action="back" title={`Back to ${prev.nav}`}><Icon name="chevL" size={16} sw={2.2} />Back</button> : <span />}
       <span className="actionbar-note">{chk.ok ? null : <><Icon name="info" size={15} sw={2} />{chk.reason}</>}</span>
       <button type="button" className={cx('btn btn-primary', primary.rec && 'is-rec')} data-action={primary.action} data-value={primary.value}
         aria-disabled={chk.ok ? undefined : 'true'} data-reason={chk.ok ? undefined : chk.reason}>
@@ -307,6 +343,7 @@ export function App({ sameView }: { sameView: boolean }) {
       {st.ui.navOpen ? <div className="scrim" data-action="closeNav" /> : null}
       <main className={cx('main', `is-${stage.id}`)}>
         <TopBar stage={stage} />
+        <StageBar stage={stage} />
         <div className="content">
           <div className={cx('content-inner', !sameView && 'is-entering', stage.id === 'home' && 'is-home')} key={`${pid}:${stage.id}`}>
             {screen.header === false ? null : <StageHead stage={stage} />}

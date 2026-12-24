@@ -49,7 +49,7 @@ export function PredictionScreen({ ctx }: { ctx: Ctx }) {
   if (a && !pred && D.noTreatment(p)) {
     // No treatment chosen because the room does not need it: nothing to model, the measured room stands.
     return (
-      <Card icon="target" title="Average RT60 and target" right={a.verdict.near ? <Pill tone="good" text="Acceptable" icon="check" /> : a.verdict.confirmed ? <StatusPill status={a.status} /> : <Pill tone="warn" text="Not confirmed yet" icon="alert" />}>
+      <Card icon="target" title="Average RT60 and target" right={a.verdict.near ? <Pill tone="fair" text="Acceptable" icon="check" /> : a.verdict.confirmed ? <StatusPill status={a.status} /> : <Pill tone="warn" text="Not confirmed yet" icon="alert" />}>
         <RtScale target={a.target} measured={a.rt} />
         <p className="lead">{`No treatment was selected, so there is nothing to predict. The room's average RT60 is ${fmt.s(a.rt)}, ${!a.verdict.confirmed ? `but this is not confirmed yet. ${a.verdict.open.text}. ${a.verdict.open.fix.replace(/\.$/, '')}` : a.verdict.near ? EVAL.nearText(a.target) : a.status === 'within' ? 'within the target' : a.verdict.dry ? `under the limit, but below ${fmt.s(a.verdict.dry.level)}, so the room is too dry` : 'below the target range'}.`}</p>
       </Card>
@@ -90,9 +90,9 @@ export function PredictionScreen({ ctx }: { ctx: Ctx }) {
   const open = area && v && v.open && (st === 'within' || v.open.kind === 'size') ? v.open : null;
   const [tone, icon, word] = !area ? ['warn', 'minus', 'No treatment yet']
     : open ? ['warn', 'alert', 'Not confirmed yet']
-    : v && v.near ? ['good', 'check', 'Acceptable']
+    : v && v.near ? ['fair', 'check', 'Acceptable']
     : st === 'within' ? ['good', 'check', 'Meets the target']
-      : st === 'above' ? ['warn', 'arrowUp', 'Still above the target']
+      : st === 'above' ? ['critical', 'arrowUp', 'Still above the target']
         : ['warn', 'arrowDn', v && v.dry ? 'Too dry' : 'Drier than the target'];
   const plan = fmt.list(items.filter(it => (it.mode === 'units' ? it.quantity > 0 : it.areaM2 > 0)).map(it => (it.mode === 'units' ? `${it.quantity} × ${it.product.name}` : `${fmt.m2(it.areaM2)} of ${it.product.name}`)));
   const say = !area ? 'No treatment area yet, so the estimate equals the measured room.'

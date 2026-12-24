@@ -29,7 +29,7 @@ export function Pill({ tone, text, icon }: { tone: Tone | string; text: ReactNod
   return <span className={`pill pill-${tone}`}>{icon ? <Icon name={icon} size={13} sw={2.2} /> : null}{text}</span>;
 }
 const STATUS: Record<string, [Tone, string, string]> = {
-  above: ['warn', 'arrowUp', 'Needs treatment'], within: ['good', 'seal', 'Meets target'],
+  above: ['critical', 'arrowUp', 'Needs treatment'], within: ['good', 'seal', 'Meets target'],
   below: ['warn', 'arrowDn', 'Below target'], insufficient: ['critical', 'x', 'Not calculated'],
 };
 /** A measured value against the target (Assessment wording). */
@@ -39,9 +39,9 @@ export function StatusPill({ status, text }: { status: Status | 'insufficient' |
 }
 /** The predicted verdict as a tag in everyday words (Treatment). */
 export function ResultPill({ st, near }: { st: string | null | undefined; near?: boolean }) {
-  if (near) return <Pill tone="good" text="Acceptable" icon="check" />;
+  if (near) return <Pill tone="fair" text="Acceptable" icon="check" />;
   if (st === 'within') return <Pill tone="good" text="Meets the target" icon="seal" />;
-  if (st === 'above') return <Pill tone="warn" text="Still too echoey" icon="arrowUp" />;
+  if (st === 'above') return <Pill tone="critical" text="Still too echoey" icon="arrowUp" />;
   if (st === 'below') return <Pill tone="warn" text="Too dull" icon="arrowDn" />;
   return null;
 }

@@ -46,23 +46,23 @@ const video = () => am.guides.tour.lengthLabel;
 const doneCount = () => { const p = S.state.project; return p ? p.completed.filter(id => id !== 'home').length : 0; };
 
 /* ---------- the stops ---------- */
-const RAIL = '.rail .wf', MENU = '.topbar [data-action="openNav"]';
+const STAGES = '.stages', MENU = '.topbar [data-action="openNav"]';
 
 function homeStops(): Stop[] {
   const p = S.state.project, first = W.STAGES.find(s => s.id !== 'home')!;
   return [
     { title: 'Start here', side: 'bottom', align: 'start',
       targets: [{ sel: '.home-actions [data-action="startNew"]' }],
-      text: `New Measurement starts a project and opens step ${W.stepNo(first.id)}, ${first.title}. Everything is saved in this browser as you go; there is no account.` },
-    { title: 'Ten steps, from room to report', side: 'right', align: 'start',
-      targets: [{ sel: RAIL }, { sel: MENU, text: `The ${W.NUMBERED} steps of a project open from this menu. Each one unlocks when the one before it is finished.` }],
-      text: `Every project follows the same ${W.NUMBERED} steps, from describing the room to the final report. Each one unlocks when the one before it is finished.`,
+      text: `New Measurement starts a project and opens the first step, ${first.title}. Everything is saved in this browser as you go; there is no account.` },
+    { title: 'Ten steps, from room to report', side: 'bottom', align: 'start',
+      targets: [{ sel: MENU }],
+      text: `This menu lists them. Every project follows the same ${W.NUMBERED} steps, from describing the room to the final report. Each one unlocks when the one before it is finished.`,
       now: () => (p ? { tone: 'info', text: `Open now: ${p.room.name || 'Untitled room'}, ${doneCount()} of ${W.NUMBERED} steps done.` } : null) },
     { title: 'Pick up where you left off', side: 'top', align: 'start',
       targets: [{ sel: '.home .pcards' }],
       text: 'Your saved projects. Open one to carry on at the step where you stopped, or pin it to keep it at the top.' },
-    { title: 'Measurement History', side: 'right', align: 'center',
-      targets: [{ sel: '.rail .rail-history' }],
+    { title: 'Measurement History', side: 'bottom', align: 'start',
+      targets: [{ sel: '.home-actions [data-action="history"]' }],
       text: 'Every project saved in this browser, on this device. Home shows the latest; this lists them all.' },
     { title: 'Help, any time', side: 'bottom', align: 'end',
       targets: [{ sel: '.topbar .topbar-helpers' }],
@@ -74,23 +74,23 @@ function homeStops(): Stop[] {
 function stepStops(): Stop[] {
   const stage = W.get(S.state.current), proc = W.get('processing');
   return [
-    { title: `The ${W.NUMBERED} steps, in order`, side: 'right', align: 'start',
-      targets: [{ sel: RAIL }, { sel: MENU, text: `The list of the ${W.NUMBERED} steps opens from this menu. A tick means a step is done; a lock opens once the step before it is finished.` }],
-      text: 'Work down this list. A tick means a step is done; a lock opens once the step before it is finished. You can go back to any step you have finished.',
-      now: () => ({ tone: 'info', text: `You are on step ${W.stepNo(stage.id)}, ${stage.title}. ${doneCount()} of ${W.NUMBERED} done.` }) },
+    { title: 'Five stages, from room to report', side: 'bottom', align: 'start',
+      targets: [{ sel: STAGES }],
+      text: `Work from left to right. Under a stage are its steps: a tick means done, a lock opens once the step before it is finished. All ${W.NUMBERED} steps, your history and the project options are in the menu at the top left.`,
+      now: () => ({ tone: 'info', text: `You are on ${stage.title}. ${doneCount()} of ${W.NUMBERED} done.` }) },
     { title: 'What this step is for', side: 'bottom', align: 'start',
       targets: [{ sel: '.stage-head-text' }],
-      text: 'Every step opens with its name, where it sits in the workflow and one line on what it is for.' },
+      text: 'Every step opens with its name and one line on what it is for.' },
     { title: 'Not sure? Explain this step', side: 'bottom', align: 'end',
       targets: [{ sel: '.stage-tools [data-action="explain"]' }],
       text: 'Opens a plain-language guide to this step, worked out with this project’s own numbers. It explains; it never changes anything.' },
     { title: 'The project at a glance', side: 'bottom', align: 'end',
       targets: [{ sel: '.topbar .facts' }],
-      text: 'Room, Target, Measured and Predicted fill in as the project goes on, and stay in view on every step. Measured values are teal, predicted values violet.',
-      now: el => (el.querySelector('.fact.measured.is-empty') ? { tone: 'info', text: `Measured fills in once a measurement has been processed, in step ${W.stepNo(proc.id)}, ${proc.title}.` } : null) },
-    { title: 'Your next move is always here', side: 'top', align: 'end',
+      text: 'Target, Measured and Predicted appear here as the project goes on, and stay in view on every step. Predicted values are in red.',
+      now: el => (el.querySelector('.fact.measured.is-empty') ? { tone: 'info', text: `Measured fills in once a measurement has been processed, in the ${proc.title} step.` } : null) },
+    { title: 'Your next move is always here', side: 'bottom', align: 'end',
       targets: [{ sel: '.actionbar .btn-primary' }],
-      text: 'The main button for each step sits at the bottom right; Back, on the left, returns to the step before. Your work is saved on this device as you go.',
+      text: 'The main button of each step; Back, beside it, returns to the step before. Your work is saved on this device as you go.',
       now: el => {
         const label = (el.textContent || '').trim();
         if (el.getAttribute('aria-disabled') === 'true' && el.dataset.reason) return { tone: 'warn', text: `Not yet: ${el.dataset.reason}` };
