@@ -28,7 +28,7 @@ export function SoundField() {
     const g: CanvasRenderingContext2D = g0;
     const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let raf = 0, running = false, visible = true, t0 = performance.now(), pausedAt = 0, resume = 0;
-    let line = '#423B3C', brand = '#EE4935';
+    let line = '#333333', brand = '#F07832';
     const colours = () => { const css = getComputedStyle(cv); line = css.getPropertyValue('--acoustic').trim() || line; brand = css.getPropertyValue('--brand').trim() || brand; };
     const look = { x: 0, y: 0, tx: 0, ty: 0 };
     const xs = new Float32Array(NX * NZ), ys = new Float32Array(NX * NZ), ds = new Float32Array(NX * NZ);

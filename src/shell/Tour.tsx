@@ -86,7 +86,7 @@ function stepStops(): Stop[] {
       text: 'Opens a plain-language guide to this step, worked out with this project’s own numbers. It explains; it never changes anything.' },
     { title: 'The project at a glance', side: 'bottom', align: 'end',
       targets: [{ sel: '.topbar .facts' }],
-      text: 'Target, Measured and Predicted appear here as the project goes on, and stay in view on every step. Predicted values are in red.',
+      text: 'Target, Measured and Predicted appear here as the project goes on, and stay in view on every step. Predicted values are in orange.',
       now: el => (el.querySelector('.fact.measured.is-empty') ? { tone: 'info', text: `Measured fills in once a measurement has been processed, in the ${proc.title} step.` } : null) },
     { title: 'Your next move is always here', side: 'bottom', align: 'end',
       targets: [{ sel: '.actionbar .btn-primary' }],

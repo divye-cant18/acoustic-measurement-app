@@ -20,7 +20,7 @@
      The logo's two colours and their shades only: the warm black for the screen, the red for the brand and for what
      is wrong. What is right is the palest tint of the red (near white), a warning the light red, and a second series
      (music beside speech) a warm grey; a tick or a cross always says which as well. */
-  const P = { bg: '#40577C', panel: '#4F6890', line: '#7389AD', ink: '#F1F5FB', dim: 'rgba(225,234,247,.66)', faint: 'rgba(225,234,247,.18)', accent: '#FFB3A3', good: '#FFD9CF', bad: '#FFB3A3', blue: '#B9C8E0', warn: '#FFCBB0' };
+  const P = { bg: '#171717', panel: '#2B2B2B', line: '#4A4A4A', ink: '#F5F5F2', dim: 'rgba(245,245,242,.66)', faint: 'rgba(245,245,242,.16)', accent: '#F07832', good: '#8FD8B2', bad: '#FF8A6B', blue: '#CFCAC2', warn: '#FFB37F' };
   const c01 = x => (x < 0 ? 0 : x > 1 ? 1 : x);
   const seg = (u, a, b) => c01((u - a) / (b - a));
   const ease = x => { x = c01(x); return x * x * (3 - 2 * x); };
@@ -122,7 +122,7 @@
     // The device close up: where its microphone and speaker are, and what to check before the take.
     device(u) {
       const lo = ease(seg(u, 0.03, 0.14));
-      let s = `<rect x="70" y="92" width="210" height="128" rx="8" fill="${P.panel}" stroke="${P.ink}" stroke-width="2"/><rect x="82" y="104" width="186" height="104" rx="3" fill="#354A6C"/>`;
+      let s = `<rect x="70" y="92" width="210" height="128" rx="8" fill="${P.panel}" stroke="${P.ink}" stroke-width="2"/><rect x="82" y="104" width="186" height="104" rx="3" fill="#101010"/>`;
       s += `<path d="M48,236 L302,236 L288,222 L62,222 Z" fill="${P.panel}" stroke="${P.ink}" stroke-width="2" stroke-linejoin="round"/>`;
       s += `<circle cx="175" cy="98" r="2.8" fill="${P.accent}"/>` + T(175, 84, 'microphone', { size: 11, fill: P.accent, anchor: 'middle', op: lo });
       for (let i = 0; i < 6; i++) s += `<circle cx="${n(84 + i * 6)}" cy="229" r="1.4" fill="${P.dim}"/><circle cx="${n(236 + i * 6)}" cy="229" r="1.4" fill="${P.dim}"/>`;
@@ -138,12 +138,12 @@
     run(u, t) {
       const prog = seg(u, 0.12, 0.92), pressed = u >= 0.1, done = u >= 0.93;
       const status = !pressed ? 'Ready to measure' : prog < 0.45 ? 'Playing sine sweep' : !done ? 'Recording the decay' : 'Recording complete';
-      let s = `<rect x="60" y="40" width="160" height="280" rx="22" fill="#354A6C" stroke="${P.line}" stroke-width="2"/>`;
+      let s = `<rect x="60" y="40" width="160" height="280" rx="22" fill="#101010" stroke="${P.line}" stroke-width="2"/>`;
       s += T(140, 76, 'Acoustic Measurement', { size: 11, fill: P.dim, anchor: 'middle' }) + T(140, 110, status, { size: 13, weight: 650, anchor: 'middle' });
       const level = !pressed ? 0.04 : prog < 0.45 ? 0.62 + 0.08 * Math.sin(t * 14) : 0.62 * Math.exp(-(prog - 0.45) * 7);
       s += T(78, 148, 'Input level', { size: 10, fill: P.dim }) + `<rect x="78" y="156" width="124" height="8" rx="4" fill="${P.line}"/><rect x="${78 + 124 * 0.9}" y="156" width="${124 * 0.1}" height="8" rx="2" fill="${P.bad}" opacity=".45"/><rect x="78" y="156" width="${n(124 * c01(level))}" height="8" rx="4" fill="${P.good}"/>`;
       s += T(78, 190, 'Progress', { size: 10, fill: P.dim }) + `<rect x="78" y="198" width="124" height="8" rx="4" fill="${P.line}"/><rect x="78" y="198" width="${n(124 * prog)}" height="8" rx="4" fill="${P.accent}"/>`;
-      s += `<rect x="78" y="250" width="124" height="40" rx="10" fill="${pressed && !done ? '#5E769C' : P.accent}"/>` + T(140, 275, !pressed ? 'Start measurement' : done ? 'Measure again' : 'Measuring…', { size: 12, weight: 650, fill: '#fff', anchor: 'middle' });
+      s += `<rect x="78" y="250" width="124" height="40" rx="10" fill="${pressed && !done ? '#4A4A4A' : P.accent}"/>` + T(140, 275, !pressed ? 'Start measurement' : done ? 'Measure again' : 'Measuring…', { size: 12, weight: 650, fill: '#fff', anchor: 'middle' });
       const tap = seg(u, 0.05, 0.16);
       if (tap > 0 && tap < 1) s += `<circle cx="140" cy="270" r="${n(6 + 40 * tap)}" fill="none" stroke="${P.ink}" stroke-width="2" opacity="${op(1 - tap)}"/>`;
       // banner
@@ -199,7 +199,7 @@
 
     dimTools(u) {
       let s = L(146, 118, 146, 262, P.line, 5);
-      s += `<rect x="150" y="140" width="80" height="110" rx="12" fill="${P.panel}" stroke="${P.ink}" stroke-width="2"/><rect x="162" y="152" width="56" height="34" rx="4" fill="#354A6C"/>`;
+      s += `<rect x="150" y="140" width="80" height="110" rx="12" fill="${P.panel}" stroke="${P.ink}" stroke-width="2"/><rect x="162" y="152" width="56" height="34" rx="4" fill="#101010"/>`;
       const b = ease(seg(u, 0.08, 0.4));
       s += T(190, 175, `${(10 * b).toFixed(2)} m`, { size: 13, weight: 650, fill: P.good, anchor: 'middle' }) + `<circle cx="190" cy="222" r="10" fill="none" stroke="${P.dim}" stroke-width="2"/>`;
       if (b > 0) s += L(230, 165, 230 + 120 * b, 165, P.bad, 2) + `<circle cx="${n(230 + 120 * b)}" cy="165" r="4" fill="${P.bad}"/>`;
@@ -540,7 +540,7 @@
       let s = appFrame(7, 'Choose treatment');
       ['Acoustic wall panel', 'Ceiling panel', 'Fabric wall panel'].forEach((name, i) => {
         const y = 118 + i * 38, sel = i === 0 && u > 0.18;
-        s += `<rect x="160" y="${y}" width="206" height="30" rx="6" fill="${sel ? '#5A6C90' : P.panel}" stroke="${sel ? P.accent : P.panel}" stroke-width="1.6"/>` + T(172, y + 19, name, { size: 12, weight: sel ? 650 : 400 }) + T(356, y + 19, 'tested', { size: 10, fill: P.dim, anchor: 'end' });
+        s += `<rect x="160" y="${y}" width="206" height="30" rx="6" fill="${sel ? '#3A2C22' : P.panel}" stroke="${sel ? P.accent : P.panel}" stroke-width="1.6"/>` + T(172, y + 19, name, { size: 12, weight: sel ? 650 : 400 }) + T(356, y + 19, 'tested', { size: 10, fill: P.dim, anchor: 'end' });
       });
       const q = Math.round(10 * ease(seg(u, 0.34, 0.66)));
       s += T(392, 128, 'How many', { size: 11, fill: P.dim }) + `<rect x="392" y="136" width="120" height="32" rx="7" fill="${P.bg}" stroke="${P.line}"/>` + T(408, 157, '−', { size: 15, fill: P.dim }) + T(452, 157, String(q), { size: 15, weight: 700, anchor: 'middle' }) + T(496, 157, '+', { size: 15, fill: P.dim, anchor: 'end' });
@@ -588,15 +588,15 @@
   };
 
   /* helpers for the walkthrough: a sketch of the app (the workflow rail with the step on show) and its controls */
-  const MEAS = '#C6D3E8', VIO = '#FFB3A3', DONE = '#F9BBAC'; // as in the app on dark: a measured value (warm grey), a predicted one (the red), the rail's done steps
+  const MEAS = '#E8E6E2', VIO = '#FF9A55', DONE = '#5FBF90'; // as in the app on dark: a measured value (warm grey), a predicted one (the red), the rail's done steps
   const TOUR = ['Room Setup', 'Target', 'Setup', 'Measure', 'Processing', 'Results', 'Assessment', 'Treatment', 'Prediction', 'Final Result'];
   function appFrame(cur, title) {
-    let s = `<rect x="16" y="48" width="608" height="298" rx="10" fill="#3A5074" stroke="${P.line}"/><path d="M26,48 h118 v298 h-118 a10,10 0 0 1 -10,-10 v-278 a10,10 0 0 1 10,-10 z" fill="#354A6C"/>`;
+    let s = `<rect x="16" y="48" width="608" height="298" rx="10" fill="#1F1F1F" stroke="${P.line}"/><path d="M26,48 h118 v298 h-118 a10,10 0 0 1 -10,-10 v-278 a10,10 0 0 1 10,-10 z" fill="#101010"/>`;
     // the five stages along the top, filled up to the step on show
     [[0, 1], [2, 4], [5, 6], [7, 8], [9, 9]].forEach(([a, b], i) => { const k = c01((cur - a + 1) / (b - a + 1)); s += `<rect x="${160 + i * 90}" y="55" width="84" height="4" rx="2" fill="${P.panel}"/>${k > 0 ? `<rect x="${160 + i * 90}" y="55" width="${n(84 * k)}" height="4" rx="2" fill="${P.accent}"/>` : ''}`; });
     TOUR.forEach((name, i) => {
       const y = 72 + i * 27, done = i < cur, on = i === cur;
-      if (on) s += `<rect x="21" y="${y - 11}" width="118" height="22" rx="5" fill="#5A739B"/>`;
+      if (on) s += `<rect x="21" y="${y - 11}" width="118" height="22" rx="5" fill="#363636"/>`;
       s += `<circle cx="35" cy="${y}" r="6.5" fill="${done ? DONE : on ? '#fff' : 'none'}" stroke="${done ? DONE : on ? P.accent : P.line}" stroke-width="1.6"/>`;
       s += T(48, y + 4, name, { size: 11, weight: on ? 650 : 400, fill: on ? '#fff' : done ? P.ink : P.dim });
       if (on) s += `<path d="M129,${y - 6} l-3,12 M134,${y - 6} l-3,12" stroke="${P.accent}" stroke-width="2.2" stroke-linecap="round"/>`;
@@ -640,9 +640,9 @@
     return { P, pts: arr => arr.map(q => P(...q).map(n).join(',')).join(' ') };
   }
   function box3d(pts, Lm, Wm, Hm) {
-    return `<polygon points="${pts([[0, 0, Hm], [Lm, 0, Hm], [Lm, Wm, Hm], [0, Wm, Hm]])}" fill="#5A739B" stroke="${P.dim}" stroke-width="1.4"/>`
+    return `<polygon points="${pts([[0, 0, Hm], [Lm, 0, Hm], [Lm, Wm, Hm], [0, Wm, Hm]])}" fill="#363636" stroke="${P.dim}" stroke-width="1.4"/>`
       + `<polygon points="${pts([[0, Wm, 0], [Lm, Wm, 0], [Lm, Wm, Hm], [0, Wm, Hm]])}" fill="${P.panel}" stroke="${P.dim}" stroke-width="1.4"/>`
-      + `<polygon points="${pts([[Lm, 0, 0], [Lm, Wm, 0], [Lm, Wm, Hm], [Lm, 0, Hm]])}" fill="#3A5074" stroke="${P.dim}" stroke-width="1.4"/>`;
+      + `<polygon points="${pts([[Lm, 0, 0], [Lm, Wm, 0], [Lm, Wm, Hm], [Lm, 0, Hm]])}" fill="#1F1F1F" stroke="${P.dim}" stroke-width="1.4"/>`;
   }
   // A dimension along any direction, with end dots and a label offset from the middle.
   function isoDim(a, b, label, o, dx = 0, dy = 0, anchor = 'middle') {
@@ -652,7 +652,7 @@
   }
   // Plan view of a room with a table, walls drawn thick.
   function plan(ox, oy, W, H) {
-    return `<rect x="${ox}" y="${oy}" width="${W}" height="${H}" fill="#3A5074" stroke="${P.ink}" stroke-width="5"/>`
+    return `<rect x="${ox}" y="${oy}" width="${W}" height="${H}" fill="#1F1F1F" stroke="${P.ink}" stroke-width="5"/>`
       + `<rect x="${ox + W * 0.34}" y="${oy + H * 0.34}" width="${W * 0.32}" height="${H * 0.32}" rx="6" fill="${P.panel}" stroke="${P.line}"/>`;
   }
   // Speech on a timeline: four words, each a burst of sound followed by the room's reverberant tail, which falls with the
@@ -677,7 +677,7 @@
     });
     return s;
   }
-  const reading = (x, y, txt) => `<rect x="${x}" y="${y}" width="64" height="24" rx="5" fill="#354A6C"/>` + T(x + 32, y + 17, txt, { size: 13, weight: 650, fill: P.good, anchor: 'middle' });
+  const reading = (x, y, txt) => `<rect x="${x}" y="${y}" width="64" height="24" rx="5" fill="#101010"/>` + T(x + 32, y + 17, txt, { size: 13, weight: 650, fill: P.good, anchor: 'middle' });
 
   /* ---------- the voice: every caption is spoken as it appears (Web Speech API, the device's own speech) ----------
      One narrator, chosen by one fixed rule on every device: a warm, clear female English voice, Indian English first

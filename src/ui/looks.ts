@@ -7,7 +7,7 @@ const L = (color: string, tex: string, look: string): Look => ({ color, tex, loo
 export const LOOKS: Record<string, Record<string, Look>> = {
   wall: {
     'painted-plaster': L('#D8C7AE', 'speck', 'plaster'), 'gypsum-partition': L('#9DB2CF', 'seams', 'drywall'), glass: L('#7CC3D2', 'glint', 'glass'),
-    'wood-panelling': L('#D5A25A', 'grain', 'wood'), fabric: L('#B07AA1', 'weave', 'fabric'), 'acoustic-panels': L('#EE4935', 'grooves', 'panels'),
+    'wood-panelling': L('#D5A25A', 'grain', 'wood'), fabric: L('#B07AA1', 'weave', 'fabric'), 'acoustic-panels': L('#F07832', 'grooves', 'panels'),
     'felt-panels': L('#8E6FB5', 'weave', 'felt'), 'bass-absorber': L('#6E4A7E', 'weave', 'felt'), 'wood-slats': L('#8E5A3C', 'ribs', 'slots'),
     wallpaper: L('#E2B9A4', 'dots', 'plaster'), 'tiles-stone': L('#B7C9C2', 'tilegrid', 'tiles'), 'bare-brick': L('#B9654A', 'brick', 'brick'),
     'bare-concrete': L('#A3A19C', 'dots', 'concrete'), 'block-painted': L('#CFCBC2', 'brick', 'block'), 'block-bare': L('#8F8A82', 'brick', 'block'),
@@ -26,7 +26,7 @@ export const LOOKS: Record<string, Record<string, Look>> = {
     'gypsum-ceiling': L('#E6DDD1', 'speck', 'plaster'), 'grid-tiles': L('#C3D19A', 'grid', 'ctiles'), 'hygiene-tiles': L('#A8C8D8', 'grid', 'ctiles'),
     'metal-tiles': L('#7D8A99', 'perf', 'metal'), 'perforated-gypsum': L('#CBB9E0', 'perf', 'perf'), 'plastered-slab': L('#EDE6DA', 'none', 'plaster'),
     'bare-slab': L('#A3A19C', 'dots', 'concrete'), 'wood-ceiling': L('#D9B07A', 'grain', 'wood'), 'metal-roof': L('#8C969E', 'ribs', 'metal'),
-    'acoustic-ceiling': L('#EE4935', 'grooves', 'panels'), other: L('#BDB5B3', 'hatch', 'plaster'),
+    'acoustic-ceiling': L('#F07832', 'grooves', 'panels'), other: L('#BDB5B3', 'hatch', 'plaster'),
   },
 };
 export const lookOf = (kind: string, type: string | null | undefined): Look | null => (type && (LOOKS[kind] || {})[type]) || null;

@@ -27,10 +27,10 @@
   const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
   // The logo's two colours and their shades, as in the app: warm black for text, measured values and "within"; the red
   // (one step deeper, for print) for the brand and predicted values; a lighter and a deeper red for warnings and failures.
-  const C = {
-    ink: hex('#231E1F'), ink2: hex('#423B3C'), muted: hex('#6B6263'), faint: hex('#A1999A'), line: hex('#D6CFCE'), soft: hex('#E7E2E1'),
-    wash: hex('#F8F6F5'), brand: hex('#D23A25'), acoustic: hex('#231E1F'), predicted: hex('#D23A25'), predictedTint: hex('#FBE7E3'),
-    targetWash: hex('#EEEAE9'), good: hex('#231E1F'), warn: hex('#C25037'), critical: hex('#A3241A'), white: [1, 1, 1],
+  const C = { // the design system's colours (css/theme.css), on white paper
+    ink: hex('#1A1A1A'), ink2: hex('#333333'), muted: hex('#6B6B6B'), faint: hex('#A6A19A'), line: hex('#D5D2CC'), soft: hex('#E8E6E2'),
+    wash: hex('#F5F5F2'), brand: hex('#F07832'), acoustic: hex('#1A1A1A'), predicted: hex('#B4500F'), predictedTint: hex('#FDF0E7'),
+    targetWash: hex('#E6F3EC'), good: hex('#13704A'), warn: hex('#7D5A00'), critical: hex('#B42318'), white: [1, 1, 1],
   };
   const STATUS = {
     within: { word: 'Within range', long: 'Within the target range', color: C.good },
@@ -418,7 +418,7 @@
       : { label: 'TARGET RT60 · UPPER LIMIT', value: fmt.s(t.max), sub: `At most this, on average over ${t.bands}; no lower limit`, color: C.muted, dash: true })
       : { label: 'TARGET RT60', value: 'Not set', sub: M.noTarget ? 'No verified criteria for this room' : 'No target in this project', color: C.muted, dash: true });
     const st = a && a.available && STATUS[a.status];
-    boxes.push(st && !a.verdict.confirmed ? { label: 'VERDICT · ON THE AVERAGE', value: 'Not confirmed', sub: `Average ${fmt.s(a.rt)}; ${a.verdict.open.short}`, color: C.warn } : st ? { label: 'VERDICT · ON THE AVERAGE', value: a.verdict.near ? ACCEPTABLE : st.word, sub: a.verdict.dry && a.status === 'below' ? `Too dry: average ${fmt.s(a.verdict.dry.value)}, below ${fmt.s(a.verdict.dry.level)}` : `Average ${fmt.s(a.rt)}, ${a.status === 'within' ? 'within' : 'outside'} ${range(t)}`, color: st.color }
+    boxes.push(st && !a.verdict.confirmed ? { label: 'VERDICT · ON THE AVERAGE', value: 'Not confirmed', sub: `Average ${fmt.s(a.rt)}; ${a.verdict.open.short}`, color: C.warn } : st ? { label: 'VERDICT · ON THE AVERAGE', value: a.verdict.near ? ACCEPTABLE : st.word, sub: a.verdict.dry && a.status === 'below' ? `Too dry: average ${fmt.s(a.verdict.dry.value)}, below ${fmt.s(a.verdict.dry.level)}` : `Average ${fmt.s(a.rt)}, ${a.status === 'within' ? 'within' : 'outside'} ${range(t)}`, color: a.verdict.near ? C.warn : st.color }
       : { label: 'VERDICT', value: 'Not available', sub: !meas ? 'Needs a valid measurement' : a ? `No result for ${SHORT}` : 'Needs a target RT60', color: C.muted });
     if (pr) boxes.push({ label: 'PREDICTED RT60 · MODEL ESTIMATE', value: fmt.s(pr.predicted), sub: [`Average ${SHORT}`, M.predictedStatus === 'within' && pr.verdict && !pr.verdict.confirmed ? 'Not confirmed' : pr.verdict && pr.verdict.near ? ACCEPTABLE : STATUS[M.predictedStatus] ? STATUS[M.predictedStatus].word : '', 'with the treatment plan'].filter(Boolean).join(' · '), color: C.predicted });
     else boxes.push({ label: 'TREATMENT', value: M.none ? 'None' : M.plan.items.length ? 'No prediction' : 'Not selected', sub: M.none ? (a && !a.verdict.confirmed ? 'The result is not confirmed yet' : a && a.status === 'within' ? 'Not needed: within the target range' : 'Not recommended: below the target range') : M.plan.items.length ? 'The treatment plan is not complete' : 'No product chosen yet', color: C.acoustic });
@@ -572,7 +572,7 @@
         ...(fitRec && fitRec.trust ? [['Trust in the target', `${fitRec.trust.level}. ${fitRec.trust.why}`]] : [])];
       const right = a && !a.available ? [['Verdict', `Not assessed: ${a.reason}`, { bold: true }]]
         : a ? [
-          ['Verdict', a.explanation.headline, { bold: true, color: a.verdict.confirmed ? STATUS[a.status].color : C.warn }],
+          ['Verdict', a.explanation.headline, { bold: true, color: a.verdict.confirmed && !a.verdict.near ? STATUS[a.status].color : C.warn }],
           ['Judged on', `The average, ${fmt.s(a.rt)}`],
           ...(a.verdict.dry && a.verdict.confirmed ? [['Too dry', `Average ${fmt.s(a.verdict.dry.value)}, below ${fmt.s(a.verdict.dry.level)} (the app's own check)`]] : []),
         ] : [['Verdict', 'Not available: needs a valid measurement', { bold: true }]];
@@ -627,7 +627,7 @@
         const ps = M.predictedStatus, pv = pr.verdict, off = pv ? EV.outside(pv, t, true) : '';
         kv([[
           ['Average RT60', `Measured ${fmt.s(pr.measured)}  →  predicted ${fmt.s(pr.predicted)} (${fmt.signedS(pr.predicted - pr.measured)})`, { bold: true, color: C.predicted }],
-          ...(t ? [['Predicted verdict', `${pv && pv.near ? `${ACCEPTABLE}: ${EV.nearText(t)}` : STATUS[ps] ? STATUS[ps].long : '—'}${off ? `: ${off}` : ''}${ps === 'within' && pv && !pv.confirmed ? ', not confirmed' : ''}`, { bold: true, color: ps === 'within' && pv && !pv.confirmed ? C.warn : STATUS[ps] ? STATUS[ps].color : C.ink }]] : []),
+          ...(t ? [['Predicted verdict', `${pv && pv.near ? `${ACCEPTABLE}: ${EV.nearText(t)}` : STATUS[ps] ? STATUS[ps].long : '—'}${off ? `: ${off}` : ''}${ps === 'within' && pv && !pv.confirmed ? ', not confirmed' : ''}`, { bold: true, color: ps === 'within' && pv && (!pv.confirmed || pv.near) ? C.warn : STATUS[ps] ? STATUS[ps].color : C.ink }]] : []),
         ]], { labelW: 120 });
         if (t && pv && pv.available) rangeRows([Object.assign(EV.meanRow(pr.predicted, t, pr.policy, pv.status, pr.measured), { open: pv.status === 'within' || (pv.open && pv.open.kind === 'size') ? pv.open : null })], isNum(t.preferred) ? t.preferred : null);
       }

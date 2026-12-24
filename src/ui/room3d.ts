@@ -191,7 +191,7 @@ export function createRoom3D(host: HTMLElement, onPick: (k: string | null) => vo
   const LEAF = keep(new THREE.MeshStandardMaterial({ color: 0xF7F4F2, roughness: 0.45, envMapIntensity: 0.6 }));
   // glass: see-through without writing depth, so panes behind each other never flicker as the view turns
   const PANE = keep(new THREE.MeshStandardMaterial({ color: 0xDCEFF3, transparent: true, opacity: 0.26, roughness: 0.05, metalness: 0, envMapIntensity: 1.4, depthWrite: false }));
-  const GLOW = keep(new THREE.MeshBasicMaterial({ color: 0xEE4935, transparent: true, opacity: 0.85 }));
+  const GLOW = keep(new THREE.MeshBasicMaterial({ color: 0xF07832, transparent: true, opacity: 0.85 }));
   const DARK = keep(new THREE.MeshStandardMaterial({ color: 0x2B2829, roughness: 0.55, envMapIntensity: 0.6 }));
   const SCREEN = keep(new THREE.MeshStandardMaterial({ color: 0x18222E, roughness: 0.12, metalness: 0.3, envMapIntensity: 1.2 }));
   const PIPE = keep(new THREE.MeshStandardMaterial({ color: 0xA9A4A2, roughness: 0.45, metalness: 0.5, envMapIntensity: 0.7 }));

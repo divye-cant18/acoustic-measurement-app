@@ -38,7 +38,7 @@ the app opens no microphone and says so; saved projects and results can still be
 ```
 index.html                    script order; the page itself is only mount points
 css/app.css                   design tokens (light + dark) and all styles
-css/theme.css                 "Coral and navy": the colours and the page frame, loaded after app.css
+css/theme.css                 the colours (the same as Estimate's) and the page frame, loaded after app.css
 src/                          THE INTERFACE, React + TypeScript, built into js/app/univicoustic-ui.js (npm run build)
   main.tsx                    renders the shell into #app on every store change (AM.app.render); each stage's view()
                               as HTML for the tests
@@ -1034,10 +1034,12 @@ A reload of the same tab returns to the step on screen (sessionStorage). A new t
 
 ## Visual system
 
-The look (24 December 2026, `css/theme.css` after `css/app.css`) is "Coral and navy": a very light blue-white page, white
-cards with a hairline, navy text, and the logo's red, a little deeper, for the main button, what is chosen and predicted
-values. Results have a colour each, always with an icon and words: green meets the target, yellow is acceptable, red does
-not meet it; orange asks for care. One bar on top has the project and its values (target, measured, predicted); under it
+The colours (24 December 2026, `css/theme.css` after `css/app.css`) are the palette of the Estimate app (Lighter RT60),
+value for value, so the two apps match; the layout, sizes and type are this app's own. Off-white page, white cards with
+a hairline, matte black for the menu, the home header and bands, and orange (`#F07832`) for the main button and what is
+chosen. Letters on orange are dark and orange text is the deeper `#A8480F`, because white on it is too faint to read.
+Results have a colour each, always with an icon and words: green meets the target, gold is acceptable or to look at, red
+does not meet it. One bar on top has the project and its values (target, measured, predicted); under it
 are five plain stages (Room, Measure, Results, Treatment, Report: the workflow's phases), the steps of the stage you are
 on, and Back and the step's main button (at the bottom on a phone). The list of all ten steps, the history and the project
 options open from the menu button. The theme is light, whatever the device's setting.
