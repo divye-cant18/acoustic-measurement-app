@@ -40,11 +40,16 @@ export interface Piece3D {
    screen decides (null: it stays where it was): on a wall u its left end and z its bottom, in m of the drawn wall; on the
    ceiling and floor x and z its centre. say: that place in words, shown beside the pointer. snap: the room with it there
    (all but a product's piece, which is drawn by itself). */
-export type Held3D = { what: 'opening'; key: string; id: string; n: number } | { what: 'thing'; key: string; id: string } | { what: 'piece'; key: string; item: string; idx: number };
-export interface Spot3D { key: string; u: number; z: number; say: string; snap?: Snapshot }
+export type Held3D = { what: 'opening'; key: string; id: string; n: number } | { what: 'thing'; key: string; id: string } | { what: 'piece'; key: string; item: string; idx: number } | { what: 'sound'; key: 'floor'; id: string };
+export interface Spot3D { key: string; u: number; z: number; say: string; snap?: Snapshot; sound?: Sound3D }
+/* Speakers, the listener and the reflection points (the Treatment step, src/ui/sound.ts), in m from the room's centre, y up
+   from the floor. path: from the speaker over the surfaces to the listener. A point is a numbered mark of one size at any
+   distance (1 or 2; ringed and green where something covers it). A tap hands over 'sound:' or 'point:' and its id. */
+export interface Point3D { id: string; order: 1 | 2; covered: boolean; x: number; y: number; z: number; path: [number, number, number][]; title: string; short: string; info: string; note: string }
+export interface Sound3D { things: { id: string; kind: 'speaker' | 'listener'; name: string; x: number; y: number; z: number }[]; points: Point3D[] }
 export interface Moves3D { hint: string; can(h: Held3D): boolean; to(h: Held3D, key: string, u: number, z: number): Spot3D | null; drop(h: Held3D, at: Spot3D): void }
 export type View3D = 'overview' | 'wall' | 'eye';
-export interface Room3D { update(s: Snapshot): void; mark(k: string): void; focus(k: string): void; orbit(dir: number): void; tour(): void; products(list: Piece3D[]): void; view(v: View3D, k?: string, from?: Angle3D | null, on?: string[]): void; angle(): Angle3D | null; dispose(): void }
+export interface Room3D { update(s: Snapshot): void; mark(k: string): void; focus(k: string): void; orbit(dir: number): void; tour(): void; products(list: Piece3D[]): void; sound(s: Sound3D | null, picked: string | null): void; view(v: View3D, k?: string, from?: Angle3D | null, on?: string[]): void; angle(): Angle3D | null; dispose(): void }
 /* The side the whole room is seen from. Kept per project while the app is open, so Treatment shows the room as it was left
    on Room Setup: one room, now with the products in it. */
 export interface Angle3D { theta: number; phi: number }
@@ -380,8 +385,75 @@ export function createRoom3D(host: HTMLElement, onPick: (k: string | null) => vo
         });
       }
   }
+  /* ---------- speakers, the listener and the reflection points ---------- */
+  let sound: Sound3D | null = null, chosen: string | null = null, heard: THREE.Group | null = null;
+  const HEAD = keep(new THREE.MeshStandardMaterial({ color: 0xD8D2C9, roughness: 0.75, envMapIntensity: 0.5 }));
+  const RAY = keep(new THREE.LineBasicMaterial({ color: 0xF07832, transparent: true, opacity: 0.6 })), RAY_OK = keep(new THREE.LineBasicMaterial({ color: 0x13704A, transparent: true, opacity: 0.6 }));
+  const TUBE = keep(new THREE.MeshBasicMaterial({ color: 0xF07832 })), TUBE_OK = keep(new THREE.MeshBasicMaterial({ color: 0x13704A }));
+  const marks: Record<string, THREE.SpriteMaterial> = {};
+  function markOf(order: 1 | 2, covered: boolean, on: boolean) {
+    const key = `${order}${covered ? 'c' : ''}${on ? 'x' : ''}`;
+    if (!marks[key]) {
+      const N = 128, c = document.createElement('canvas'), g = c.getContext('2d')!; c.width = c.height = N;
+      const disc = (r: number, col: string) => { g.fillStyle = col; g.beginPath(); g.arc(N / 2, N / 2, r, 0, Math.PI * 2); g.fill(); };
+      disc(60, on ? '#1A1A1A' : 'rgba(255,255,255,.96)');
+      if (covered) { disc(on ? 51 : 54, '#13704A'); disc(43, '#FFFFFF'); disc(37, '#13704A'); } else disc(on ? 51 : 53, order === 1 ? '#F07832' : '#333333');
+      g.fillStyle = !covered && order === 1 ? '#1A1A1A' : '#FFFFFF'; g.font = `700 ${covered ? 52 : 68}px Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(order), N / 2, N / 2 + 4);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+      marks[key] = keep(new THREE.SpriteMaterial({ map: t, sizeAttenuation: false, depthTest: false, depthWrite: false, toneMapped: false }));
+    }
+    return marks[key];
+  }
+  // A mark is so many pixels across whatever the lens and the size of the view.
+  const markSize = (px: number) => px / Math.max(1, host.clientHeight) * 2 * Math.tan(camera.fov * Math.PI / 360);
+  function sizeMarks() { if (heard) heard.children.forEach(m => { if (m.userData.px) m.scale.setScalar(markSize(m.userData.px)); }); }
+  function clearSound() {
+    if (!heard) return;
+    if (heard.parent) heard.parent.remove(heard);
+    heard.traverse((c: any) => { if (c.isMesh || c.isLine) c.geometry.dispose(); if (c.isCSS2DObject && c.element.parentNode) c.element.parentNode.removeChild(c.element); });
+    heard = null;
+  }
+  function drawSound() {
+    clearSound(); labels.domElement.classList.remove('has-points');
+    if (!sound || !snap || !room || !snap.wallsOk) return;
+    const g = heard = new THREE.Group(), you = sound.things.find(q => q.kind === 'listener'); room.add(g);
+    sound.things.forEach(q => {
+      const o = new THREE.Group(), held: Held3D = { what: 'sound', key: 'floor', id: q.id }, k = `sound:${q.id}`;
+      const add = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number) => { const e = new THREE.Mesh(geo, m); e.position.set(x, y, z); e.castShadow = true; e.receiveShadow = true; e.userData = { k, info: q.name, held }; o.add(e); return e; };
+      if (q.kind === 'speaker') { // a small cabinet on a stand, facing the listener
+        add(new RoundedBoxGeometry(0.2, 0.32, 0.22, 2, 0.012), DARK, 0, q.y, 0);
+        [[-0.05, 0.075], [0.09, 0.034]].forEach(([y, r]) => { const c = new THREE.CylinderGeometry(r, r, 0.012, 28); c.rotateX(Math.PI / 2); add(c, PIPE, 0, q.y + y, 0.112); });
+        if (q.y > 0.25) { add(new THREE.CylinderGeometry(0.016, 0.016, q.y - 0.16, 12), FRAME, 0, (q.y - 0.16) / 2, 0); add(new THREE.CylinderGeometry(0.13, 0.13, 0.02, 32), FRAME, 0, 0.012, 0); }
+        if (you) o.rotation.y = Math.atan2(you.x - q.x, you.z - q.z);
+      } else { // head and shoulders, the ears at the height set
+        add(new THREE.SphereGeometry(0.105, 28, 20), HEAD, 0, q.y, 0);
+        add(new THREE.CylinderGeometry(0.045, 0.05, 0.1, 18), HEAD, 0, q.y - 0.13, 0);
+        add(new RoundedBoxGeometry(0.4, 0.42, 0.2, 5, 0.09), DARK, 0, q.y - 0.38, 0);
+        if (q.y > 0.65) add(new THREE.CylinderGeometry(0.018, 0.018, q.y - 0.58, 12), FRAME, 0, (q.y - 0.58) / 2, 0);
+        const to = sound!.things.find(x => x.kind === 'speaker'); if (to) o.rotation.y = Math.atan2(to.x - q.x, to.z - q.z);
+        add(new THREE.TorusGeometry(0.2, 0.014, 10, 48).rotateX(Math.PI / 2), GLOW, 0, 0.02, 0);
+      }
+      o.position.set(q.x, 0, q.z); g.add(o);
+      const el = document.createElement('span'); el.className = chosen === k ? 'snd-tag on' : 'snd-tag'; el.textContent = q.name;
+      const tag = new CSS2DObject(el); tag.position.set(q.x, q.y * 0.4, q.z); // on its stand, clear of the marks at its own height
+      g.add(tag);
+    });
+    // The way sound takes over each 1st point is always drawn; over a 2nd one only when it is chosen, or there would be too many.
+    sound.points.forEach(q => {
+      const on = chosen === `point:${q.id}`, line = q.path.map(v => new THREE.Vector3(...v));
+      if (on) for (let i = 1; i < line.length; i++) { // the chosen one as a band, seen through whatever is in front
+        const a = line[i - 1], b = line[i], m = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, a.distanceTo(b), 8), q.covered ? TUBE_OK : TUBE);
+        if (i > 1 && i < line.length - 1) { const first = new THREE.Mesh(new THREE.SphereGeometry(0.035, 16, 12), q.covered ? TUBE_OK : TUBE); first.position.copy(a); g.add(first); } // where it bounced before
+        m.position.copy(a).add(b).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize()); g.add(m);
+      } else if (q.order === 1) g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(line), q.covered ? RAY_OK : RAY));
+      const m = new THREE.Sprite(markOf(q.order, q.covered, on)); m.position.set(q.x, q.y, q.z); m.renderOrder = on ? 12 : 13 - q.order;
+      m.userData = { k: `point:${q.id}`, info: `${q.title} · ${q.short} · ${q.covered ? 'covered' : 'not covered'} · tap for its place`, px: on ? 30 : q.order === 1 ? 24 : 20 }; g.add(m);
+    });
+    labels.domElement.classList.toggle('has-points', sound.points.length > 0); // the Floor and Ceiling labels would lie on the marks
+    sizeMarks(); shade();
+  }
   function build() {
-    drawn = [];   // the old room's products go with it
+    clearSound(); drawn = [];   // the old room's products go with it
     const s = snap!, { L, W, H, floorOk, wallsOk } = s, prevCut: Record<string, number> = {};
     Object.entries(walls).forEach(([k, g]) => { prevCut[k] = g.scale.y; });
     if (room) { scene.remove(room); dispose(room); }
@@ -410,7 +482,7 @@ export function createRoom3D(host: HTMLElement, onPick: (k: string | null) => vo
       const b = badge(w.key, w.key.slice(4), false); badges[w.key] = b; room!.add(b);
     });
     const bc = badge('ceiling', 'Ceiling', true); bc.position.set(0, H + 0.25, 0); badges.ceiling = bc; room.add(bc);
-    drawGlow(); drawProducts();
+    drawGlow(); drawProducts(); drawSound();
   }
 
   /* ---------- the camera: views and glides ---------- */
@@ -452,8 +524,9 @@ export function createRoom3D(host: HTMLElement, onPick: (k: string | null) => vo
   /* ---------- moving a door, a window or a piece ----------
      Pressed on one, it follows the pointer along the walls that are standing (or the ceiling) to the nearest place it fits,
      as the screen says (moves.to); let go, that place is kept. Pressed anywhere else, the room turns as always. */
-  let grab: { h: Held3D; du: number; dz: number; from: [number, number]; id: number; at: Spot3D | null; moved: boolean; start: Snapshot; list: Piece3D[] } | null = null;
+  let grab: { h: Held3D; du: number; dz: number; from: [number, number]; id: number; at: Spot3D | null; moved: boolean; start: Snapshot; list: Piece3D[]; heard: Sound3D | null } | null = null;
   const sizeOf = (h: Held3D) => {
+    if (h.what === 'sound') { const q = sound && sound.things.find(x => x.id === h.id); return q ? { u: q.x, z: q.z, w: 0 } : null; }
     if (h.what === 'piece') { const p = pieces.find(q => !q.ghost && q.item === h.item && q.idx === h.idx); return p ? { u: p.u0 ?? p.x!, z: p.z0 ?? p.z!, w: p.u1 != null ? p.u1 - p.u0! : 0 } : null; }
     if (h.key === 'floor' || h.key === 'ceiling') { const p = snap!.patches.find(q => q.key === h.key && q.id === h.id); return p ? { u: p.x, z: p.z, w: 0 } : null; }
     const w = snap!.walls.find(q => q.key === h.key);
@@ -466,7 +539,7 @@ export function createRoom3D(host: HTMLElement, onPick: (k: string | null) => vo
     aim(ev);
     const s = snap!, o = ray.ray.origin, d = ray.ray.direction;
     if (h.key === 'ceiling' || h.key === 'floor') {
-      const p = h.what === 'piece' && pieces.find(q => q.item === h.item && q.idx === h.idx), y = h.key === 'floor' ? 0 : p && p.hung ? s.H - 0.45 : s.H, t = (y - o.y) / d.y;
+      const p = h.what === 'piece' && pieces.find(q => q.item === h.item && q.idx === h.idx), y = h.what === 'sound' ? (sound && sound.things.find(q => q.id === h.id) || { y: 0 }).y : h.key === 'floor' ? 0 : p && p.hung ? s.H - 0.45 : s.H, t = (y - o.y) / d.y;
       return Number.isFinite(t) && t > 0 ? { key: h.key, u: o.x + d.x * t, z: o.z + d.z * t } : null;
     }
     const cross = (k: string) => {
@@ -489,6 +562,7 @@ export function createRoom3D(host: HTMLElement, onPick: (k: string | null) => vo
   }
   function showAt(h: Held3D, at: Spot3D) {
     const g = grab!;
+    if (h.what === 'sound') { if (at.sound) { sound = at.sound; drawSound(); } return; }
     if (h.what === 'piece') {
       const p = g.list.find(q => !q.ghost && q.item === h.item && q.idx === h.idx); if (!p) return;
       const out = drawn.filter(m => { const q = m.userData.piece as Piece3D | undefined; return !!q && !q.ghost && q.item === h.item && q.idx === h.idx; });
@@ -507,8 +581,8 @@ export function createRoom3D(host: HTMLElement, onPick: (k: string | null) => vo
     grab = null; controls.enabled = true; cv.style.cursor = 'grab'; tip.classList.remove('show');
     if (cv.hasPointerCapture(g.id)) cv.releasePointerCapture(g.id);
     if (!g.moved) return;
-    snap = g.start; // what is drawn is the screen's again: it hands over the room with the new place in it
-    if (keep && g.at) { if (g.h.what !== 'piece') sig = ''; moves!.drop(g.h, g.at); }
+    snap = g.start; sound = g.heard; // what is drawn is the screen's again: it hands over the room with the new place in it
+    if (keep && g.at) { if (g.h.what !== 'piece' && g.h.what !== 'sound') sig = ''; moves!.drop(g.h, g.at); }
     if (!keep || !g.at) { build(); wake(); }
   }
 
@@ -519,7 +593,7 @@ export function createRoom3D(host: HTMLElement, onPick: (k: string | null) => vo
   function hit(ev: { clientX: number; clientY: number }) {
     aim(ev);
     const hits = room ? ray.intersectObjects(room.children, true).filter(h => h.object.userData && h.object.userData.info && h.object.visible) : [];
-    return hits[0] || null;
+    return hits.find(h => h.object.userData.px) || hits[0] || null; // a reflection point's mark lies on its surface: the mark first
   }
   // The door, window or piece under the pointer, if it can be moved (one on a lowered wall cannot: turn the room first).
   const holdable = (h: THREE.Intersection | null): Held3D | null => {
@@ -532,7 +606,7 @@ export function createRoom3D(host: HTMLElement, onPick: (k: string | null) => vo
     const h = holdable(hit(ev)); if (!h) return;
     const s = sizeOf(h), p = s && over(ev, h); if (!s || !p) return;
     controls.enabled = false; stopGlide(); clearTimeout(settle); cv.setPointerCapture(ev.pointerId);
-    grab = { h, du: p.u - s.u, dz: p.z - s.z, from: [ev.clientX, ev.clientY], id: ev.pointerId, at: null, moved: false, start: snap, list: pieces.slice() };
+    grab = { h, du: p.u - s.u, dz: p.z - s.z, from: [ev.clientX, ev.clientY], id: ev.pointerId, at: null, moved: false, start: snap, list: pieces.slice(), heard: sound };
   };
   const onDrag = (ev: PointerEvent) => {
     const g = grab!;
@@ -569,7 +643,7 @@ export function createRoom3D(host: HTMLElement, onPick: (k: string | null) => vo
   /* ---------- size and frames: drawn while something moves, then at rest ---------- */
   function resize() {
     const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.setSize(w, h, false); labels.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); wake(); }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.setSize(w, h, false); labels.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); sizeMarks(); wake(); }
   const ro = new ResizeObserver(resize); ro.observe(host);
   const clock = new THREE.Clock();
   let raf = 0, quiet = 0;
@@ -636,13 +710,14 @@ export function createRoom3D(host: HTMLElement, onPick: (k: string | null) => vo
     },
     tour,
     products(list: Piece3D[]) { if (grab) return; pieces = list; if (snap && room) { clearProducts(); drawProducts(); wake(); } },
+    sound(s: Sound3D | null, picked: string | null) { if (grab) return; sound = s; chosen = picked; if (snap && room) { drawSound(); wake(); } },
     /* The Treatment step's views: the whole room as Room Setup shows it (from: the side it was left at; else as it opens
        there), turned to wall k only when every wall the product is on would be lowered from that side; a wall from a little above and to one side, with a wider lens so the
        pieces read; or standing in the room at eye level (1.6 m) by the wall opposite, with a wider lens still, as a person
        sees it. */
     view(v: View3D, k?: string, from?: Angle3D | null, on: string[] = []) {
       if (!snap) return;
-      camera.fov = v === 'eye' ? 58 : v === 'wall' ? 44 : 34; camera.updateProjectionMatrix();
+      camera.fov = v === 'eye' ? 58 : v === 'wall' ? 44 : 34; camera.updateProjectionMatrix(); sizeMarks();
       if (v === 'overview' || !k || !walls[k]) {
         const w = Object.assign(viewFor('wall1'), from || {});
         const stands = (q: string) => { const n = frameOf(q).n; return Math.sin(w.theta) * n.x + Math.cos(w.theta) * n.y > 0.15; };
@@ -667,9 +742,10 @@ export function createRoom3D(host: HTMLElement, onPick: (k: string | null) => vo
       clearTimeout(settle); ro.disconnect(); controls.dispose();
       cv.removeEventListener('pointerdown', onGrab, true); cv.removeEventListener('touchstart', onTouch); window.removeEventListener('keydown', onKey, true);
       cv.removeEventListener('pointermove', onMove); cv.removeEventListener('pointerleave', onLeave); cv.removeEventListener('pointerdown', onDown); cv.removeEventListener('pointerup', onUp); cv.removeEventListener('pointercancel', onCancel);
-      clearProducts();
+      clearProducts(); clearSound();
       if (room) dispose(room);
-      Object.values(cache).forEach(t => t.dispose()); [...Object.values(mats), BLANK, FRAME, WHITE, LEAF, PANE, GLOW, LAMP, GHOST, GHOST_EDGE, WIRE, DARK, SCREEN, PIPE].forEach(m => m.dispose()); env.dispose(); pmrem.dispose();
+      Object.values(marks).forEach(m => { if (m.map) m.map.dispose(); m.dispose(); });
+      Object.values(cache).forEach(t => t.dispose()); [...Object.values(mats), BLANK, FRAME, WHITE, LEAF, PANE, GLOW, LAMP, GHOST, GHOST_EDGE, WIRE, DARK, SCREEN, PIPE, HEAD, RAY, RAY_OK, TUBE, TUBE_OK].forEach(m => m.dispose()); env.dispose(); pmrem.dispose();
       renderer.dispose(); renderer.forceContextLoss();
       host.innerHTML = '';
     },

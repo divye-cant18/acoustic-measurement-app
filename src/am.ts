@@ -59,6 +59,7 @@ export interface Project {
   measurement: { recording: Take | null; failed: { reason: string; takenAt: string; levelDb?: number; position?: string | null } | null; retry: { reason: string | null; position?: string } | null };
   processing: { result: Result | null; attempt: { recordingId: string; takenAt: string; reason: string | null; position?: string; result?: Result } | null; history: unknown[]; positions?: Record<string, Result> };
   treatment: { items: TreatmentItemRef[]; active: string | null };
+  sound?: unknown; // speakers, the listener and which reflection points are shown (src/ui/sound.ts); no result uses it
   completed: string[]; review: string[];
 }
 export interface TreatmentItemRef { id: string; productId: string; configurationId: string | null; size: string; quantity: number; areaM2?: number | null; placement: string }

@@ -24,7 +24,7 @@ const lengthOf = (r: any, k: string): number => (k === 'wall1' || k === 'wall3' 
 const touch = () => !!window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
 
 /* ---------- what Room Setup describes ---------- */
-type Own = Exclude<Held3D, { what: 'piece' }>;
+type Own = Exclude<Held3D, { what: 'piece' | 'sound' }>;
 type Rect = { u0: number; u1: number; z0: number; z1: number };
 interface Move { u: number; z: number; say: string; surfaces: any; wide: boolean } // wide: a door on another wall, which changes both walls
 // A wall's openings with the place of every one drawn there written down, so moving one never shifts the others.
@@ -156,19 +156,22 @@ export const movedByHand = (p: Project) => (p.treatment.items as any[]).some(x =
 export function arrangeForMe() { const before = copy(spotsNow()); setSpots(before.map(({ id }) => ({ id }))); remember({ what: 'pieces', before }); }
 
 /* ---------- undo: the moves made in this visit of the project, last one first ---------- */
-type Step = { what: 'room'; before: any; after: string; wide: boolean } | { what: 'pieces'; before: any[] };
+type Step = { what: 'room'; before: any; after: string; wide: boolean } | { what: 'pieces'; before: any[] } | { what: 'sound'; before: unknown }; // sound: speakers and the listener (src/ui/sound.ts)
 let steps: Step[] = [], of = '';
-function remember(s: Step) { const id = S.state.project!.id; if (of !== id) { of = id; steps = []; } steps = [...steps.slice(-29), s]; S.ui({}); }
+export function remember(s: Step) { const id = S.state.project!.id; if (of !== id) { of = id; steps = []; } steps = [...steps.slice(-29), s]; S.ui({}); }
 // A move of something in the room is only taken back while the walls are as that move left them: a later change to them is never lost.
 export function canUndo(what: 'room' | 'any') {
   const s = steps[steps.length - 1];
   if (!s || !S.state.project || S.state.project.id !== of) return false;
   return s.what === 'room' ? JSON.stringify(room().surfaces) === s.after : what === 'any';
 }
+// "Undo" for a speaker placed or taken out as well as moved; else "Undo move".
+export const undoText = () => (steps.length && steps[steps.length - 1].what === 'sound' ? 'Undo' : 'Undo move');
 export function undoMove() {
   const s = steps[steps.length - 1]; if (!s) return;
   steps = steps.slice(0, -1);
   if (s.what === 'pieces') setSpots(s.before);
+  else if (s.what === 'sound') S.update((p: Project) => { const was: any = s.before, now: any = p.sound; p.sound = was && now ? { ...was, first: now.first, second: now.second } : was; }); // which points are shown stays as it is
   else if (s.wide) S.set('room.surfaces', s.before);
   else S.update((p: any) => { p.room.surfaces = s.before; });
 }
@@ -177,18 +180,19 @@ export function undoMove() {
 const TURN = ' · drag elsewhere to turn';
 export const roomMoves = (): Moves3D => ({
   hint: `Drag doors, windows or equipment to move them${touch() ? '' : TURN}`,
-  can: h => h.what !== 'piece',
-  to: (h, key, u, z) => (h.what === 'piece' ? null : ownTo(h, key, u, z)),
-  drop: (h, at) => { if (h.what !== 'piece') dropOwn(h, at); },
+  can: h => h.what !== 'piece' && h.what !== 'sound',
+  to: (h, key, u, z) => (h.what === 'piece' || h.what === 'sound' ? null : ownTo(h, key, u, z)),
+  drop: (h, at) => { if (h.what !== 'piece' && h.what !== 'sound') dropOwn(h, at); },
 });
-// On Treatment the plan's pieces as well. now: the plan as it is laid out when something is held.
-export const planMoves = (now: () => Laid): Moves3D => {
+// On Treatment the plan's pieces as well, and the speakers and the listener (sound). now: the plan as it is laid out when
+// something is held.
+export const planMoves = (now: () => Laid, sound: Pick<Moves3D, 'to' | 'drop'>): Moves3D => {
   const taken = (key: string) => (S.state.project && movedByHand(S.state.project) ? now().pieces.filter(q => !q.ghost && q.key === key).map(rect) : []);
   return {
     hint: `Drag panels, doors or equipment to move them${touch() ? '' : TURN}`,
     can: h => h.what !== 'piece' || now().keysOf(h.item).length > 0,
-    to: (h, key, u, z) => (h.what === 'piece' ? pieceTo(now(), h, key, u, z) : ownTo(h, key, u, z, taken)),
-    drop: (h, at) => { if (h.what === 'piece') dropPiece(now(), h, at); else dropOwn(h, at, taken); },
+    to: (h, key, u, z) => (h.what === 'sound' ? sound.to(h, key, u, z) : h.what === 'piece' ? pieceTo(now(), h, key, u, z) : ownTo(h, key, u, z, taken)),
+    drop: (h, at) => { if (h.what === 'sound') sound.drop(h, at); else if (h.what === 'piece') dropPiece(now(), h, at); else dropOwn(h, at, taken); },
   };
 };
 /* eslint-enable @typescript-eslint/no-explicit-any */

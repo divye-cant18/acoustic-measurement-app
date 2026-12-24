@@ -7,8 +7,9 @@ import type { Ctx, PrimaryAction, Project } from '../am';
 import { MountArt, RoomPreview, SolutionArt } from '../ui/solutions';
 import { createRoom3D, keepAngle, keptAngle, type Piece3D, type Room3D, type View3D } from '../ui/room3d';
 import { BOX, pickedText, snapshotOf } from '../ui/roomSnapshot';
-import { arrangeForMe, canUndo, type Laid, movedByHand, planMoves, undoMove } from '../ui/arrange';
+import { arrangeForMe, canUndo, type Laid, movedByHand, planMoves, undoMove, undoText } from '../ui/arrange';
 import { lookOf } from '../ui/looks';
+import { addSpeaker, dropSound, hasSpeaker, placeOf, type Place, removeSpeaker, setPlace, soundOf, type Sounds, soundsOf, soundTo, toggle } from '../ui/sound';
 import { SizeChangeNote } from '../ui/blocks';
 import { piecesText } from '../ui/TreatmentDialog';
 import { AmountSlider, amountWords, Btn, Card, Chart, CoverageWarning, Icon, Kv, KvNote, Legend, More, Note, NoteActions, Pill, QtyStepper, ResultPill, SelectInput, SubH, TableWrap, whereWords } from '../ui/kit';
@@ -565,9 +566,55 @@ function onSurface(p: Project, laid: Laid, k: string) {
   const area = mine.reduce((s, q) => s + (q.u1 != null ? (q.u1 - q.u0!) * (q.z1! - q.z0!) : q.w! * q.h! * (q.shape === 'round' ? Math.PI / 4 : 1)), 0);
   return `${mine.length} piece${mine.length === 1 ? '' : 's'} of the plan, ${fmt.m2(area)}${m.grossM2 > 0 ? ` (${Math.round(area / m.grossM2 * 100)} % of it)` : ''}`;
 }
+/* ---------- speakers and reflection points in the room (src/ui/sound.ts) ---------- */
+function SoundBar({ p, snap, onAdd }: { p: Project; snap: ReturnType<typeof snapshotOf>; onAdd: (id: string) => void }) {
+  const s = soundOf(p), any = hasSpeaker(p, snap);
+  const point = (which: 'first' | 'second', n: 1 | 2, label: string, title: string) => (
+    <button type="button" className={`snd-btn is-${n}`} aria-pressed={any && s[which]} title={title} onClick={() => toggle(which, snap)}><i aria-hidden="true">{n}</i>{label}</button>
+  );
+  return (
+    <div className="snd-bar" role="group" aria-label="Speakers and reflection points">
+      <button type="button" className="snd-btn" title="Places a speaker in the room. Drag it to where it stands." onClick={() => { const id = addSpeaker(); if (id) onAdd(`sound:${id}`); }}><Icon name="plus" size={14} sw={2.3} />Speaker</button>
+      {point('first', 1, '1st Reflection Point', 'Where sound bounces once on its way from a speaker to the listener')}
+      {point('second', 2, '2nd Reflection Point', 'Where sound bounces the second time, over two surfaces')}
+    </div>
+  );
+}
+// One distance in m, taken when the field is left or Enter is pressed; an impossible one goes back to what it was.
+function Metres({ id, label, value, onSet }: { id: string; label: string; value: number; onSet: (v: number) => boolean }) {
+  const shown = value.toFixed(2), [text, setText] = useState(shown);
+  useEffect(() => setText(shown), [shown]);
+  const take = () => { const n = Number(text.replace(',', '.')); if (text.trim() === '' || !isFinite(n) || n === value || !onSet(n)) setText(shown); };
+  return <label className="snd-m" htmlFor={id}><span>{label}</span><input id={id} type="text" inputMode="decimal" value={text} onChange={e => setText(e.target.value)} onBlur={take} onKeyDown={e => { if (e.key === 'Enter') take(); }} /><span>m</span></label>;
+}
+// What was tapped: a speaker or the listener with its place to set, or a point with where it is and what is there.
+function SoundPick({ p, sounds, picked, onClose }: { p: Project; sounds: Sounds; picked: string; onClose: () => void }) {
+  const close = <button type="button" className="v-pick-x" aria-label="Close" onClick={onClose}><Icon name="x" size={14} sw={2.4} /></button>;
+  if (picked.startsWith('point:')) {
+    const q = sounds.drawing.points.find(x => `point:${x.id}` === picked);
+    return q ? (
+      <div className="v-pick is-info" role="status">
+        <span className={`snd-dot is-${q.order}${q.covered ? ' is-covered' : ''}`} aria-hidden="true">{q.order}</span>
+        <span className="v-pick-t"><b>{q.title}</b>{` · ${q.info}`}<br /><span className={q.covered ? 'snd-ok' : ''}>{q.note}</span></span>{close}
+      </div>
+    ) : null;
+  }
+  const id = picked.slice(6), q = sounds.drawing.things.find(x => x.id === id), at = placeOf(p, id);
+  if (!q || !at) return null;
+  const set = (k: keyof Place) => (v: number) => setPlace(id, { [k]: v });
+  return (
+    <div className="v-pick is-info snd-pick" role="group" aria-label={`Where ${q.name} is`}>
+      <span className="v-pick-dot" aria-hidden="true" /><b>{q.name}</b>
+      <Metres id="snd-x" label="From Wall 4" value={at.x} onSet={set('x')} /><Metres id="snd-z" label="From Wall 1" value={at.z} onSet={set('z')} /><Metres id="snd-h" label="Height" value={at.h} onSet={set('h')} />
+      {q.kind === 'speaker' ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => { removeSpeaker(id); onClose(); }}>Remove</button> : null}{close}
+    </div>
+  );
+}
+const countText = (nth: string, c: { of: number; covered: number }) => `${nth} reflection points: ${c.of}, ${c.covered ? `${c.covered} covered by treatment` : 'none covered yet'}`;
+
 // sel: the product being edited; null while none is (the whole plan in the room, src TreatmentScreen).
 function PlanRoom({ p, sel, cov }: { p: Project; sel: any; cov: any }) {
-  const host = useRef<HTMLDivElement>(null), view = useRef<Room3D | null>(null), drawn = useRef('');
+  const host = useRef<HTMLDivElement>(null), view = useRef<Room3D | null>(null), drawn = useRef(''), heard = useRef('');
   const [failed, setFailed] = useState(false), [mode, setMode] = useState<View3D>('overview'), [picked, setPicked] = useState<string | null>(null);
   const selId: string = sel ? sel.id : '', { snap, pieces, lay, byId, laid } = planLayout(p, selId), here = byId[selId];
   // the wall it is on (spread over several: the one with most of it, none outlined)
@@ -575,8 +622,9 @@ function PlanRoom({ p, sel, cov }: { p: Project; sel: any; cov: any }) {
   const wallKey: string | null = onWalls.length ? onWalls.slice().sort((x, y) => got(y) - got(x))[0] : null, outline = onWalls.length === 1 ? wallKey : null;
   const byHand = movedByHand(p);
   const onAny = onWalls.filter(k => got(k) > 0);
-  const now = useRef({ snap, pieces, mode, wallKey, outline, laid, onAny });
-  now.current = { snap, pieces, mode, wallKey, outline, laid, onAny };
+  const sounds = soundsOf(p, snap, pieces), hears = sounds.drawing.things.some(q => q.kind === 'listener');
+  const now = useRef({ snap, pieces, mode, wallKey, outline, laid, onAny, sounds, picked });
+  now.current = { snap, pieces, mode, wallKey, outline, laid, onAny, sounds, picked };
   // at eye level the room as a person sees it, without the outline of the wall being edited
   // The whole room is the one on Room Setup, from the side it was left at; that side is kept when a closer view is chosen.
   const shown = useRef<View3D>('overview');
@@ -592,9 +640,13 @@ function PlanRoom({ p, sel, cov }: { p: Project; sel: any; cov: any }) {
     const el = host.current;
     if (!el || !el.closest('#app')) return undefined; // not when the screen is drawn as HTML (the step's view)
     const later = window.setTimeout(() => {
-      const v = createRoom3D(el, setPicked, planMoves(() => now.current.laid), keptAngle(p.id));
+      const v = createRoom3D(el, setPicked, planMoves(() => now.current.laid, {
+        to: (h, _key, u, z) => (h.what === 'sound' ? soundTo(now.current.laid, now.current.snap, h, u, z) : null),
+        drop: (h, at) => { if (h.what === 'sound') dropSound(now.current.snap, h, at); },
+      }), keptAngle(p.id));
       if (!v) { setFailed(true); return; }
       view.current = v; v.update(now.current.snap); v.products(now.current.pieces); drawn.current = JSON.stringify(now.current.pieces);
+      v.sound(now.current.sounds.drawing, now.current.picked); heard.current = JSON.stringify([now.current.sounds.drawing, now.current.picked]);
       shown.current = 'eye'; show(v); // nothing seen yet whose side should be kept
     }, 120);
     return () => { window.clearTimeout(later); if (view.current) { if (shown.current === 'overview') keepAngle(p.id, view.current.angle()); view.current.dispose(); view.current = null; } };
@@ -603,6 +655,7 @@ function PlanRoom({ p, sel, cov }: { p: Project; sel: any; cov: any }) {
     const v = view.current; if (!v) return;
     v.update(snap);
     const sig = JSON.stringify(pieces); if (sig !== drawn.current) { drawn.current = sig; v.products(pieces); }
+    const snd = JSON.stringify([sounds.drawing, picked]); if (snd !== heard.current) { heard.current = snd; v.sound(sounds.drawing, picked); }
   });
   // The camera moves when the view or the product's place is changed, never because a piece was dragged.
   const aim = `${mode} ${selId} ${sel ? sel.placement : ''} ${byHand || mode === 'overview' ? '' : wallKey}`, aimed = useRef(aim), hand = useRef(byHand);
@@ -617,7 +670,8 @@ function PlanRoom({ p, sel, cov }: { p: Project; sel: any; cov: any }) {
   const hidden = here && here.hidden.length ? ` ${here.hidden.map((k: string) => SURF.surfaceDef(k, p.room).name).join(' and ')} ${here.hidden.length > 1 ? 'are' : 'is'} not drawn in 3D.` : '';
   // on several walls: said, since the walls nearest to you are lowered
   const used = onAny.map(k => SURF.surfaceDef(k, p.room).name), spread = used.length > 1 ? ` On ${used.slice(0, -1).join(', ')} and ${used[used.length - 1]}: turn the room to see them all.` : '';
-  const info = picked ? pickedText(p.room, picked) : null;
+  const rect = ((p.room as any).shape || 'rectangular') === 'rectangular' && SURF.wallKeysOf(p.room).every((k: string) => BOX.includes(k));
+  const onSound = !!picked && /^(sound|point):/.test(picked), info = picked && !onSound ? pickedText(p.room, picked) : null;
   const act = (label: string, fn: (v: Room3D) => void, icon?: string, text?: string) => <button type="button" className="btn btn-ghost btn-sm" aria-label={label} title={label} onClick={() => { if (view.current) fn(view.current); }}>{icon ? <Icon name={icon} size={15} sw={2.1} /> : null}{text}</button>;
   return (
     <figure className="plan3d">
@@ -629,10 +683,11 @@ function PlanRoom({ p, sel, cov }: { p: Project; sel: any; cov: any }) {
       </div>
         <span className="v-acts">{act('A slow turn around the room', v => v.tour(), undefined, '360°')}{act('Turn left', v => v.orbit(-1), 'chevL')}{act('Turn right', v => v.orbit(1), 'chevR')}</span>
       </div>
-      <div className={info ? 'viewer-wrap has-pick' : 'viewer-wrap'}>
+      {snap.wallsOk ? <SoundBar p={p} snap={snap} onAdd={setPicked} /> : null}
+      <div className={info || onSound ? 'viewer-wrap has-pick' : 'viewer-wrap'}>
         <div className="viewer plan3d-view" ref={host} />
         {canUndo('any') || byHand ? <div className="v-move">
-          {canUndo('any') ? <button type="button" className="btn btn-secondary btn-sm" onClick={undoMove}>Undo move</button> : null}
+          {canUndo('any') ? <button type="button" className="btn btn-secondary btn-sm" onClick={undoMove}>{undoText()}</button> : null}
           {byHand ? <button type="button" className="btn btn-secondary btn-sm" title="Puts every panel back where the app would hang it" onClick={arrangeForMe}>Arrange for me</button> : null}
         </div> : null}
         {info && picked ? (
@@ -642,8 +697,10 @@ function PlanRoom({ p, sel, cov }: { p: Project; sel: any; cov: any }) {
             <button type="button" className="v-pick-x" aria-label="Close" onClick={() => setPicked(null)}><Icon name="x" size={14} sw={2.4} /></button>
           </div>
         ) : null}
+        {onSound && picked ? <SoundPick p={p} sounds={sounds} picked={picked} onClose={() => setPicked(null)} /> : null}
       </div>
       <figcaption>
+        {hears && (sounds.first.of || sounds.second.of) ? <span data-snd="count">{`${[sounds.first.of ? countText('1st', sounds.first) : null, sounds.second.of ? countText('2nd', sounds.second) : null].filter(Boolean).join('. ')}. Tap a number to see its path and exact place; hang a panel on it to cover it.${rect ? '' : ' Worked out for the box drawn here.'}`}</span> : null}
         {say ? <span>{`${say}${pc && !pc.sized ? ' Sold by area: drawn in its largest size.' : ''}${spread}${hidden}`}</span> : null}
         {others.length ? <span className="muted">{`${sel ? 'Also in the room' : 'In the room'}: ${others.map((x: any) => { const o = lay.items[x.it.id]; return `${o.placed} × ${x.it.product.name}${o.over ? ` (${o.over} more do not fit as whole pieces)` : ''}`; }).join(', ')}.`}</span> : null}
         {byHand ? <span className="muted">Placed by hand. Moving panels changes where they hang, not the predicted RT60.</span> : null}

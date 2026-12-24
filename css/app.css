@@ -1394,6 +1394,33 @@ details.tech[open]>summary svg{transform:rotate(90deg)}
 .plan3d-bar button:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
 .plan3d figcaption{display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--ink-2);line-height:1.45}
 .plan3d figcaption .muted{color:var(--muted)}
+/* speakers and reflection points (src/ui/sound.ts): their buttons under the views, the marks' names in the drawing */
+.snd-bar{display:flex;flex-wrap:wrap;gap:6px}
+.snd-btn{display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:5px 12px;border-radius:8px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line);font-size:13px;font-weight:500;color:var(--ink);transition:background-color var(--t-fast) var(--ease),box-shadow var(--t-fast) var(--ease)}
+.snd-btn:hover{background:var(--brand-wash);box-shadow:inset 0 0 0 1px var(--brand)}
+.snd-btn[aria-pressed="true"]{background:var(--brand-tint);box-shadow:inset 0 0 0 1.5px var(--brand)}
+.snd-btn i,.snd-dot{flex:none;display:grid;place-items:center;width:18px;height:18px;border-radius:50%;font:700 11px/1 var(--font);background:var(--action);color:var(--on-action)}
+.snd-btn.is-2 i,.snd-dot.is-2{background:var(--acoustic);color:#fff}
+.snd-dot.is-covered{background:var(--good);color:#fff;box-shadow:0 0 0 2px #fff,0 0 0 3.5px var(--good)}
+.snd-ok{color:var(--good-ink);font-weight:600}
+.snd-tag{pointer-events:none;font:600 11px var(--font);color:var(--ink);background:rgba(255,255,255,.9);border:1px solid var(--line);border-radius:999px;padding:2px 8px;white-space:nowrap}
+.v-labels.has-points .badge3d.soft{display:none!important}
+.snd-tag.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.v-pick.snd-pick{flex-wrap:wrap;gap:6px 10px;padding-right:46px}
+.snd-m{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-2)}
+.snd-m input{width:62px;height:34px;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:500 13.5px var(--font);text-align:right}
+.snd-m input:focus{outline:none;border-color:var(--ink)}
+.snd-pick .v-pick-x{position:absolute;top:9px;right:10px}
+@media (max-width:640px){
+  .snd-btn{min-height:38px;padding:5px 10px}
+  .v-pick.snd-pick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 10px;padding:8px 12px 10px;align-items:end}
+  .snd-pick .v-pick-dot{display:none}
+  .snd-pick b{grid-area:1/1/2/3;align-self:center}
+  .snd-pick .btn{grid-area:1/2/2/4;justify-self:end;margin-right:40px}
+  .snd-m{flex-direction:column;align-items:stretch;gap:2px;font-size:12px;line-height:1.25}
+  .snd-m input{width:100%;height:36px;font-size:16px}
+  .snd-m span:last-child{display:none}
+}
 .rp-on{transform-box:fill-box;transform-origin:center;animation:rpin .32s var(--ease) both}
 .rp-drop{animation:rpdrop .45s var(--ease) both}
 .rp .is-other polygon{fill:var(--sc-other)}
