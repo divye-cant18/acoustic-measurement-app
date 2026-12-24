@@ -2,7 +2,7 @@
    own amount and placement. Product data comes only from AM.services.catalog; the project keeps the plan
    (js/stages/treatment.js). The prediction adds every item's own area × α band by band. */
 import { useEffect, useRef, useState } from 'react';
-import { acoustics, am, CAT, D, DEMO, EVAL, fmt, isNum, RA, SURF, TGT, ui } from '../lib';
+import { acoustics, am, CAT, D, DEMO, EVAL, fmt, isNum, RA, S, SURF, TGT, ui } from '../lib';
 import type { Ctx, PrimaryAction, Project } from '../am';
 import { MountArt, RoomPreview, SolutionArt } from '../ui/solutions';
 import { createRoom3D, keepAngle, keptAngle, type Piece3D, type Room3D, type View3D } from '../ui/room3d';
@@ -10,7 +10,8 @@ import { BOX, pickedText, snapshotOf } from '../ui/roomSnapshot';
 import { arrangeForMe, canUndo, type Laid, movedByHand, planMoves, undoMove } from '../ui/arrange';
 import { lookOf } from '../ui/looks';
 import { SizeChangeNote } from '../ui/blocks';
-import { AmountSlider, amountWords, Btn, Card, Chart, CoverageWarning, Icon, Kv, KvNote, Legend, More, Note, NoteActions, Pill, ResultPill, SelectInput, SubH, TableWrap, whereWords } from '../ui/kit';
+import { piecesText } from '../ui/TreatmentDialog';
+import { AmountSlider, amountWords, Btn, Card, Chart, CoverageWarning, Icon, Kv, KvNote, Legend, More, Note, NoteActions, Pill, QtyStepper, ResultPill, SelectInput, SubH, TableWrap, whereWords } from '../ui/kit';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const variantText = (p: any) => [p.category, p.finish, p.gsm.raw && `${p.gsm.raw} GSM`, p.thickness.raw && `${p.thickness.raw} mm`, p.size.raw].filter(Boolean).join(' · ');
@@ -91,7 +92,7 @@ function ProductPage({ ctx, sol }: { ctx: Ctx; sol: any }) {
   const p = ctx.project, S = SOL(), c = ctx.state.ui.catalog;
   const mine = chosenIn(p, sol), active = mine.find((it: any) => it.id === p.treatment.active) || mine[0] || null;
   const shown = active ? active.product : (sol.products.find((x: any) => x.id === c.variant) || sol.products[0]);
-  const a = D.assessment(p) as any, pred = D.prediction(p) as any, nrc = nrcText(sol), gap = missingFor(p, shown);
+  const nrc = nrcText(sol), gap = missingFor(p, shown);
   // Versions (thickness, weight, size): chips, or a list when there are many.
   const versions = sol.products.length < 2 ? null : sol.products.length > 8
     ? <SelectInput id="sol-version" label="Version" changeAction="solVariant" value={shown.id} options={sol.products.map((x: any) => ({ value: x.id, label: S.variantLabel(sol, x) }))} />
@@ -130,10 +131,10 @@ function ProductPage({ ctx, sol }: { ctx: Ctx; sol: any }) {
       </div>
       {gap.length ? null : <MountingPicker p={p} product={shown} active={active} picked={picked} richer={sol.products.filter((x: any) => x.id !== shown.id && CAT.getAcousticConfigurations(x.id).length > cfgsShown.length).map((x: any) => S.variantLabel(sol, x))} />}
       {active ? <>
-        <div className="grid split"><AmountCard p={p} sel={active} pred={pred} a={a} /><ProductDetails sel={active} refBand={DEMO.REFERENCE_BAND} /></div>
+        <ProductDetails sel={active} refBand={DEMO.REFERENCE_BAND} />
         <div className="sol-actions">
           <Btn action="removeItem" value={active.id} variant="ghost" icon="trash">Remove from my selection</Btn>
-          <Btn action="solHome" icon="check">Done: choose another product</Btn>
+          <Btn action="closeDetails" icon="check">Done</Btn>
         </div>
       </> : (
         <div className="sol-add">
@@ -355,8 +356,54 @@ function BetterNote({ p, sel }: { p: Project; sel: any }) {
   );
 }
 
-/* ---------- the treatment plan: every item on its own, then combined ---------- */
-function PlanCard({ p, plan, pred, a, sel }: { p: Project; plan: any; pred: any; a: any; sel: any }) {
+/* ---------- beside the room: the result, and what to install ---------- */
+const bump = (id: string, areaM2: number, by: number) => ({ 'data-action': 'setArea', 'data-item': id, 'data-value': String(Math.max(0, Math.round((areaM2 + by) * 10) / 10)) });
+function PlanSide({ p, plan, pred, a, sel, note }: { p: Project; plan: any; pred: any; a: any; sel: any; note: string | null }) {
+  const items: any[] = plan.items, v = pred && pred.verdict, t = a.target;
+  return (
+    <Card title="Average RT60" cls="card-plan" id="treat-summary" right={<Btn action="chooseTreatment" size="sm" variant={items.length ? 'secondary' : 'primary'} icon={items.length ? 'refresh' : 'plus'}>{items.length ? 'Change treatment' : 'Choose treatment'}</Btn>}>
+      <div className="ts-rt">
+        {pred ? <><span className="ts-was">{fmt.s(pred.measured)}</span><Icon name="arrowR" size={18} sw={2} /><b className="ts-now plan-pred" data-watch="plan-pred">{fmt.s(pred.predicted)}</b></> : <b className="ts-now">{fmt.s(a.rt)}</b>}
+      </div>
+      <div className="ts-goal"><span>{`Target ${t.preferred != null ? `${fmt.s(t.preferred)} (${TGT.rangeText(t)})` : `up to ${fmt.s(t.max)}`}`}</span>
+        {!pred ? <Pill tone="neutral" text={items.length ? 'Not complete' : 'No treatment yet'} /> : v && pred.predictedStatus === 'within' && !v.confirmed ? <Pill tone="warn" text="Not confirmed yet" icon="alert" /> : <ResultPill st={pred.predictedStatus} near={!!(v && v.near)} />}</div>
+      {pred || !items.length || D.overfill(p) ? null : <Note tone="info">{D.planProblem(p) || 'Choose a tested configuration for each product to see the combined result.'}</Note>}
+      {items.length ? <>
+        <h3 className="ts-h">What to install</h3>
+        <ul className="plan-list ts-list">
+          {items.map(it => (
+            <li key={it.id}>
+              <span className="ts-row">
+                <span className="sol-mini" aria-hidden="true">{solOf(it) ? <SolutionArt kind={solOf(it).kind} mm={it.product.thickness.mm} variant="mini" /> : null}</span>
+                <span className="plan-what"><b>{it.product.name}</b><span className="small muted">{[`On ${whereWords(it.placement)}`, solOf(it) && solOf(it).products.length > 1 ? SOL().variantLabel(solOf(it), it.product, { type: false }) : null, it.complete ? null : 'choose how it is mounted'].filter(Boolean).join(' · ')}</span></span>
+                <button type="button" className="iconbtn" data-action="removeItem" data-value={it.id} aria-label={`Remove ${it.product.name} from the plan`}><Icon name="x" size={16} sw={2} /></button>
+              </span>
+              <span className="ts-row">
+                {it.mode === 'units' ? <QtyStepper q={it.quantity} max={ui.MAX_PANELS} sel={it} keyName="side" /> : (
+                  <span className="stepper ts-area" role="group" aria-label={`Area of ${it.product.name}`}>
+                    <button type="button" {...bump(it.id, it.areaM2, -1)} disabled={!(it.areaM2 > 0)} aria-label="One square metre less"><Icon name="minus" size={16} sw={2.2} /></button>
+                    <span className="ts-m2">{fmt.m2(it.areaM2)}</span>
+                    <button type="button" {...bump(it.id, it.areaM2, 1)} aria-label="One square metre more"><Icon name="plus" size={16} sw={2.2} /></button>
+                  </span>
+                )}
+                <Btn action="editItem" value={it.id} variant="ghost" size="sm">Mounting and size</Btn>
+              </span>
+            </li>
+          ))}
+        </ul>
+        <div className="ts-total"><span className="muted">In total</span><b>{piecesText(plan.complete)}</b></div>
+        <BetterNote p={p} sel={sel} />
+        <CoverageWarning cov={D.coverage(p)} />
+      </> : <>
+        <p className="small muted">{a.status === 'above' ? 'Choose a treatment and it appears in the room, ready to move.' : 'Treatment is optional for this room.'}</p>
+        {note ? <More summary="Show the calculation"><p className="small muted">{note}</p></More> : null}
+      </>}
+    </Card>
+  );
+}
+
+/* ---------- the treatment plan as a table: every item on its own, then combined ---------- */
+function PlanTable({ p, plan, pred, sel, note }: { p: Project; plan: any; pred: any; sel: any; note: string | null }) {
   // α and added absorption are shown at the reference band (product data, one band); every predicted RT60 is the average.
   const f = DEMO.REFERENCE_BAND, h = pred ? pred.headline : null, items: any[] = plan.items, SHORT = D.policy(p).short;
   const r = (id: string) => pred && pred.items.find((i: any) => i.id === id);
@@ -364,33 +411,9 @@ function PlanCard({ p, plan, pred, a, sel }: { p: Project; plan: any; pred: any;
   const eff = h && plan.areaM2 > 0 ? h.addedA / plan.areaM2 : null;
   const counted = plan.complete.length === n ? `All ${n} product${plural}` : `${plan.complete.length} of ${n} products (the rest need a configuration)`;
   return (
-    <Card icon="list" title="Your selection" sub={`${n} product${plural}. The app chooses how each is mounted and how much is needed; open one to change it.`} cls="card-plan" id="treat-summary"
-      right={<Btn action="addProduct" size="sm" icon="plus">Add a product</Btn>}>
-      {pred ? (
-        <div className="plan-total">
-          <span>{n > 1 ? 'All products together' : 'With this product'}</span>
-          {/* No panels in the plan: said in words, not as a result that does not change. */}
-          <span className="plan-rt">{plan.areaM2 > 0 ? <><span className="small muted">Average RT60</span>{` ${fmt.s(pred.measured)} `}<Icon name="arrowR" size={15} sw={2} />{' '}<b className="plan-pred" data-watch="plan-pred">{fmt.s(pred.predicted)}</b></>
-            : <span className="plan-none">{a.status === 'within' && items.every(it => it.amountBy === 'app') ? `None needed, so the room stays at ${fmt.s(pred.measured)}` : `No amount chosen, so the room stays at ${fmt.s(pred.measured)}`}</span>}{pred.verdict && pred.predictedStatus === 'within' && !pred.verdict.confirmed ? <Pill tone="warn" text="Not confirmed yet" icon="alert" /> : <ResultPill st={pred.predictedStatus || acoustics.classify(pred.predicted, a.target)} near={!!(pred.verdict && pred.verdict.near)} />}</span>
-        </div>
-      ) : D.overfill(p) ? null : <Note tone="info">{D.planProblem(p) || 'Choose a tested configuration for each product to see the combined result.'}</Note>}
-      <BetterNote p={p} sel={sel} />
-      {/* Each product in one line: what, how mounted, how much, where. */}
-      <ul className="plan-list">
-        {items.map(it => (
-          <li className={it.id === sel.id ? 'is-active' : undefined} key={it.id}>
-            <span className="sol-mini" aria-hidden="true">{solOf(it) ? <SolutionArt kind={solOf(it).kind} mm={it.product.thickness.mm} variant="mini" /> : null}</span>
-            <span className="plan-what"><b>{it.product.name}</b><span className="small muted">{[solOf(it) && solOf(it).products.length > 1 ? SOL().variantLabel(solOf(it), it.product, { type: false }) : null, it.complete ? amountWords(p, it) : 'Choose how it is mounted'].filter(Boolean).join(' · ')}</span></span>
-            <span className="plan-act">
-              <Btn action="editItem" value={it.id} variant="ghost" size="sm" pressed={it.id === sel.id}>Edit</Btn>
-              <button type="button" className="iconbtn" data-action="removeItem" data-value={it.id} aria-label={`Remove ${it.product.name} from the plan`}><Icon name="x" size={16} sw={2} /></button>
-            </span>
-          </li>
-        ))}
-      </ul>
-      <CoverageWarning cov={D.coverage(p)} />
-      <div className="sol-results"><Btn action="continue" variant="primary" iconAfter="arrowR">See predicted result</Btn><span className="small muted">Shows the average RT60 after treatment, against the target.</span></div>
+    <Card cls="card-calc">
       <More summary="Show the calculation">
+      {note ? <p className="small">{note}</p> : null}
       {pred ? <p className="small">{`${ui.planText(plan.complete)} adds ${fmt.m2(h.addedA)} of absorption at ${fmt.hz(h.f)}, and absorption in every band.`}</p> : null}
       <TableWrap>
         <table className="tbl pl-tbl">
@@ -663,11 +686,10 @@ function AmountCard({ p, sel, pred, a }: { p: Project; sel: any; pred: any; a: a
       : amt.capped ? `The room needs more than fits ${whereText(sel.placement)}, so the app suggests covering all the free space there.`
         : amt.needed && !goal ? 'Even a lot of this product does not reach the target here, so the app suggests covering all the free space.' : null;
   return (
-    <Card title={title} sub={sub} cls="card-amount">
+    <Card title={title} sub={`${sel.product.name}. ${sub}`} cls="card-amount" right={<Btn action="closeDetails" size="sm" icon="chevL">Back to the whole plan</Btn>}>
       <div className="auto-amount">
-        <PlanRoom p={p} sel={sel} cov={cov} />
         <AmountSlider p={p} sel={sel} keyName="edit" />
-        <div className="auto-use">{auto ? <Pill tone="neutral" text="Set by the app" icon="seal" /> : <><Pill tone="neutral" text="Set by you" /><Btn action="useAutoAmount" value={sel.id} size="sm" cls="btn-wrap">Go back to the app's amount</Btn></>}</div>
+        <div className="auto-use">{auto ? <Pill tone="neutral" text="Set by the app" icon="seal" /> : <><Pill tone="neutral" text={(p.treatment.items[sel.index] as any).split ? 'Shared between your products' : 'Set by you'} /><Btn action="useAutoAmount" value={sel.id} size="sm" cls="btn-wrap">Go back to the app's amount</Btn></>}</div>
         {amountNote ? <p className="small muted">{amountNote}</p> : null}
         {pred ? <div className="auto-result"><span className="small muted">Average RT60</span><span className="auto-rt">{fmt.s(pred.measured)}<Icon name="arrowR" size={16} sw={2} /><b className="plan-pred" data-watch="amount-pred">{fmt.s(pred.predicted)}</b></span><ResultPill st={st} near={!!(v && v.near)} /></div>
           : <Note tone="info">{D.planProblem(p) || 'The result appears once the plan is complete.'}</Note>}
@@ -699,37 +721,32 @@ function AmountCard({ p, sel, pred, a }: { p: Project; sel: any; pred: any; a: a
   );
 }
 
+/* The pop-up opens by itself on coming to the step with nothing chosen yet (not behind another panel or the tour). */
+function usePopUp(show: boolean) {
+  const here = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (show && here.current && here.current.closest('#app') && !S.state.ui.sheet && !S.state.ui.tour) S.ui({ sheet: { kind: 'treat' } });
+  }, []);
+  return here;
+}
+
 export function TreatmentScreen({ ctx }: { ctx: Ctx }) {
   const p = ctx.project, g = D.geometry(p), a = D.assessment(p) as any;
+  const here = usePopUp(!!a && !!g && a.available && !p.treatment.items.length);
   if (!a || !g) return <Note tone="warn">Treatment needs a room, a target and a valid measurement.</Note>;
   if (!a.available) return <Note tone="warn" icon="alert"><b>Treatment needs the room's average RT60, which this measurement does not have.</b>{` ${a.reason || ''} Measure again in Acoustic Measurement.`}</Note>;
   const plan = D.treatmentPlan(p) as any, sel = D.treatmentSelection(p) as any, pred = D.prediction(p) as any;
-  // Sabine's equivalent absorption for the average RT60: what reaching the target needs, and what the plan adds.
+  // Sabine's equivalent absorption for the average RT60: what reaching the target needs, and what the plan adds (shown in the calculation).
   const need = D.absorptionGap(p) || 0;
-  const added = pred ? acoustics.absorptionFromRT(g.V, pred.predicted) - acoustics.absorptionFromRT(g.V, pred.measured) : 0, share = need > 0 ? added / need : 0;
+  const added = pred ? acoustics.absorptionFromRT(g.V, pred.predicted) - acoustics.absorptionFromRT(g.V, pred.measured) : 0;
+  const note = a.status === 'above' && need > 0.05 ? `Simplified Sabine estimate from the average RT60: about ${need.toFixed(1)} m² more absorption brings it from ${fmt.s(a.rt)} to ${fmt.s(TGT.aim(a.target))}${pred ? `; the plan adds the equivalent of ${added.toFixed(1)} m²` : ''}. The app works the plan out in each band and compares the average of them with the target.` : null;
   const c = ctx.state.ui.catalog, sol = c.view === 'product' && c.group ? SOL().get(c.group) : null;
   const first = sol ? chosenIn(p, sol) : [], edited = first.find((it: any) => it.id === p.treatment.active) || first[0], open = !!edited && edited.complete;
   const removed = ctx.state.ui.removed as { no: number; name: string } | null | undefined;
   return (
     <>
       <SizeChangeNote p={p} />
-      {/* The room's average against the target's aim. */}
-      {a.status === 'above' && need > 0.05 ? (
-        <Card icon="gauge" title="The goal" sub="Average RT60 of the room" cls="card-need">
-          <div className="need">
-            <div className="need-v"><span className="stat-v">{TGT.aim(a.target).toFixed(2)}<small>s</small></span><span className="small muted">{`${a.target.preferred != null ? `the preferred RT60 (range ${TGT.rangeText(a.target)})` : `the ${fmt.s(a.target.max)} limit`}, from ${fmt.s(a.rt)} now`}</span></div>
-            <div>
-              <div className={share >= 1 && !(pred && pred.predictedStatus === 'above') ? 'meter good' : 'meter'}><i style={{ width: `${Math.min(1, Math.max(0, share)) * 100}%` }} /></div>
-              <div className="need-cap">{pred
-                ? pred.predictedStatus === 'below'
-                  ? <span>{`${plan.complete.length > 1 ? 'These products take' : 'This product takes'} the average to ${fmt.s(pred.predicted)}, below the target range. Use less of it.`}</span>
-                  : <><span>{plan.complete.length > 1 ? 'These products get the room' : 'This product gets the room'}</span><span>{`${fmt.pct(Math.min(1, share))} of the way`}</span></>
-                : <span>{plan.items.length ? D.planProblem(p) || 'Complete the plan to see how far it gets.' : 'Choose a product: the app works out how it is mounted and how much is needed.'}</span>}</div>
-            </div>
-          </div>
-          <More summary="Show the calculation"><p className="small muted">{`Simplified Sabine estimate from the average RT60: about ${need.toFixed(1)} m² more absorption brings it from ${fmt.s(a.rt)} to ${fmt.s(TGT.aim(a.target))}${pred ? `; the plan adds the equivalent of ${added.toFixed(1)} m²` : ''}. The app works the plan out in each band and compares the average of them with the target.`}</p></More>
-        </Card>
-      ) : a.status === 'above'
+      {a.status === 'above' && need > 0.05 ? null : a.status === 'above'
         // The average is over the limit by next to nothing: there is no amount of absorption to show a goal for.
         ? <Note tone="warn">The average is just over the target. A small amount of treatment brings it inside.</Note>
         : a.verdict.open && !a.sizeChange
@@ -739,10 +756,15 @@ export function TreatmentScreen({ ctx }: { ctx: Ctx }) {
           : a.verdict.near ? <Note tone="good">{`The room is acceptable: its average is ${fmt.s(a.rt)}, ${EVAL.nearText(a.target)}. Treatment is optional: continue without it, or choose a product to bring it closer to ${fmt.s(a.target.preferred as number)}.`}</Note>
           : <Note tone="good">The room already meets the target. Treatment is optional: continue without it, or choose a product to explore.</Note>}
       {removed ? <div className="undo-bar" role="status"><Icon name="trash" size={15} sw={1.9} /><span>{`Removed #${removed.no} ${removed.name} from the plan.`}</span><Btn action="undoRemove" size="sm">Undo</Btn></div> : null}
-      {plan.items.length ? <PlanCard p={p} plan={plan} pred={pred} a={a} sel={sel} /> : null}
-      {/* One 3D room at a time: here while products are looked through, beside the amount once one of the plan is open. */}
-      {open ? null : <Card icon="room" title="The room in 3D" sub="The room from Room Setup with all that is on its walls, and your products in it. Tap a wall or the ceiling to see what is on it."><PlanRoom p={p} sel={null} cov={null} /></Card>}
-      <Explorer ctx={ctx} />
+      {/* The room with the treatment in it, large; beside it the plan, or the amount of the product that is open. */}
+      <div className="treat-grid" id="treat-room" ref={here}>
+        <Card cls="card-room"><PlanRoom p={p} sel={open ? edited : null} cov={open ? D.coverage(p, edited.placement)[0] : null} /></Card>
+        {open ? <AmountCard p={p} sel={edited} pred={pred} a={a} /> : <PlanSide p={p} plan={plan} pred={pred} a={a} sel={sel} note={note} />}
+      </div>
+      {c.view === 'product' || c.view === 'category' || c.browsing ? <Explorer ctx={ctx} /> : (
+        <div className="ts-more"><Btn action="browseAll" variant="ghost" icon="search">See every product with its test data</Btn></div>
+      )}
+      {plan.items.length ? <PlanTable p={p} plan={plan} pred={pred} sel={sel} note={note} /> : null}
     </>
   );
 }

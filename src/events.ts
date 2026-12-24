@@ -22,7 +22,7 @@ const replan = () => { const m = (W.get('treatment') as unknown as { model?: { a
 const setItem = (id: string | undefined, patch: Record<string, unknown>) => {
   const path = itemPath(id), raw = S.state.project!.treatment.items.find(x => x.id === id);
   if (!path || !raw) return;
-  S.set(path, Object.assign({}, raw, patch));
+  S.set(path, Object.assign({}, raw, { split: undefined }, patch)); // split: an amount shared out by the treatment pop-up (src/ui/choose.ts)
   replan();
 };
 const setQuantity = (id: string | undefined, q: number) => setItem(id, { quantity: clamp(q, 0, ui.MAX_PANELS), amountBy: 'user' });
@@ -127,6 +127,9 @@ export function wireEvents(app: HTMLElement, render: () => void) {
       const was = ui.bad[el.id];
       if (numeric && el.id && raw && num(raw) == null) ui.bad[el.id] = el.value; else delete ui.bad[el.id];
       S.set(el.dataset.bind, readValue(el));
+      // An amount typed for a treatment product is the user's, like one set with its buttons (setItem).
+      const typed = /^treatment\.items\.(\d+)\.(?:quantity|areaM2)$/.exec(el.dataset.bind);
+      if (typed) S.update(pp => { const it = pp.treatment.items[Number(typed[1])] as unknown as Record<string, unknown>; if (it) { it.amountBy = 'user'; it.split = undefined; } });
       if (was !== ui.bad[el.id]) render();
     } else if (el.dataset.uibind) S.uiSet(el.dataset.uibind, el.value); // screen state such as a search box
   });

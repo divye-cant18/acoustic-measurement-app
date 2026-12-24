@@ -185,7 +185,7 @@ export const roomMoves = (): Moves3D => ({
 export const planMoves = (now: () => Laid): Moves3D => {
   const taken = (key: string) => (S.state.project && movedByHand(S.state.project) ? now().pieces.filter(q => !q.ghost && q.key === key).map(rect) : []);
   return {
-    hint: `Drag ${now().pieces.some(q => !q.ghost) ? 'panels, doors' : 'doors, windows'} or equipment to move them${touch() ? '' : TURN}`,
+    hint: `Drag panels, doors or equipment to move them${touch() ? '' : TURN}`,
     can: h => h.what !== 'piece' || now().keysOf(h.item).length > 0,
     to: (h, key, u, z) => (h.what === 'piece' ? pieceTo(now(), h, key, u, z) : ownTo(h, key, u, z, taken)),
     drop: (h, at) => { if (h.what === 'piece') dropPiece(now(), h, at); else dropOwn(h, at, taken); },

@@ -1538,6 +1538,74 @@ details.tech[open]>summary svg{transform:rotate(90deg)}
 .sheet.sheet-video{width:min(880px,100%)}
 /* Voice Room Setup (src/shell/VoicePanel.tsx): a pop-up card in the middle of the page */
 .sheet.sheet-pop{top:50%;left:50%;right:auto;bottom:auto;transform:translate(-50%,-50%);width:min(640px,calc(100% - 32px));max-height:min(88vh,820px);border:1px solid var(--line);border-radius:18px;animation:fade .2s}
+/* Choosing the treatment (src/ui/TreatmentDialog.tsx): a wide pop-up, its result always in view along the bottom. */
+.sheet.sheet-treat{width:min(1120px,calc(100% - 40px));height:min(90vh,860px);max-height:none}
+.sheet-treat .sheet-b{padding-bottom:22px;gap:16px}
+.td-title{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.td-title h2{font-size:20px}
+.td-tabs,.td-ready{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0;padding:0;list-style:none}
+.td-tab{display:flex;align-items:center;gap:13px;text-align:left;padding:14px 16px;border-radius:14px;background:var(--raised);box-shadow:inset 0 0 0 1px var(--line);transition:box-shadow var(--t-fast) var(--ease)}
+.td-tab:hover{box-shadow:inset 0 0 0 1px var(--faint)}
+.td-tab.is-on{box-shadow:inset 0 0 0 2px var(--brand)}
+.td-tab>span:last-child{display:flex;flex-direction:column;gap:1px;min-width:0;color:var(--ink)}
+.td-tab b,.td-choice b,.td-card b{font-weight:600}
+.td-tab-i{width:42px;height:42px;border-radius:11px;display:grid;place-items:center;flex:none;background:var(--well);color:var(--ink-2)}
+.td-tab.is-on .td-tab-i{background:var(--action);color:var(--on-action)}
+.td-ready li{display:flex}
+.td-choice{flex:1;display:flex;flex-direction:column;gap:6px;text-align:left;padding:13px 16px;border-radius:14px;background:var(--raised);box-shadow:inset 0 0 0 1px var(--line);color:var(--ink)}
+.td-choice:hover{box-shadow:inset 0 0 0 1px var(--faint)}
+.td-choice.is-on{box-shadow:inset 0 0 0 2px var(--ink)}
+.td-choice-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13.5px}
+.td-choice-h>.i:last-child{margin-left:auto}
+.td-choice-v{font:600 25px/1.1 var(--font-num);display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.td-choice-v small{font:400 13px var(--font);color:var(--muted)}
+.td-short{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--warn-ink)}
+.td-rec{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;color:var(--brand-ink)}
+.td-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.td-group{font-size:13px;font-weight:600;color:var(--muted);margin:0 0 8px}
+.td-list{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.td-list.is-three{grid-template-columns:repeat(auto-fill,minmax(290px,1fr))}
+.td-card{display:flex;flex-direction:column;gap:11px;padding:13px;border-radius:14px;background:var(--raised);box-shadow:inset 0 0 0 1px var(--line);color:var(--ink)}
+.td-card.is-on{box-shadow:inset 0 0 0 2px var(--ink)}
+.td-card-h{display:flex;gap:12px;align-items:flex-start}
+.td-card-t{display:flex;flex-direction:column;gap:2px;min-width:0;font-size:14px;line-height:1.35}
+.td-select{min-height:36px;padding-top:6px;padding-bottom:6px;font-size:13px;width:100%}
+.td-card-f{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:auto}
+.td-card-f .td-out{margin-left:auto}
+.td-card-f .stepper .qty-in{width:54px}
+.td-amount{display:inline-flex;align-items:center;gap:6px}
+.td-wait{padding:26px 0;text-align:center}
+.td-foot{flex:none;display:flex;align-items:center;flex-wrap:wrap;gap:10px 28px;padding:14px 22px calc(14px + env(safe-area-inset-bottom,0px));background:#231E1F;color:#fff;border-radius:0 0 17px 17px}
+.td-stat{display:flex;flex-direction:column;gap:2px}
+.td-stat>span{font-size:12px;color:rgba(255,255,255,.66)}
+.td-stat>b{font:600 19px/1.15 var(--font-num)}
+.td-foot .pill{background:rgba(255,255,255,.14);color:#fff}
+.td-apply{margin-left:auto}
+@media (max-width:860px){
+  .td-tabs,.td-ready,.td-two{grid-template-columns:minmax(0,1fr);gap:8px}
+  .td-tab{padding:10px 12px}
+  .td-foot{gap:8px 18px;padding-left:16px;padding-right:16px}
+  .td-stat>b{font-size:16px}
+  .td-apply{width:100%;margin-left:0;justify-content:center}
+}
+
+/* The Treatment step: the room large, the plan beside it. */
+.is-treatment .content-inner{max-width:1520px}
+.treat-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,380px);gap:18px;align-items:start;scroll-margin-top:12px}
+.treat-grid>*{min-width:0}
+.treat-grid .viewer{height:clamp(400px,calc(100vh - 425px),820px)}
+.ts-rt{display:flex;align-items:center;gap:12px;font-family:var(--font-num)}
+.ts-was{font-size:19px;color:var(--muted)}
+.ts-now{font-size:34px;line-height:1.05;font-weight:600}
+.ts-goal{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13.5px;color:var(--ink-2)}
+.ts-h{font-size:14.5px;font-weight:600;margin:4px 0 0}
+.plan-list.ts-list li{flex-direction:column;align-items:stretch;gap:9px;padding:12px 0}
+.ts-row{display:flex;align-items:center;gap:10px}
+.ts-row>.btn{margin-left:auto}
+.ts-m2{min-width:76px;height:40px;display:grid;place-items:center;font:500 14px var(--font-num);border-left:1px solid var(--line);border-right:1px solid var(--line)}
+.ts-total{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:14px}
+.ts-more{display:flex}
+@media (max-width:1180px){.treat-grid{grid-template-columns:minmax(0,1fr)}.treat-grid .viewer{height:clamp(320px,58vh,560px)}}
 .voice-say{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:3px}
 .voice-acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .voice-final{padding-top:4px}

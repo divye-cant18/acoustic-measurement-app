@@ -89,7 +89,7 @@
          Screen state only (ui.catalog): which view (home, a category, a product), which category and product, the
          version looked at and the search words. The selection itself is the plan (project data), so nothing chosen is
          lost while moving between them. */
-      solHome: ctx => { catalogUi(ctx, { view: 'home', query: '' }); reveal('#solutions'); },
+      solHome: ctx => { catalogUi(ctx, { view: 'home', query: '', browsing: true }); reveal('#solutions'); },
       solCategory: (ctx, id) => { catalogUi(ctx, { view: 'category', cat: id, query: '' }); reveal('#solutions'); },
       // A product: the item of the plan that has it becomes the one edited; otherwise its versions are only looked at.
       solOpen: (ctx, key) => {
@@ -117,17 +117,22 @@
       pickProduct: (ctx, id) => choose(ctx, id, !!ctx.state.ui.catalog.adding),
       // The better product the app found for this room (AM.derive.betterProduct), in place of the one in the plan: "id|where".
       useBetter: (ctx, v) => { const [id, where] = String(v).split('|'); choose(ctx, id, false, null, where); },
-      // "Add a product": back to the categories.
-      addProduct: ctx => { catalogUi(ctx, { view: 'home', query: '' }); reveal('#solutions'); },
+      // The pop-up where the treatment is chosen (src/ui/TreatmentDialog.tsx); it opens by itself while nothing is.
+      chooseTreatment: () => S.ui({ sheet: { kind: 'treat' } }),
+      // Every product with its drawings and test data, below the room; and back to the room alone.
+      browseAll: ctx => { catalogUi(ctx, { view: 'home', query: '', browsing: true }); reveal('#solutions'); },
+      closeDetails: ctx => { catalogUi(ctx, { view: 'home', query: '', browsing: false }); reveal('#treat-room'); },
       // Edit an item of the selection: its product page.
       editItem: (ctx, id) => {
         S.update(pp => { pp.treatment.active = id; });
         const it = itemOf(id), sol = it && AM.services.solutions.ofProduct(it.product.id);
         if (sol) catalogUi(ctx, { view: 'product', cat: sol.category, group: sol.key, variant: null });
-        reveal('#solutions');
+        reveal('#treat-room');
       },
       removeItem: (ctx, id) => {
-        const t = ctx.project.treatment, index = t.items.findIndex(x => x.id === id), items = t.items.filter(x => x.id !== id);
+        const t = ctx.project.treatment, index = t.items.findIndex(x => x.id === id), left = t.items.filter(x => x.id !== id);
+        // One product left whose amount was shared with the removed one: the app's amount again, for it alone.
+        const items = left.length === 1 && left[0].split ? [Object.assign({}, left[0], { amountBy: 'app', split: undefined })] : left;
         const gone = AM.derive.treatmentItems(ctx.project).find(x => x.id === id);
         ctx.state.ui.removed = index < 0 ? null : { item: JSON.parse(JSON.stringify(t.items[index])), index, active: t.active, no: index + 1, name: gone ? gone.product.name : 'product' };
         S.set('treatment', { items, active: t.active === id ? (items.length ? items[items.length - 1].id : null) : t.active });

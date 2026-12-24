@@ -12,6 +12,7 @@ import { TargetWorkings } from '../screens/Target';
 import { TourLayer } from './Tour';
 import { VoicePanel } from './VoicePanel';
 import { AppSwitch } from './AppSwitch';
+import { TreatmentDialog } from '../ui/TreatmentDialog';
 
 /* ---------- workflow rail ---------- */
 const STATE_LABEL: Record<string, string> = { current: 'Current', completed: 'Completed', available: 'Upcoming', locked: 'Locked' };
@@ -264,6 +265,9 @@ function Sheet() {
     badge = <span className="tag tag-guide"><Icon name="mic" size={12} sw={2.2} />Voice</span>;
     cls = 'sheet-pop';
     body = <VoicePanel />;
+  } else if (sh.kind === 'treat') {
+    // Choosing the treatment: a wide pop-up with its own head, body and foot.
+    return p ? <><div className="sheet-scrim" data-action="closeSheet" /><TreatmentDialog p={p} key={p.id} /></> : null;
   }
   return (
     <>
