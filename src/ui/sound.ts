@@ -60,6 +60,8 @@ function onOutline(q: Piece3D, x: number, z: number) {
 }
 // A surface's description without its size, and nothing at all while its finish is not chosen.
 const named = (t: string) => { const s = t.replace(/ on [\d.]+ % of it$/, '').replace(/ · [\d.]+ m$/, ''); return s === typeLabel('wall', '') ? '' : s; };
+// Acoustic treatment that was in the room already (Room Setup): the surface's own type, or what covers part of it.
+const fitted = (kind: 'wall' | 'ceiling', id: string | undefined): string | null => { const t = id ? SURF.typeOf(kind, id) : null; return SURF.fittedTreatment(t) ? t.name : null; };
 /* The point's surface in words, and what covers it. before, after: the ends of the sound's path to and from it, since a cloud
    hangs in that path rather than on the ceiling itself. null: an open passage, where nothing is bounced back. */
 function whatIsAt(p: Project, snap: Snapshot, pieces: Piece3D[], h: Hit, ends: Hit[] | { x: number; y: number; z: number }[]): { on: string; by: string | null } | null {
@@ -71,16 +73,16 @@ function whatIsAt(p: Project, snap: Snapshot, pieces: Piece3D[], h: Hit, ends: H
       if (e.y >= y) return false; // it comes from above the cloud
       const t = (y - e.y) / (h.y - e.y); return onOutline(q, e.x + (h.x - e.x) * t - snap.L / 2 - q.x!, e.z + (h.z - e.z) * t - snap.W / 2 - q.z!);
     }));
-    const m = snap.patches.find(q => q.key === 'ceiling' && Math.abs(cx - q.x) <= q.w / 2 && Math.abs(cz - q.z) <= q.h / 2), hit = cloud || flat;
-    return { on: named(m ? m.info : snap.ceiling.info), by: hit ? nameOf(hit) : null };
+    const m = snap.patches.filter(q => q.key === 'ceiling' && Math.abs(cx - q.x) <= q.w / 2 && Math.abs(cz - q.z) <= q.h / 2).pop(), hit = cloud || flat; // a covering lies over the ceiling's sections: the last
+    return { on: named(m ? m.info : snap.ceiling.info), by: hit ? nameOf(hit) : fitted('ceiling', m ? m.type : snap.ceiling.type) };
   }
   const w = snap.walls.find(q => q.key === h.key)!, len = h.key === 'wall1' || h.key === 'wall3' ? snap.L : snap.W, { u, z } = RF().onWall(snap, h), f = u / len;
   const piece = real.find(q => q.key === h.key && u >= q.u0! && u <= q.u1! && z >= q.z0! && z <= q.z1!);
   const op = w.ops.find(q => f >= q.f0 && f <= q.f1 && z >= q.z0 && z <= q.z1), cover = w.things.find(q => q.what === 'cover' && f >= q.f0 && f <= q.f1 && z <= q.z1);
-  const part = w.parts.find(q => f >= q.f0 && f <= q.f1), type = part ? SURF.typeOf('wall', part.type) : null;
+  const part = w.parts.find(q => f >= q.f0 && f <= q.f1);
   if (op && op.kind === 'opening' && !cover) return null;
   const on = cover ? cover.info : op ? (op.kind === 'window' ? 'the window' : 'the door') : part ? part.info : typeLabel('wall', typeIdOf(p.room, h.key, 'wall'));
-  return { on: named(on), by: piece ? nameOf(piece) : !op && !cover && type && SURF.fittedTreatment(type) ? type.name : null };
+  return { on: named(on), by: piece ? nameOf(piece) : cover ? fitted('wall', cover.type) : op ? null : fitted('wall', part && part.type) };
 }
 // Where a point is, as somebody would measure it in the room.
 function whereIs(p: Project, snap: Snapshot, h: Hit): string {

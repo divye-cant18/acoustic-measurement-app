@@ -108,6 +108,22 @@
     hang(pt.x - w / 2); await sleep(300); const over = count(); hang(Math.min(6 - w - 0.05, pt.x + 0.4)); await sleep(300); const beside = count();
     check('A panel hung over a point covers it; hung 0.4 m beside it, it does not', /: 6, 1 covered/.test(over) && /: 6, none covered/.test(beside), `${over.slice(0, 48)} | ${beside.slice(0, 50)}`);
     check('Speakers, points and moves change no result and put nothing up for review', D2.prediction(S.state.project).predicted === base && D2.assessment(S.state.project).rt === rt && S.state.project.review.length === flags, `${base} s`);
+    // Treatment the room had already, as described in Room Setup: the wall, part of it, a covering over it, the ceiling.
+    const SF = AM.services.surfaces, was = JSON.parse(json(S.state.project.room.surfaces)), had = [];
+    S.update(q => { q.treatment.items = []; });
+    for (const [name, set, n] of [
+      ['a wall of acoustic panels', f => { f.wall1.type = 'acoustic-panels'; }, 1],
+      ['felt panels along part of a wall', f => { f.wall1.sections = [{ id: 'x', type: 'felt-panels', material: '', widthM: 5, at: 0.5 }]; }, 1],
+      ['acoustic panels over half a wall', f => { f.wall1.cover = { type: 'acoustic-panels', material: '', pct: 50 }; }, 1],
+      ['an acoustic ceiling', f => { f.ceiling.type = 'acoustic-ceiling'; }, 1],
+      ['an acoustic ceiling over most of it', f => { f.ceiling.cover = { type: 'acoustic-ceiling', material: '', pct: 90 }; }, 1],
+      ['a rug', f => { f.floor.cover = { type: 'carpet', material: '', pct: 90 }; }, 0],
+    ]) {
+      const f = JSON.parse(json(was)); ['wall1', 'wall2', 'wall3', 'wall4', 'floor', 'ceiling'].forEach(k => { f[k] = SF.blankSurface(); }); set(f);
+      S.update(q => { q.room.surfaces = f; }); await sleep(120); had.push([name, n ? /: 6, 1 covered/.test(count()) : /: 6, none covered/.test(count())]);
+    }
+    S.update(q => { q.room.surfaces = was; }); await sleep(120);
+    check('Acoustic treatment the room had already covers its point; a rug is not acoustic treatment', had.every(x => x[1]), had.map(x => `${x[0]}: ${x[1] ? 'right' : 'WRONG'}`).join('; '));
     S.set('room.L', 3); await sleep(300);
     check('A room made smaller afterwards: everything is kept inside it, and the points follow', /1st reflection points: 6/.test(count()), count().slice(0, 60));
 
