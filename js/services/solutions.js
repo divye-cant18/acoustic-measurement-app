@@ -20,11 +20,20 @@
                                        { nrc, grade: 'A'…'D', meaning: 'High sound absorption', how: the mounting in words, or null }.
                                        main: the configuration given, else the simplest mounting tested (direct fix; without one, the
                                        lowest NRC); best: the highest NRC of the other mountings, when higher than main's, else null
-     classText(solution)            -> "Class B" | "Class A to C" over all its tests, or null
+                                       A product the online catalogue has (js/data/catalogue.js) gives the catalogue's figures instead, with
+                                       no class, and `catalogue`: its name there; `core`: the NRC of the core, all it says of the clouds;
+                                       main.upTo: true when the NRC is what the mounting in use can reach
+     versionLabel(solution, product)-> variantLabel for the screens, with the catalogue's thickness and weight where it has the product
+     thicknessOf(solution)          -> [min, max] mm the same way
+     nrcText(solution)              -> "Tested NRC 0.35–1.00" over its versions, the same way, or null
+     classText(solution)            -> "Class B" | "Class A to C" over all its tests, or null (also when the catalogue has a version of it)
      whereText(solution)            -> "For walls", "For ceilings", "For walls and ceilings" */
 (function (AM) {
   'use strict';
   const CAT = AM.services.catalog, { isNum } = AM.util;
+  const WEB = (AM.catalogueData || {}).products || {}, web = id => WEB[id] || null;
+  // A product as the screens name it: the catalogue's own thickness, weight and finish where it has the product.
+  const asShown = p => { const w = web(p.id); return { mm: w ? w.mm : p.thickness.mm, gsm: w ? w.gsm || null : p.gsm.raw, finish: (w && w.finish) || p.finish }; };
 
   // In display order. `where` only draws the small room diagram on the card (which surface it goes on).
   const CATEGORIES = [
@@ -96,7 +105,7 @@
     const words = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
     if (!words.length) return [];
     return all().filter(s => {
-      const text = [s.name, s.range, ...s.finishes, ...s.products.map(p => `${p.thickness.raw || ''} mm ${p.gsm.raw || ''} gsm`)].join(' ').toLowerCase();
+      const text = [s.name, s.range, ...s.finishes, ...s.products.map(p => `${p.thickness.raw || ''} mm ${p.gsm.raw || ''} gsm ${asShown(p).mm || ''} mm ${asShown(p).gsm || ''} gsm ${(web(p.id) || {}).name || ''}`)].join(' ').toLowerCase();
       return words.every(w => text.includes(w));
     });
   }
@@ -113,12 +122,23 @@
     ].filter(Boolean).join(' · ') || p.size.raw || 'Standard';
   }
 
+  function versionLabel(sol, p) {
+    if (!sol.products.some(x => web(x.id))) return variantLabel(sol, p);
+    const vary = f => new Set(sol.products.map(f)).size > 1;
+    const label = x => { const v = asShown(x); return [vary(q => asShown(q).mm) && isNum(v.mm) ? `${v.mm} mm` : null, vary(q => q.gsm.raw) && v.gsm ? `${v.gsm} GSM` : null, vary(q => q.size.raw) ? x.size.raw : null].filter(Boolean).join(' · '); };
+    // Two versions the catalogue does not tell apart keep their own weight.
+    const own = label(p), twin = sol.products.some(x => x !== p && label(x) === own);
+    return [own, twin && p.gsm.raw ? `${p.gsm.raw} GSM` : null].filter(Boolean).join(' · ') || variantLabel(sol, p);
+  }
+  function thicknessOf(s) { const t = s.products.map(p => asShown(p).mm).filter(isNum); return t.length ? [Math.min(...t), Math.max(...t)] : null; }
+
+  const finishText = s => [...new Set(s.products.map(p => asShown(p).finish).filter(Boolean))].join(' / ');
   const whereText = s => (s.surfaces.includes('Wall') && s.surfaces.includes('Ceiling') ? 'For walls and ceilings' : s.surfaces.includes('Ceiling') ? 'For ceilings' : s.surfaces.includes('Wall') ? 'For walls' : 'Where it goes is not stated in the source');
   const mm = t => (!t ? null : t[0] === t[1] ? `${t[0]} mm thick` : `${t[0]}–${t[1]} mm thick`);
   // One sentence from the solution's own data.
   function summary(s) {
     const versions = s.products.length > 1 ? `${s.products.length} versions` : null;
-    return [`${s.range} range`, s.finishes.join(' / '), mm(s.thickness), versions].filter(Boolean).join(' · ');
+    return [`${s.range} range`, finishText(s), mm(thicknessOf(s)), versions].filter(Boolean).join(' · ');
   }
 
   // A tested mounting in a few words, from the configuration's own data (null: the source states none, as for clouds).
@@ -130,16 +150,29 @@
   }
   const rated = c => ({ nrc: c.ratings.nrc, grade: (c.ratings.nrcClass || {}).grade || null, meaning: (c.ratings.nrcClass || {}).description || null, how: mountingText(c) });
   function rating(productId, configId) {
-    const cs = CAT.getAcousticConfigurations(productId).filter(c => isNum(c.ratings.nrc));
+    const cs = CAT.getAcousticConfigurations(productId).filter(c => isNum(c.ratings.nrc)), w = web(productId);
+    if (w) {
+      const inUse = cs.find(c => c.id === configId), k = (inUse && inUse.condition) || {}, say = (nrc, how, upTo) => ({ nrc, grade: null, meaning: null, how, upTo: !!upTo });
+      const reach = isNum(w.upTo) ? say(w.upTo, 'with air gap/infill', true) : null;
+      if (!isNum(w.nrc)) return { main: null, best: null, catalogue: w.name, core: w.core };
+      return reach && (k.mounting === 'Air gap' || k.backing) ? { main: reach, best: null, catalogue: w.name } : { main: say(w.nrc, w.how), best: reach, catalogue: w.name };
+    }
     if (!cs.length) return { main: null, best: null };
     const low = cs.slice().sort((a, b) => a.ratings.nrc - b.ratings.nrc), k = c => c.condition || {};
     const main = cs.find(c => c.id === configId) || low.find(c => k(c).mounting === 'Direct fix' && !k(c).backing) || low[0], top = low[low.length - 1];
     return { main: rated(main), best: top.ratings.nrc > main.ratings.nrc ? rated(top) : null };
   }
+  function nrcText(s) {
+    const all = s.products.map(p => rating(p.id)), n = all.flatMap(r => [r.main, r.best]).filter(Boolean).map(r => r.nrc), core = all.find(r => isNum(r.core));
+    if (!n.length) return core ? `Core material NRC up to ${core.core.toFixed(1)}` : null;
+    const lo = Math.min(...n), hi = Math.max(...n);
+    return `${all.some(r => r.catalogue) ? 'NRC' : 'Tested NRC'} ${lo.toFixed(2)}${hi > lo ? `–${hi.toFixed(2)}` : ''}`;
+  }
   function classText(s) {
+    if (s.products.some(p => web(p.id))) return null;
     const g = [...new Set(s.products.flatMap(p => CAT.getAcousticConfigurations(p.id).map(c => (c.ratings.nrcClass || {}).grade)).filter(Boolean))].sort();
     return !g.length ? null : g.length === 1 ? `Class ${g[0]}` : `Class ${g[0]} to ${g[g.length - 1]}`;
   }
 
-  AM.services.solutions = { CATEGORIES: CATEGORIES.map(({ match, ...c }) => c), categoryOf, all, byCategory, get, ofProduct, search, variantLabel, whereText, summary, rating, classText };
+  AM.services.solutions = { CATEGORIES: CATEGORIES.map(({ match, ...c }) => c), categoryOf, all, byCategory, get, ofProduct, search, variantLabel, versionLabel, thicknessOf, finishText, nrcText, whereText, summary, rating, classText };
 })(window.AM);

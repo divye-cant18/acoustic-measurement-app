@@ -26,7 +26,7 @@ const FlagList = ({ flags }: { flags: any[] }) => (!flags.length ? null : (
    AM.services.solutions groups the catalogue: everyday categories, and each product's versions under one name. Moving
    between the views is screen state (ui.catalog); what is chosen is the plan, so nothing is lost on the way. */
 const SOL = () => (am.services as any).solutions;
-const nrcText = (s: any) => (s.nrcMin == null ? null : s.nrcMin === s.nrcMax ? `Tested NRC ${s.nrcMin.toFixed(2)}` : `Tested NRC ${s.nrcMin.toFixed(2)}–${s.nrcMax.toFixed(2)}`);
+const nrcText = (s: any): string | null => SOL().nrcText(s);
 const solOf = (it: any) => SOL().ofProduct(it.product.id);
 const chosenIn = (p: Project, sol: any) => D.treatmentItems(p).filter((it: any) => sol.products.some((x: any) => x.id === it.product.id));
 /* The bands a version's tests leave without a value, of those this room is judged in (none: it can be predicted here):
@@ -96,11 +96,11 @@ function ProductPage({ ctx, sol }: { ctx: Ctx; sol: any }) {
   const nrc = nrcText(sol), gap = missingFor(p, shown);
   // Versions (thickness, weight, size): chips, or a list when there are many.
   const versions = sol.products.length < 2 ? null : sol.products.length > 8
-    ? <SelectInput id="sol-version" label="Version" changeAction="solVariant" value={shown.id} options={sol.products.map((x: any) => ({ value: x.id, label: S.variantLabel(sol, x) }))} />
+    ? <SelectInput id="sol-version" label="Version" changeAction="solVariant" value={shown.id} options={sol.products.map((x: any) => ({ value: x.id, label: S.versionLabel(sol, x) }))} />
     : (
       <div className="sol-versions" role="group" aria-label="Version">
         <span className="as-k">Version</span>
-        <div className="chips">{sol.products.map((x: any) => { const no = missingFor(p, x).length > 0; return <button type="button" key={x.id} className={no ? 'chip is-nodata' : 'chip'} data-action="solVariant" data-value={x.id} aria-pressed={x.id === shown.id} title={no ? 'Its test has no value in a band this room is judged on' : undefined}>{S.variantLabel(sol, x)}{no ? ' · no test data here' : ''}</button>; })}</div>
+        <div className="chips">{sol.products.map((x: any) => { const no = missingFor(p, x).length > 0; return <button type="button" key={x.id} className={no ? 'chip is-nodata' : 'chip'} data-action="solVariant" data-value={x.id} aria-pressed={x.id === shown.id} title={no ? 'Its test has no value in a band this room is judged on' : undefined}>{S.versionLabel(sol, x)}{no ? ' · no test data here' : ''}</button>; })}</div>
       </div>
     );
   // The facts row, as in a catalogue: all from the data.
@@ -108,9 +108,9 @@ function ProductPage({ ctx, sol }: { ctx: Ctx; sol: any }) {
   // A mounting picked before the product is added (screen state); used when it is added.
   const cfgsShown: any[] = CAT.getAcousticConfigurations(shown.id), picked = !active && c.config && cfgsShown.some((x: any) => x.id === c.config) ? c.config : null;
   const specs: [string, string][] = [
-    ['Finish', sol.finishes.join(' / ') || 'Not stated'],
-    ['Thickness', mmText(sol.thickness) || 'Not stated'],
-    ['Tested NRC', nrc ? nrc.replace('Tested NRC ', '') : 'Not stated'],
+    ['Finish', S.finishText(sol) || 'Not stated'],
+    ['Thickness', mmText(S.thicknessOf(sol)) || 'Not stated'],
+    ['NRC', nrc ? nrc.replace(/^(Tested )?NRC /, '') : 'Not stated'],
     ['Mounting', nOf(cfgsShown.length, 'tested way')],
   ];
   return (
@@ -118,7 +118,7 @@ function ProductPage({ ctx, sol }: { ctx: Ctx; sol: any }) {
       <div className="sol-hero">
         <figure className="sol-stage">
           <SolutionArt kind={sol.kind} mm={thick} variant="hero" />
-          <figcaption>{`Drawing for illustration${sol.products.length > 1 ? `, shown at ${S.variantLabel(sol, shown)}` : ''}. Thicker versions are drawn deeper.`}</figcaption>
+          <figcaption>{`Drawing for illustration${sol.products.length > 1 ? `, shown at ${S.versionLabel(sol, shown)}` : ''}. Thicker versions are drawn deeper.`}</figcaption>
         </figure>
         <div className="sol-hero-t">
           <span className="sol-eyebrow">{`${cat ? cat.name : 'Product'} · ${sol.range} range`}{active ? <span className="sol-chosen"><Icon name="check" size={13} sw={2.6} />In your selection</span> : null}</span>
@@ -130,7 +130,7 @@ function ProductPage({ ctx, sol }: { ctx: Ctx; sol: any }) {
           {gap.length ? <Note tone="warn">{`This version's test has no absorption value at ${fmt.hzList(gap)}, which this room is judged on, so its effect cannot be predicted here. Choose another version${sol.products.length > 1 ? '' : ' or another product'}.`}</Note> : null}
         </div>
       </div>
-      {gap.length ? null : <MountingPicker p={p} product={shown} active={active} picked={picked} richer={sol.products.filter((x: any) => x.id !== shown.id && CAT.getAcousticConfigurations(x.id).length > cfgsShown.length).map((x: any) => S.variantLabel(sol, x))} />}
+      {gap.length ? null : <MountingPicker p={p} product={shown} active={active} picked={picked} richer={sol.products.filter((x: any) => x.id !== shown.id && CAT.getAcousticConfigurations(x.id).length > cfgsShown.length).map((x: any) => S.versionLabel(sol, x))} />}
       {active ? <>
         <ProductDetails sel={active} refBand={DEMO.REFERENCE_BAND} />
         <div className="sol-actions">
@@ -320,7 +320,7 @@ function ProductDetails({ sel, refBand }: { sel: any; refBand: number }) {
       {c ? (
         <Kv rows={[
           ['NRC', c.ratings.nrc != null ? c.ratings.nrc.toFixed(2) : '—', 'is-strong'],
-          c.ratings.alphaW != null ? ['αw', `${c.ratings.alphaW.toFixed(2)}${c.ratings.nrcClass.grade ? ` · Class ${c.ratings.nrcClass.grade}` : ''}`] : null,
+          c.ratings.alphaW != null ? ['αw', `${c.ratings.alphaW.toFixed(2)}${c.ratings.nrcClass.grade && !SOL().rating(p.id).catalogue ? ` · Class ${c.ratings.nrcClass.grade}` : ''}`] : null,
           ['Certificate', c.test.certificate || 'No certificate number'],
         ]} />
       ) : null}
@@ -377,7 +377,7 @@ function PlanSide({ p, plan, pred, a, sel, note }: { p: Project; plan: any; pred
             <li key={it.id}>
               <span className="ts-row">
                 <span className="sol-mini" aria-hidden="true">{solOf(it) ? <SolutionArt kind={solOf(it).kind} mm={it.product.thickness.mm} variant="mini" /> : null}</span>
-                <span className="plan-what"><b>{it.product.name}</b><span className="small muted">{[`On ${whereWords(it.placement)}`, solOf(it) && solOf(it).products.length > 1 ? SOL().variantLabel(solOf(it), it.product, { type: false }) : null, it.complete ? null : 'choose how it is mounted'].filter(Boolean).join(' · ')}</span></span>
+                <span className="plan-what"><b>{it.product.name}</b><span className="small muted">{[`On ${whereWords(it.placement)}`, solOf(it) && solOf(it).products.length > 1 ? SOL().versionLabel(solOf(it), it.product, { type: false }) : null, it.complete ? null : 'choose how it is mounted'].filter(Boolean).join(' · ')}</span></span>
                 <button type="button" className="iconbtn" data-action="removeItem" data-value={it.id} aria-label={`Remove ${it.product.name} from the plan`}><Icon name="x" size={16} sw={2} /></button>
               </span>
               <span className="ts-row">

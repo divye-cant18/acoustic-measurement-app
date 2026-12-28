@@ -872,8 +872,8 @@ Vercel address.
   and a take with browser processing reported on (no value). Also: a double-slope room read as ISO 3382-2 reads it, the
   same room giving the same value in a noisy and a very quiet moment, gaps of one render block and of 20 ms rejected with
   their position, no false gap in a quiet 16-bit take, and a decay cut off 26 dB down given no value.
-- `tests/product-rating.html`: the class (A to D) and NRC shown when a product is chosen, for all 90 products and 152 tests of the NRC Master
-  File, and the figures the online catalogue also states (7 checks, on load).
+- `tests/product-rating.html`: what is shown of a product when it is chosen: the online catalogue's figures for the 12 products it has
+  (`js/data/catalogue.js`, by hand), the class (A to D) and NRC of the NRC Master File for the other 78 (12 checks, on load).
 - `tests/panel-prediction.html`: the RT60 predicted after treatment and the panels recommended, against rooms measured before and
   after treatment, by hand, and through the app with many products, sizes and rooms (29 checks, on load).
 - `tests/short-take.html`: rooms that ring longer than a take can record: the take is not used, the app sets 10 s, and what must not

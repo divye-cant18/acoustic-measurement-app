@@ -44,21 +44,23 @@ function Amount({ it, name, onSet }: { it: any; name: string; onSet: (n: number)
   );
 }
 
-/* Where a product belongs, its sound absorption class and its NRC, all from the NRC Master File (AM.services.solutions.rating):
-   of the mounting in use once it is added, before that of the simplest one tested, with the best one named under it. */
+/* Where a product belongs, its sound absorption class and its NRC (AM.services.solutions.rating): of the mounting in use once it
+   is added, before that of the simplest one, with the best one named under it. A product the online catalogue has shows what the
+   catalogue says of it and nothing else (it gives no class); the others show the NRC Master File. */
 const nrcSpan = ({ main, best }: any) => (!main ? 'NRC not stated' : `NRC ${main.nrc.toFixed(2)}${best ? `–${best.nrc.toFixed(2)}` : ''}`);
 function Rating({ sol, productId, configId }: { sol: any; productId: string; configId?: string }) {
-  const { main, best } = SOL().rating(productId, configId) as { main: any; best: any }, home = SOL().CATEGORIES.find((c: any) => c.id === sol.category);
-  const more = !main ? null : [main.how ? `Tested ${main.how}.` : null, best ? `Up to NRC ${best.nrc.toFixed(2)}${best.grade && best.grade !== main.grade ? ` (Class ${best.grade})` : ''} ${best.how || ''}.` : null].filter(Boolean).join(' ');
+  const { main, best, catalogue, core } = SOL().rating(productId, configId) as any, home = SOL().CATEGORIES.find((c: any) => c.id === sol.category);
+  const more = isNum(core) ? `Core material NRC up to ${core.toFixed(1)}` : !main ? null : [main.how ? catalogue ? `${main.how[0].toUpperCase()}${main.how.slice(1)}.` : `Tested ${main.how}.` : null, best ? `Up to NRC ${best.nrc.toFixed(2)}${best.grade && best.grade !== main.grade ? ` (Class ${best.grade})` : ''} ${best.how || ''}.` : null].filter(Boolean).join(' ');
   return (
     <span className="td-rate">
       <span className="td-tags">
         <span className="td-tag">{home.name}</span>
         {main && main.grade ? <span className="td-tag is-class" title={main.meaning || undefined}>{`Class ${main.grade}`}</span> : null}
-        <span className="td-tag is-nrc">{main ? <>NRC <b>{main.nrc.toFixed(2)}</b></> : 'NRC not stated'}</span>
+        {isNum(core) ? null : <span className="td-tag is-nrc">{main ? <>{main.upTo ? 'NRC up to ' : 'NRC '}<b>{main.nrc.toFixed(2)}</b></> : 'NRC not stated'}</span>}
       </span>
       {main && main.meaning ? <span className="small">{main.meaning}</span> : null}
       {more ? <span className="small muted">{more}</span> : null}
+      {catalogue ? <span className="small muted">{`In the catalogue: ${catalogue}`}</span> : null}
     </span>
   );
 }
@@ -78,13 +80,13 @@ function ProductCard({ p, sol, side, items, tooMuch, marked, onItems }: { p: Pro
     <li className={cx('td-card', grade && `class-${grade.toLowerCase()}`, raw && 'is-on')}>
       <span className="td-card-h">
         <span className="sol-mini" aria-hidden="true"><SolutionArt kind={sol.kind} mm={shown.thickness.mm} variant="mini" /></span>
-        <span className="td-card-t"><b>{sol.name}</b><span className="small muted">{versions.length > 1 ? `${sol.range} range · ${nOf(versions.length)}` : sol.products.length > 1 ? SOL().variantLabel(sol, shown) : SOL().summary(sol)}</span>
+        <span className="td-card-t"><b>{sol.name}</b><span className="small muted">{versions.length > 1 ? `${sol.range} range · ${nOf(versions.length)}` : sol.products.length > 1 ? SOL().versionLabel(sol, shown) : SOL().summary(sol)}</span>
           {marked.has(`${side}|${shown.id}`) ? <span className="td-rec"><Icon name="seal" size={12} sw={2.2} />Recommended</span> : null}</span>
       </span>
       <Rating sol={sol} productId={shown.id} configId={it && it.configuration ? it.configuration.id : undefined} />
       {versions.length > 1 ? (
         <select className="select td-select" id={id} value={shown.id} aria-label={`Version of ${sol.name}`} onChange={e => (raw ? onItems(swapTo(p, items, raw.id, e.target.value)) : setPick(e.target.value))}>
-          {versions.map(x => <option key={x.id} value={x.id} disabled={!usable.includes(x)}>{`${SOL().variantLabel(sol, x)} · ${nrcSpan(SOL().rating(x.id))}${usable.includes(x) ? '' : ' (no test data for this room)'}`}</option>)}
+          {versions.map(x => <option key={x.id} value={x.id} disabled={!usable.includes(x)}>{`${SOL().versionLabel(sol, x)} · ${nrcSpan(SOL().rating(x.id))}${usable.includes(x) ? '' : ' (no test data for this room)'}`}</option>)}
         </select>
       ) : null}
       <span className="td-card-f">
