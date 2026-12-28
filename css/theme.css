@@ -241,7 +241,30 @@ input[type="range"],input[type="checkbox"],input[type="radio"],progress{accent-c
 .sheet-scrim{background:rgba(23,23,23,.28)}
 .pcard.is-active,.pcard.is-open,.pcard.is-current{border-color:var(--brand);box-shadow:var(--sh-1)}
 .pos-row.is-current{border-color:var(--axis)}
-.td-choice.is-on,.td-card.is-on{box-shadow:inset 0 0 0 1.5px var(--brand);background:var(--brand-wash)}
+.td-choice.is-on{box-shadow:inset 0 0 0 1.5px var(--brand);background:var(--brand-wash)}
+/* Product cards: plain, and under the pointer (or with the keyboard inside) a tint of the brand colour comes in from the left,
+   stronger the better the sound class (A to D). A chosen card keeps its orange outline. */
+.td-card{--tint:14%;--tag:var(--well);position:relative;isolation:isolate;transition:box-shadow var(--t-fast) var(--ease),transform var(--t-fast) var(--ease)}
+.td-card::before{content:"";position:absolute;inset:1px;z-index:-1;border-radius:13px;opacity:0;transition:opacity .22s var(--ease);
+  background:linear-gradient(100deg,color-mix(in srgb,var(--brand) var(--tint),var(--raised)) 0,color-mix(in srgb,var(--brand) calc(var(--tint)*.5),var(--raised)) 40%,var(--raised) 86%)}
+.td-card.class-a{--tint:28%;--tag:var(--brand)}
+.td-card.class-b{--tint:23%;--tag:color-mix(in srgb,var(--brand) 58%,var(--raised))}
+.td-card.class-c{--tint:18%;--tag:color-mix(in srgb,var(--brand) 28%,var(--raised))}
+.td-card.class-d{--tint:14%;--tag:color-mix(in srgb,var(--brand) 12%,var(--raised))}
+.td-card .td-tag.is-class{background:var(--tag);color:var(--ink);box-shadow:none}
+.td-card .td-tag.is-nrc b{font-size:14px}
+.td-card.is-on{box-shadow:inset 0 0 0 2px var(--brand)}
+.td-card.is-on::before{inset:2px;border-radius:12px}
+@media (hover:hover){
+  .td-card:hover::before{opacity:1}
+  .td-card:hover{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--brand) 55%,var(--line)),0 8px 22px rgba(240,120,50,.16);transform:translateY(-1px)}
+  .td-card.is-on:hover{box-shadow:inset 0 0 0 2px var(--brand),0 8px 22px rgba(240,120,50,.18)}
+  .td-card:hover .muted{color:var(--ink-2)}
+  .td-card:hover .td-tag:not(.is-class){background:var(--raised)}
+}
+.td-card:has(:focus-visible)::before{opacity:1}
+.td-card:has(:focus-visible) .muted{color:var(--ink-2)}
+@media (prefers-reduced-motion:reduce){.td-card,.td-card::before{transition:none}.td-card:hover{transform:none}}
 .td-tab.is-on{box-shadow:inset 0 0 0 1.5px var(--brand);background:var(--brand-wash)}
 .av-fig.is-pred{box-shadow:inset 0 0 0 1.5px var(--brand)}
 .home-lede,.home-first{color:rgba(255,255,255,.72)}

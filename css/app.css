@@ -1581,6 +1581,11 @@ details.tech[open]>summary svg{transform:rotate(90deg)}
 .td-card.is-on{box-shadow:inset 0 0 0 2px var(--ink)}
 .td-card-h{display:flex;gap:12px;align-items:flex-start}
 .td-card-t{display:flex;flex-direction:column;gap:2px;min-width:0;font-size:14px;line-height:1.35}
+.td-rate{display:flex;flex-direction:column;gap:5px;line-height:1.4}
+.td-tags{display:flex;flex-wrap:wrap;gap:6px}
+.td-tag{font-size:12px;font-weight:500;line-height:1.45;padding:3px 9px;border-radius:999px;white-space:nowrap;background:var(--well);color:var(--ink-2);box-shadow:inset 0 0 0 1px var(--line-soft)}
+.td-tag.is-class,.td-tag.is-nrc{color:var(--ink);font-weight:600}
+.td-tag b{font-weight:700}
 .td-select{min-height:36px;padding-top:6px;padding-bottom:6px;font-size:13px;width:100%}
 .td-card-f{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:auto}
 .td-card-f .td-out{margin-left:auto}

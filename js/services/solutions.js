@@ -16,6 +16,11 @@
      search(query)                  -> solutions whose name, range or finish matches every word
      variantLabel(solution, product)-> what tells this version apart from the others ("Type 90 · 25 mm · 3600 GSM")
      summary(solution)              -> one sentence from its data
+     rating(productId, configId?)   -> { main, best }: the tested NRC and its class, exactly as the NRC Master File gives them, each
+                                       { nrc, grade: 'A'…'D', meaning: 'High sound absorption', how: the mounting in words, or null }.
+                                       main: the configuration given, else the simplest mounting tested (direct fix; without one, the
+                                       lowest NRC); best: the highest NRC of the other mountings, when higher than main's, else null
+     classText(solution)            -> "Class B" | "Class A to C" over all its tests, or null
      whereText(solution)            -> "For walls", "For ceilings", "For walls and ceilings" */
 (function (AM) {
   'use strict';
@@ -116,5 +121,25 @@
     return [`${s.range} range`, s.finishes.join(' / '), mm(s.thickness), versions].filter(Boolean).join(' · ');
   }
 
-  AM.services.solutions = { CATEGORIES: CATEGORIES.map(({ match, ...c }) => c), categoryOf, all, byCategory, get, ofProduct, search, variantLabel, whereText, summary };
+  // A tested mounting in a few words, from the configuration's own data (null: the source states none, as for clouds).
+  function mountingText(c) {
+    const k = c.condition || {}, thick = x => (isNum(x) ? `${x} mm ` : '');
+    const gap = k.mounting === 'Air gap' ? `with ${isNum(k.airGapMm) ? `a ${k.airGapMm} mm` : 'an'} air gap${k.cavityFill ? ` filled with ${k.cavityFill.material}` : ''}` : null;
+    if (k.backing) return [`on a ${thick(k.backing.thicknessMm)}backing panel`, gap].filter(Boolean).join(' ');
+    return gap || (k.mounting === 'Direct fix' ? 'with direct fix' : null);
+  }
+  const rated = c => ({ nrc: c.ratings.nrc, grade: (c.ratings.nrcClass || {}).grade || null, meaning: (c.ratings.nrcClass || {}).description || null, how: mountingText(c) });
+  function rating(productId, configId) {
+    const cs = CAT.getAcousticConfigurations(productId).filter(c => isNum(c.ratings.nrc));
+    if (!cs.length) return { main: null, best: null };
+    const low = cs.slice().sort((a, b) => a.ratings.nrc - b.ratings.nrc), k = c => c.condition || {};
+    const main = cs.find(c => c.id === configId) || low.find(c => k(c).mounting === 'Direct fix' && !k(c).backing) || low[0], top = low[low.length - 1];
+    return { main: rated(main), best: top.ratings.nrc > main.ratings.nrc ? rated(top) : null };
+  }
+  function classText(s) {
+    const g = [...new Set(s.products.flatMap(p => CAT.getAcousticConfigurations(p.id).map(c => (c.ratings.nrcClass || {}).grade)).filter(Boolean))].sort();
+    return !g.length ? null : g.length === 1 ? `Class ${g[0]}` : `Class ${g[0]} to ${g[g.length - 1]}`;
+  }
+
+  AM.services.solutions = { CATEGORIES: CATEGORIES.map(({ match, ...c }) => c), categoryOf, all, byCategory, get, ofProduct, search, variantLabel, whereText, summary, rating, classText };
 })(window.AM);

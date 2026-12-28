@@ -41,7 +41,7 @@ const mmText = (t: [number, number] | null) => (!t ? null : t[0] === t[1] ? `${t
 const nOf = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 function SolutionCard({ p, sol }: { p: Project; sol: any }) {
-  const mine = chosenIn(p, sol).length, nrc = nrcText(sol);
+  const mine = chosenIn(p, sol).length, nrc = nrcText(sol), cls = SOL().classText(sol);
   return (
     <li>
       <button type="button" className={mine ? 'sol-card is-chosen' : 'sol-card'} data-action="solOpen" data-value={sol.key}>
@@ -49,7 +49,7 @@ function SolutionCard({ p, sol }: { p: Project; sol: any }) {
         <span className="sol-body">
           <span className="sol-name">{sol.name}</span>
           <span className="sol-meta">{SOL().summary(sol)}</span>
-          <span className="sol-tags"><span className="chip-sm">{SOL().whereText(sol)}</span>{nrc ? <span className="chip-sm">{nrc}</span> : null}</span>
+          <span className="sol-tags"><span className="chip-sm">{SOL().whereText(sol)}</span>{cls ? <span className="chip-sm">{cls}</span> : null}{nrc ? <span className="chip-sm">{nrc}</span> : null}</span>
           <span className="sol-col-foot"><span>{sol.products.length > 1 ? nOf(sol.products.length, 'version') : '1 version'}</span><span className="sol-go">View<Icon name="arrowR" size={14} sw={2.2} /></span></span>
         </span>
         {mine ? <span className="sol-chosen"><Icon name="check" size={13} sw={2.6} />In your selection</span> : null}
