@@ -56,7 +56,7 @@ export interface Result {
 export interface Project {
   id: string; kind: string; createdAt: string; updatedAt: string; lastStage: string; pinned?: boolean; followUpOf?: string;
   legacyNote?: string; targetNote?: string; room: Room; target: Target; setup: Setup;
-  measurement: { recording: Take | null; failed: { reason: string; takenAt: string; levelDb?: number; position?: string | null } | null; retry: { reason: string | null; position?: string } | null };
+  measurement: { recording: Take | null; failed: { reason: string; takenAt: string; levelDb?: number; position?: string | null } | null; retry: { reason: string | null; position?: string; tooShort?: { length: number; bands: number[]; next: number } } | null };
   processing: { result: Result | null; attempt: { recordingId: string; takenAt: string; reason: string | null; position?: string; result?: Result } | null; history: unknown[]; positions?: Record<string, Result> };
   treatment: { items: TreatmentItemRef[]; active: string | null };
   sound?: unknown; // speakers, the listener and which reflection points are shown (src/ui/sound.ts); no result uses it
@@ -146,7 +146,7 @@ export interface Prediction {
   items: (PlanItem & { addedA: number | null; alonePredicted: number | null })[];
 }
 
-export interface TakeLength { value: number; chosen: number | null; suggested: number; volume: number | null }
+export interface TakeLength { value: number; chosen: number | null; suggested: number; volume: number | null; echoey: boolean }
 export interface Derive {
   takeLength(p: Project): TakeLength;
   geometry(p: Project | null): Geometry | null; target(p: Project | null): ValidTarget | null; measured(p: Project | null): Result | null;

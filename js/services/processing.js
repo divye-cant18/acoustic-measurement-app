@@ -3,8 +3,8 @@
 
    Contract:
      STEPS, REQUIRED, SPAN, FACTOR
-     evaluate(take, { noise })     -> Result   (pure, synchronous)
-     run(take, { onStep, noise })  -> { done: Promise<Result>, cancel() }   steps the evaluation through STEPS for the screen
+     evaluate(take, { noise, over })     -> Result   (pure, synchronous); over: the bands the room is judged on
+     run(take, { onStep, noise, over })  -> { done: Promise<Result>, cancel() }   steps the evaluation through STEPS for the screen
      details(take, result)         -> one line of evidence per step
 
    Decision, per band (ISO 3382-2). "Usable decay" is the room's own reverberant decay: from its start, below the direct
@@ -30,7 +30,10 @@
                     information only: each band is judged on the take's own background.
    The measurement is valid when at least three of the six bands (the rule the room's average RT60 uses:
    services/rt60-average.js MIN_BANDS) have a value; any band, the reference band (1000 Hz) included, may be missing, and each is
-   reported for what it is. A band that damage at one moment reached (a gap, a click, audio the browser counted lost, or
+   reported for what it is. One exception (28 December 2026): when a take shorter than the longest ended before the room
+   had finished ringing in a band the room is judged on (over), the take is not valid (meta.tooShort) and the longest take
+   is asked for. The bands lost that way are the ones that ring longest, so the average of the rest would always be too low
+   (virtual room: 1.22 s where the room had 1.60 s). A band that damage at one moment reached (a gap, a click, audio the browser counted lost, or
    sound that arrived late: analysis.js bandReach, lateBands) has no value (damage).
    When the browser reports that echo cancellation, noise suppression or automatic gain control stayed on during the take,
    no band gets a value: each of them works on the recorded decay itself, so the decay is no longer the room's. One the
@@ -108,7 +111,7 @@
     if (!out.path) {
       // The recording, not the background, ended the decay (a room that rings longer than the recording lasts).
       out.reason = b.reachedEnd && R < REQUIRED.T20
-        ? `This band rings longer than the recording lasts: its decay had not reached the background when the recording ended, so only ${short(R, REQUIRED.T20)} dB of it could be read. T20 needs ${REQUIRED.T20} dB.`
+        ? `${RINGS_ON}: its decay had not reached the background when the recording ended, so only ${short(R, REQUIRED.T20)} dB of it could be read. T20 needs ${REQUIRED.T20} dB.`
         : dist && b.decayRangeDb >= REQUIRED.T20
         ? `Sounds during the take, such as voices, knocks or movement, rose ${Math.round(dist.db)} dB above the background in this band (${dist.events} times). Counted as recording background noise, they leave ${short(R, REQUIRED.T20)} dB of the room's own decay; T20 needs ${REQUIRED.T20} dB. Measure again while the room is quiet.`
         : b.decayRangeDb < REQUIRED.T20
@@ -149,6 +152,8 @@
     return out;
   }
 
+  // Why a band the recording ended too soon for has no value (decideBand); evaluate reads it back.
+  const RINGS_ON = 'This band rings longer than the recording lasts';
   function evaluate(take, ctx = {}) {
     const base = {
       valid: false, status: 'invalid', reason: null, referenceBand: AM.demo.REFERENCE_BAND, bands: [], headline: null,
@@ -236,14 +241,21 @@
     else if (nc && lv && !lv.inBand && nc.leqDbfs != null) base.meta.backgroundChangeDb = r1(lv.preRollDbfs - nc.leqDbfs);
     // Valid with at least three bands (services/rt60-average.js MIN_BANDS). The headline stays the reference band's,
     // with no value when that band has none: another band's value is never put in its place.
-    const n = bands.filter(b => b.rt60 != null).length, need = AM.services.rt60Average.MIN_BANDS, valid = n >= need;
+    const n = bands.filter(b => b.rt60 != null).length, need = AM.services.rt60Average.MIN_BANDS;
     const missing = bands.filter(b => b.rt60 == null);
+    // Bands the room is judged on that were still ringing when the recording ended: they ring longest, so the average of
+    // the others is too low. With a longer take to offer, this one is not used; the longest take says it instead.
+    const judged = ctx.over && ctx.over.length ? ctx.over : [250, 500, 1000, 2000];
+    const ringing = missing.filter(b => { const a = take.analysis.bands.find(x => x.f === b.f); return judged.includes(b.f) && a && a.reachedEnd && (b.reason || '').startsWith(RINGS_ON); }).map(b => b.f);
+    const pitches = `${ringing.join(', ')} Hz`;
     // A take shorter than the longest (CRITERIA.take.lengths) that lost bands to the decay itself (it rang on past the end
     // of the recording, or stood too little above the background): a longer take gives the decay more time and more
     // sound. Said with the result; the 10 s take, the longest, never says it. A longer sweep adds only 10·lg(its length
     // ÷ this one's) dB (1 to 2.2 dB; 1 dB measured from 7 to 10 s), so it is the advice only for a band that is short by no more
     // than that, and only where it could give enough bands; else the room has to be quieter or the speaker louder (plain).
     const len = take.plan && take.plan.length, lens = AM.analysis.takeLengths(), longer = len ? lens.filter(x => x > len) : [];
+    const tooShort = ringing.length > 0 && longer.length > 0, valid = n >= need && !tooShort;
+    if (tooShort) base.meta.tooShort = { length: len, bands: ringing, next: longer[longer.length - 1] };
     const gain = longer.length ? 10 * Math.log10(AM.analysis.CRITERIA.take.lengths[longer[longer.length - 1]].sweepSeconds / AM.analysis.CRITERIA.take.lengths[len].sweepSeconds) + 0.5 : 0;
     const nearly = b => b.decayRangeDb != null && b.decayRangeDb < REQUIRED.T20 && b.decayRangeDb >= REQUIRED.T20 - gain;
     const cut = longer.length ? missing.filter(b => { const a = take.analysis.bands.find(x => x.f === b.f); return a && a.supported !== false && !a.damage && (a.reachedEnd || nearly(b)); }) : [];
@@ -257,10 +269,11 @@
     const plain = 'Make the room quieter (fans, AC, music, open doors) or turn the speaker volume up, then measure again.';
     const why = cause ? `${cause.what}. ${cause.advice}` : first ? `${first.f} Hz: ${first.reason}${longerText ? '' : ` ${plain}`}` : longerText ? '' : plain;
     if (valid && longerText) warnings.push(longerText);
+    if (valid && ringing.length) warnings.push(`At ${pitches} this room rings longer than even the longest take can record, so its real average is longer than the one given.`);
     Object.assign(base, {
       valid, bands, warnings,
       status: valid ? (warnings.length || !ref || ref.rt60 == null || ref.notes.length ? 'warning' : 'valid') : 'invalid',
-      reason: valid ? null : `Only ${n} of the ${bands.length} bands could be measured (at least ${need} are needed). ${why}${longerText ? ` ${longerText}` : ''}`,
+      reason: valid ? null : tooShort ? `This room echoes longer than a ${len} s take can record: the sound was still ringing at ${pitches} when the recording ended, so the average would come out too low. A ${longer[longer.length - 1]} s take is needed.` : `Only ${n} of the ${bands.length} bands could be measured (at least ${need} are needed). ${why}${longerText ? ` ${longerText}` : ''}`,
       issues: missing.map(b => `${b.f} Hz: ${b.reason}`),
       headline: valid && ref ? { f: ref.f, rt60: ref.rt60, method: ref.path, quality: ref.quality, confidence: ref.confidence } : null,
     });
@@ -295,8 +308,8 @@
   }
 
   // The evaluation is immediate; the steps are shown one after another so the user can follow what was checked.
-  function run(take, { onStep, noise, stepMs = 220 } = {}) {
-    const result = evaluate(take, { noise });
+  function run(take, { onStep, noise, over, stepMs = 220 } = {}) {
+    const result = evaluate(take, { noise, over });
     let i = 0, timer = 0, cancelled = false, resolveDone, rejectDone;
     const done = new Promise((res, rej) => { resolveDone = res; rejectDone = rej; });
     const tick = () => {

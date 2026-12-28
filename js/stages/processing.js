@@ -51,6 +51,9 @@
         const ref = result.bands.find(b => b.f === result.referenceBand);
         pp.processing.attempt = { status: 'invalid', recordingId: result.recordingId, takenAt: result.takenAt, processedAt: result.processedAt, reason: result.reason, position: pos, result };
         pp.measurement.retry = { f: result.referenceBand, decayDb: ref ? ref.decayRangeDb : null, neededDb: PROC.REQUIRED.T20, reason: result.reason, position: pos };
+        // The room rings longer than this take could record: the next takes are long enough by themselves (derive.takeLength).
+        const short = result.meta && result.meta.tooShort;
+        if (short) { pp.setup.takeLengthNeeded = short.next; pp.setup.takeLength = null; pp.measurement.retry.tooShort = short; }
       }
     });
     if (changed) {
@@ -69,7 +72,7 @@
     if (!rec || rec.status !== 'captured' || outcome(p, rec)) return Promise.resolve(null);
     if (job && job.recId === rec.id) return job.promise;
     if (job) job.ctl.cancel();
-    const mine = job = { i: -1, recId: rec.id, ctl: PROC.run(rec, { noise: p.setup.noise, onStep: i => { if (job === mine) { mine.i = i; AM.app.render(); } } }) };
+    const mine = job = { i: -1, recId: rec.id, ctl: PROC.run(rec, { noise: p.setup.noise, over: AM.derive.policy(p).primary, onStep: i => { if (job === mine) { mine.i = i; AM.app.render(); } } }) };
     mine.promise = mine.ctl.done.then(result => { if (job === mine) job = null; apply(p, result); return result; }, () => { if (job === mine) job = null; return null; });
     return mine.promise;
   }

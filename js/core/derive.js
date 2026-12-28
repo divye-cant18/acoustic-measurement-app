@@ -770,11 +770,12 @@
 
   /* The take length (s) for the next take: the one chosen on the Measure step (setup.takeLength: 5, 7 or 10), or, when
      none is chosen (null), the one suggested for the room's volume (AM.analysis.suggestedLength). Projects from before
-     lengths existed were given 10 s, the take they were measured with (store.js). */
+     lengths existed were given 10 s, the take they were measured with (store.js). A room that rang longer than a take
+     could record (setup.takeLengthNeeded, set by Processing) is suggested the length it needs, whatever its volume. */
   function takeLength(p) {
-    const AN = AM.analysis, g = geometry(p), V = g ? g.V : null, suggested = AN.suggestedLength(V);
+    const AN = AM.analysis, g = geometry(p), V = g ? g.V : null, needed = p.setup.takeLengthNeeded ? AN.takeLength(p.setup.takeLengthNeeded) : 0, suggested = Math.max(AN.suggestedLength(V), needed);
     const chosen = p.setup.takeLength == null ? null : AN.takeLength(p.setup.takeLength);
-    return { value: chosen == null ? suggested : chosen, chosen, suggested, volume: V };
+    return { value: chosen == null ? suggested : chosen, chosen, suggested, volume: V, echoey: needed > AN.suggestedLength(V) };
   }
 
   AM.derive = { sizeChange, takeLength, geometry, target, aim, measured, room, positions, positionResults, positionOf: posOf, policy, summaryRT60, summaryBands, headlineMeasured, averageRT60, midAverageRT60, noiseChange, treatmentItems, treatmentSelection, treatmentPlan, planProblem, overfill, prediction, predictionMissing, predictionStarted, assessment, SOUND_GROUPS: GROUPS, absorptionGap, treatmentForTarget, autoPlan, autoAmount, headroom, scanProducts, betterProduct, startItem, isAutoAmount, recommendConfig, treatmentRequired, noTreatment, coverage, summary, takeSummary, takeComparison, coveredBy: covered, laterTakes, diagnostics };

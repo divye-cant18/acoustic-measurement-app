@@ -206,6 +206,7 @@
        setup.sweepLevelDb     the sweep level for the next take, dB relative to the default (AM.analysis.sweepLevel)
        setup.takeLength       the take length chosen for the next take (5, 7 or 10 s), or null: the one suggested for the
                               room's volume (AM.derive.takeLength)
+       setup.takeLengthNeeded the length asked for after a take the room rang on past (services/processing.js), or not set
        setup.noise            the current valid background-noise measurement (status valid or warning), or null
        setup.noiseAttempt     the latest noise attempt that failed or was invalid; the previous valid one stays current
        measurement.recording  the latest captured take (with its analysis); measurement.failed: the latest take that failed

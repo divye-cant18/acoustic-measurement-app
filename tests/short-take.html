@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<base href="../">
+<title>Too short a take: tests</title>
+<link rel="stylesheet" href="css/app.css">
+<style>
+  #st-test{position:fixed;inset:12px 12px auto auto;z-index:300;width:min(680px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;background:#fff;color:#14191b;border:1px solid #d9dee0;border-radius:10px;padding:12px 14px;font:13px/1.45 system-ui,sans-serif}
+  #st-test h1{font-size:15px;margin:0 0 6px} #st-test li{margin:4px 0;list-style:none} #st-test ol{padding:0;margin:6px 0}
+  #st-test .ok b{color:#16884a} #st-test .bad b{color:#c42e42} #st-test small{color:#566065}
+</style>
+</head>
+<body>
+<!-- TEST PAGE (development only): rooms that ring longer than a take can record (28 December 2026). Synthetic takes of 5, 7
+     and 10 s through the production analysis, processing and the Processing step. Results on the page and in
+     window.SHORT_TAKE_TEST (window.SHORT_TAKE_DONE resolves). -->
+<div id="st-test"><h1>Too short a take</h1><span id="st-status">Running…</span><ol id="st-out"></ol></div>
+<div id="app" class="app"></div>
+<div id="sheet-root"></div>
+<div id="toast-root" aria-live="polite"></div>
+<div id="tip" class="tip" role="tooltip" hidden></div>
+<script src="tests/virtual-room.js"></script>
+<script>
+  window.HARNESS_READY = (async () => {
+    const html = await (await fetch('index.html', { cache: 'no-store' })).text();
+    const srcs = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]).flatMap(s => (s === 'js/measurement/dsp.js' ? [s, 'tests/fixtures.js'] : [s]));
+    for (const src of srcs) await new Promise((resolve, reject) => { const s = document.createElement('script'); s.src = src; s.onload = resolve; s.onerror = () => reject(new Error(src)); document.body.appendChild(s); });
+    return srcs;
+  })();
+</script>
+<script src="tests/short-take.test.js"></script>
+</body>
+</html>

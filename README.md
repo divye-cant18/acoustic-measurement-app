@@ -512,6 +512,12 @@ a take loses bands because the decay ran past the recording or stood too little 
 so and names the longer lengths (`meta.longerTake`); a take that ends too soon after the sweep to hold the decay (a slow
 Bluetooth speaker) says a longer take records more. With positions measured at different lengths, Results and the
 report name each position's.
+**Too short a take** (28 December 2026, `services/processing.js`, `meta.tooShort`): when a take shorter than 10 s ended while the
+room was still ringing in a pitch the room is judged on, the take is not used, even with three good pitches. The pitches lost
+that way ring longest, so the average of the rest is always too low (virtual room of 38 m³: 1.22 s where the room had 1.60 s).
+The app then sets 10 s itself (`setup.takeLengthNeeded`), for every following position too. Pitches lost for another reason
+(noise, a weak speaker, 125 Hz where it is not judged) keep the three-pitch rule. A room that rings on past 10 s keeps its result with a
+warning that its real average is longer. Results saved before this date are not worked out again.
 **Sweep level** (Acoustic Measurement, `CRITERIA.take.level`, `analysis.levelRange` / `sweepLevel` / `playbackSignal`): the
 user's playback level relative to the default, in 3 dB steps from −12 to +3 dB, default 0 dB, with − / + and reset; gain
 10^(dB/20). The top is the highest step whose peak stays at or below 0.99 of full scale (0.7 × 1.413 = 0.989, −0.1 dBFS;
@@ -864,6 +870,8 @@ Vercel address.
   and a take with browser processing reported on (no value). Also: a double-slope room read as ISO 3382-2 reads it, the
   same room giving the same value in a noisy and a very quiet moment, gaps of one render block and of 20 ms rejected with
   their position, no false gap in a quiet 16-bit take, and a decay cut off 26 dB down given no value.
+- `tests/short-take.html`: rooms that ring longer than a take can record: the take is not used, the app sets 10 s, and what must not
+  change (15 checks, on load, about 30 s).
 - `tests/multi-position.html`: the measuring positions and how the room is judged (43 checks in part A). Part A (on load): the room
   per band as the mean of the positions, worked out by hand; bands missing at some or all positions; one position equal
   to its take; valid, replaced, invalid and unusable takes through the Processing step; the two-position gate; the

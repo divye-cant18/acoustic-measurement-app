@@ -70,7 +70,7 @@ function LengthControl({ p, running }: { p: Project; running: boolean }) {
   const t = D.takeLength(p), C = AN.CRITERIA.take, lengths: number[] = AN.takeLengths();
   const b = C.lengths[t.value], vol = t.volume ? `${Math.round(t.volume)} m³` : null;
   const why = t.chosen == null
-    ? (vol ? `Suggested for this room (${vol}).` : 'Enter the room size in Room Setup for a suggestion; until then the 10 s take is used.')
+    ? t.echoey ? 'Set by the app: this room echoes longer than the last take could record.' : (vol ? `Suggested for this room (${vol}).` : 'Enter the room size in Room Setup for a suggestion; until then the 10 s take is used.')
     : t.chosen === t.suggested ? `Chosen; it is also the length suggested for this room${vol ? ` (${vol})` : ''}.` : `Chosen. Suggested for this room${vol ? ` (${vol})` : ''}: ${t.suggested} s.`;
   return (
     <div className="sweep-level take-length">
@@ -81,7 +81,7 @@ function LengthControl({ p, running }: { p: Project; running: boolean }) {
             <button type="button" key={n} id={`take-length-${n}`} data-action="takeLength" data-value={String(n)} aria-pressed={n === t.value} disabled={running || undefined}>{`${n} s`}</button>
           ))}
         </div>
-        <Pill tone={t.chosen == null || t.chosen === t.suggested ? 'neutral' : 'acoustic'} text={t.chosen == null ? 'Suggested' : 'Chosen'} />
+        <Pill tone={t.chosen == null || t.chosen === t.suggested ? 'neutral' : 'acoustic'} text={t.chosen == null ? (t.echoey ? 'Needed' : 'Suggested') : 'Chosen'} />
         {t.chosen != null && t.chosen !== t.suggested ? <Btn action="takeLength" value="auto" variant="ghost" size="sm" icon="refresh" disabled={running}>{`Use suggested (${t.suggested} s)`}</Btn> : null}
       </div>
       <p className="small muted">{`${why} The whole take lasts ${t.value} s and suits ${LENGTH_SUITS[t.value]}. A shorter take is quicker; if a room rings longer or is noisier than it allows, the take says so and a longer one gives the room's decay more time.`}</p>
@@ -245,7 +245,8 @@ export function MeasureScreen({ ctx }: { ctx: Ctx }) {
     pill = 'Next position';
   } else if (st === 'take-invalid') {
     const why = p.processing.attempt && p.processing.attempt.reason;
-    [title, sub, tone, pill] = [`The take at ${pos.id} was not valid`, `${why ? `${why} ` : ''}Fix it, then press Retry ${pos.id} to measure again.`, 'critical', 'Not valid'];
+    if (retry && retry.tooShort) [title, sub, tone, pill] = ['This room needs a longer take', `It echoes longer than the ${retry.tooShort.length} s take could record. The app has set ${D.takeLength(p).value} s: press Retry ${pos.id}.`, 'warn', 'Longer take needed'];
+    else [title, sub, tone, pill] = [`The take at ${pos.id} was not valid`, `${why ? `${why} ` : ''}Fix it, then press Retry ${pos.id} to measure again.`, 'critical', 'Not valid'];
   }
   const stepState = (ph: any) => {
     if (!running) return recHere && !failed ? 'done' : 'idle';
@@ -280,7 +281,8 @@ export function MeasureScreen({ ctx }: { ctx: Ctx }) {
       <PositionsCard p={p} busy={running || m.noiseRun(p)} blocker={blocker} />
       <div className="measure-label"><Icon name="wave" size={15} sw={2} />{` Room measurement at ${pos.id} · ${pos.name}`}</div>
       {retry && !running && !(rec && !m.evaluated(p, rec))
-        ? <Note tone="warn"><b>The last take was not valid.</b>{` ${retry.reason || ''} Before measuring again, close doors and windows, switch off ventilation and air conditioning, make sure nobody talks or moves, check that the ${K.noun}'s speaker and microphone are uncovered, and turn its volume up if it can play louder without distorting.`}</Note> : null}
+        ? retry.tooShort ? <Note tone="warn"><b>This room needs a longer take.</b>{` ${retry.reason || ''} The app has set it for you; nothing else needs to change.`}</Note>
+        : <Note tone="warn"><b>The last take was not valid.</b>{` ${retry.reason || ''} Before measuring again, close doors and windows, switch off ventilation and air conditioning, make sure nobody talks or moves, check that the ${K.noun}'s speaker and microphone are uncovered, and turn its volume up if it can play louder without distorting.`}</Note> : null}
       <ol className="proc" aria-label="Measurement procedure">
         {phases.map((ph, i) => {
           const s = stepState(ph);

@@ -46,7 +46,7 @@ export function ProcessingScreen({ ctx }: { ctx: Ctx }) {
   const p = ctx.project, rec = p.measurement.recording as any, cur = D.measured(p) as any;
   if (!rec || rec.status !== 'captured') return <Note tone="warn">There is no recording to process. Go back to Acoustic Measurement.</Note>;
   const res = M().outcome(p, rec) as any, finished = !!res, job = M().job();
-  const preview = res || PROC.evaluate(rec, { noise: p.setup.noise });
+  const preview = res || PROC.evaluate(rec, { noise: p.setup.noise, over: D.policy(p).primary });
   const det: string[] = PROC.details(rec, preview);
   const [tone, text, ic] = finished ? STATUS[res.status] : ['acoustic', 'Processing', 'decay'];
 
@@ -91,7 +91,9 @@ export function ProcessingScreen({ ctx }: { ctx: Ctx }) {
     const reasons = res.bands.filter((b: any) => b.rt60 == null && b.reason);
     after = <>
       {!res.valid ? (
-        <Note tone="critical"><b>Unable to obtain a reliable RT60 measurement.</b>{` ${res.reason || ''} RT60 is not calculated from data that cannot support it.${kept}`}
+        res.meta.tooShort ? <Note tone="warn"><b>This room needs a longer take.</b>{` ${res.reason} The app has set it: press Measure again.${kept}`}
+          <NoteActions><Btn action="repeat" variant="primary" size="sm" icon="refresh">Measure again</Btn></NoteActions></Note>
+        : <Note tone="critical"><b>Unable to obtain a reliable RT60 measurement.</b>{` ${res.reason || ''} RT60 is not calculated from data that cannot support it.${kept}`}
           <NoteActions><Btn action="repeat" variant="primary" size="sm" icon="refresh">Measure again</Btn></NoteActions></Note>
       ) : null}
       {notes.length ? <Note tone="warn"><b>Warnings.</b><ul className="bullets">{notes.map((n, i) => <li key={i}>{n}</li>)}</ul></Note> : null}
@@ -176,8 +178,9 @@ function RingSummary({ res, avg, good }: { res: any; avg: any; good: number }) {
       <div className="ring-say">
         <p className="small">{avg.available && avg.value != null
           ? `RT60 is how long sound takes to fade away in the room. ${good} of ${total} pitches were measured well (${RA.MIN_BANDS} are enough). This is the average of ${avg.n === good ? 'them' : `the ${avg.n} the room's target is for`}.`
+          : res.meta.tooShort ? `This room echoes longer than the ${res.meta.tooShort.length} s take could record. Please measure again with the ${res.meta.tooShort.next} s take.`
           : `Only ${good} of ${total} pitches were measured well, and at least ${RA.MIN_BANDS} are needed. Please measure again.`}</p>
-        {low && !avg.available ? <p className="small muted">Deep sounds are often too quiet from a laptop speaker to measure. A quieter room or a louder test sound can help.</p> : null}
+        {low && !avg.available && !res.meta.tooShort ? <p className="small muted">Deep sounds are often too quiet from a laptop speaker to measure. A quieter room or a louder test sound can help.</p> : null}
       </div>
     </div>
   );
