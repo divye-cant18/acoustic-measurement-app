@@ -87,7 +87,7 @@
     ],
     prediction: () => [
       'The prediction starts from the measured RT60: it gives the room’s equivalent absorption, everything in the room included. The panels’ tested absorption is added (less that of the surface they cover) and RT60 is recalculated with the Sabine formula, in each band. The predicted average, over the same bands as the measured one, is compared with the target, as the measured average is. The room’s own RT60 is never estimated: it is measured.',
-      'The model assumes an even spread of sound. In a room that becomes very absorbent (average absorption coefficient above about 0.3) Sabine reads long, and the page says so.',
+      'Panels on the walls count at their tested absorption. A ceiling that is mostly covered is different: with most of the absorption on one surface, sound keeps travelling between the walls, so further ceiling panels add nothing. The app allows for that and says so.',
       'It is an estimate. It is shown apart from measured values so the two are never confused. Only a new measurement after installation can confirm it.',
     ],
     final: () => [

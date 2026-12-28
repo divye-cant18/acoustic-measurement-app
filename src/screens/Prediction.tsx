@@ -67,7 +67,8 @@ export function PredictionScreen({ ctx }: { ctx: Ctx }) {
     const label = multi ? `Added by #${it.no} ${it.product.name}` : 'Added absorption', sym = multi ? `ΔA${it.no}` : 'ΔA', x = k[i];
     // Inputs as stored (finish α to 0.001, areas to 0.001 m²), so each line adds up as printed, as in the PDF report.
     // The covered finish: from Room Setup, or (not set there) the room's own mean α at this band.
-    const sub = x.coveredKnown || x.coveredEstimated, factor = x.coveredKnown ? '(α − finish α)' : x.coveredEstimated ? '(α − room mean α)' : 'α', fv = sub ? `(${x.alpha.toFixed(2)} − ${stored(x.coveredAlpha)})` : x.alpha.toFixed(2);
+    // A product on a ceiling that is mostly covered counts at less than its tested α (prediction.js): shown as the α it works at.
+    const sub = !x.hung && (x.coveredKnown || x.coveredEstimated), a = x.reduced ? 'working α' : 'α', av = x.reduced ? stored(x.workingAlpha) : x.alpha.toFixed(2), factor = !sub ? a : x.coveredKnown ? `(${a} − finish α)` : `(${a} − room mean α)`, fv = sub ? `(${av} − ${stored(x.coveredAlpha)})` : av;
     return it.mode === 'units'
       ? [label, `${sym} = panels × panel area × ${factor}(${h.f} Hz)`, <>{`${it.quantity} × ${it.size.areaM2.toFixed(3)} × ${fv} = `}<b>{fmt.m2(x.addedA)}</b></>]
       : [label, `${sym} = treatment area × ${factor}(${h.f} Hz)`, <>{`${stored(it.areaM2)} × ${fv} = `}<b>{fmt.m2(x.addedA)}</b></>];
@@ -75,6 +76,7 @@ export function PredictionScreen({ ctx }: { ctx: Ctx }) {
   const calcRows: ([string, string, ReactNode, string?] | null)[] = [
     ['Room volume', 'V', <b>{fmt.m3(V)}</b>],
     ['Existing absorption', 'A₀ = 0.161 × V ÷ measured RT60', <>{`0.161 × ${stored(V)} ÷ ${stored(h.measured)} = `}<b>{fmt.m2(h.existingA)}</b></>],
+    ...items.map((it, i): [string, string, ReactNode] | null => (k[i].reduced ? [multi ? `Working α of #${it.no}` : 'Working α', 'tested α × share it counts for on a mostly covered ceiling', <>{`${k[i].alpha.toFixed(2)} × ${(k[i].workingAlpha / k[i].alpha).toFixed(3)} = `}<b>{stored(k[i].workingAlpha)}</b></>] : null)),
     ...addedRows,
     multi ? ['Added, all products', `ΔA = ${items.map(it => `ΔA${it.no}`).join(' + ')}`, <b>{fmt.m2(h.addedA)}</b>] : null,
     ['Total absorption', 'A = A₀ + ΔA', <b>{fmt.m2(h.totalA)}</b>],
@@ -145,7 +147,7 @@ export function PredictionScreen({ ctx }: { ctx: Ctx }) {
         <Details id="pred-tech" summary="Show the technical details: the calculation and the pitches">
           <AbsorptionBar f={h.f} existing={h.existingA} added={h.addedA} total={h.totalA} now={h.measured} after={h.predicted} what={multi ? 'products' : items[0] && items[0].mode === 'units' ? 'panels' : 'treatment'} />
           <Details id="pred-calc" summary="Show the calculation">
-            <TechH title="How this is calculated" note={`Simplified Sabine model, written out at ${fmt.hz(h.f)}; every band is calculated the same way.`} />
+            <TechH title="How this is calculated" note={`Sabine's formula, starting from the measured room, written out at ${fmt.hz(h.f)}; every band is calculated the same way.`} />
             <div className="calc">
               {calcRows.filter((r): r is [string, string, ReactNode, string?] => !!r).map(([key, f, val, cls], i) => (
                 <div className={`calc-r ${cls || ''}`} key={i}><span className="calc-k">{key}</span><span className="calc-f">{f}</span><span className="calc-v">{val}</span></div>
@@ -154,7 +156,7 @@ export function PredictionScreen({ ctx }: { ctx: Ctx }) {
           </Details>
           <Details id="pred-limits" summary="Assumptions and limits">
             {(pred.checks || []).map((c: any, i: number) => <p className="small muted" key={i}>{c.text}</p>)}
-            <p className="small muted">{`A₀ is the room's equivalent absorption from the measured RT60 (the relation ISO 354 uses): furniture, people and air included. α is the octave-band value of ${items.map(it => `${multi ? `#${it.no} ` : ''}${it.configuration.label} (certificate ${it.configuration.test.certificate || '—'})`).join(', ')}: the mean of the three tested one-third-octave values in each octave, at most 1.00. The finish α is that of the surface each product covers, from Room Setup.${unknownCover.length ? ` For ${unknownCover.map(it => `${multi ? `#${it.no} ` : ''}${it.product.name}`).join(', ')} the covered finish is not set, so it is taken to absorb as much as the room does on average (its measured absorption ÷ its surface, at each band).` : ''} The model assumes an even (diffuse) sound field and that the measured RT60 represents the room; placement and edge effects of the panels are not modelled, so treat the result as an estimate.`}</p>
+            <p className="small muted">{`A₀ is the room's equivalent absorption from the measured RT60 (the relation ISO 354 uses): furniture, people and air included. α is the octave-band value of ${items.map(it => `${multi ? `#${it.no} ` : ''}${it.configuration.label} (certificate ${it.configuration.test.certificate || '—'})`).join(', ')}: the mean of the three tested one-third-octave values in each octave, at most 1.00. The finish α is that of the surface each product covers, from Room Setup.${unknownCover.length ? ` For ${unknownCover.map(it => `${multi ? `#${it.no} ` : ''}${it.product.name}`).join(', ')} the covered finish is not set, so it is taken to absorb as much as the room does on average (its measured absorption ÷ its surface, at each band).` : ''} The model assumes an even (diffuse) sound field and that the measured RT60 represents the room; of the panels' placement only a mostly covered ceiling is allowed for, and edge effects are not, so treat the result as an estimate.`}</p>
           </Details>
           <Details id="pred-numbers" summary="Show the numbers">
             <p className="small">{`${sentence(pred, t, st, area, a.status)} Only the average is compared with the target.`}</p>

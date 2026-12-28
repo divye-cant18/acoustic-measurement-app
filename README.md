@@ -94,8 +94,8 @@ js/services/                  engines the stages talk to, each with its contract
   processing.js               LIVE: decision cascade (T30 → T20 → not reliable) and validity rules
   rt60-average.js             AVERAGE RT60 across the measured bands: the one calculation every summary and the report
                               read (through AM.derive.averageRT60)
-  prediction.js               RT60 AFTER TREATMENT from the measured RT60 and the treatment plan (simplified Sabine),
-                              with the model's assumption checks; the only RT60 the app predicts
+  prediction.js               RT60 AFTER TREATMENT from the measured RT60 and the treatment plan (Sabine from the
+                              measured room, levelling off on a mostly covered ceiling), with its checks; the only RT60 the app predicts
   surfaces.js                 the walls, floor and ceiling sections: areas, construction and finish, equipment, materials,
                               the area free for treatment, what a treatment covers. No RT60 estimate. Never
                               read by the measurement
@@ -305,17 +305,19 @@ to know what each product covers (`services/surfaces.js`, `coveredBy`). No RT60 
 `services/prediction.js`, shown on Predicted Result and in the report. Per octave band, from the MEASURED RT60:
 
     A0 = 0.161 · V / RT60_measured          the room's equivalent absorption area (furniture, people and air included)
-    ΔA = Σ S_product · (α_product − α_covered finish)
+    ΔA = Σ S_product · (α_product − α_covered finish)      on a mostly covered ceiling, less than the tested α
     RT60_after = 0.161 · V / (A0 + ΔA)
 
 A0 is the relation ISO 354 uses to define an equivalent absorption area from a measured reverberation time, and product
 α comes from the same kind of measurement, so the two add consistently. The finish a product covers is already part of
-A0, so its absorption is replaced, not added (`coveredBy`); where the covered surfaces are not described, ΔA = S·α and
-the prediction says the covered finish is not known (the effect is then overstated a little). A band without a measured
+A0, so its absorption is replaced, not added (`coveredBy`); where the covered surfaces are not described, the room's
+own mean α is taken and the prediction says so. A cloud hangs below the ceiling and covers nothing. Products on the
+ceiling count in full until together they give the published value for a surface lined all over; more there adds nothing
+(28 December 2026; why, and the rooms it was checked against: docs/PANEL-PREDICTION.md). A band without a measured
 value or a tested α gets no prediction.
 
-Assumptions, checked and shown with the result (`checks`): a diffuse sound field, where Sabine holds for a modest average
-absorption (above an average coefficient of about 0.3 it reads long, so the real result is likely a little shorter); the
+Assumptions, checked and shown with the result (`checks`): a diffuse sound field, apart from that ceiling (above an average
+coefficient of about 0.3 the prediction is less certain; rooms measured before and after came out close to Sabine or longer); the
 measured RT60 representing the room; A0 not exceeding the room's surface (if it does, the dimensions or the measurement
 are wrong); laboratory α on the installed product (edge effects and placement are not modelled); air absorption part of
 A0 and unchanged by treatment. Only a measurement after installation confirms the result.
@@ -870,6 +872,8 @@ Vercel address.
   and a take with browser processing reported on (no value). Also: a double-slope room read as ISO 3382-2 reads it, the
   same room giving the same value in a noisy and a very quiet moment, gaps of one render block and of 20 ms rejected with
   their position, no false gap in a quiet 16-bit take, and a decay cut off 26 dB down given no value.
+- `tests/panel-prediction.html`: the RT60 predicted after treatment and the panels recommended, against rooms measured before and
+  after treatment, by hand, and through the app with many products, sizes and rooms (29 checks, on load).
 - `tests/short-take.html`: rooms that ring longer than a take can record: the take is not used, the app sets 10 s, and what must not
   change (15 checks, on load, about 30 s).
 - `tests/multi-position.html`: the measuring positions and how the room is judged (43 checks in part A). Part A (on load): the room

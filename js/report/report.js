@@ -676,7 +676,8 @@
             const al = it.alpha[f], x = h.items[k], add = x.addedA;
             // The covered finish's α is subtracted where Room Setup says what it is (no surface counted twice).
             // Not set there: the room's own mean α at this band (prediction.js).
-            const sub = x.coveredKnown || x.coveredEstimated, fac = x.coveredKnown ? '(α − finish α)' : x.coveredEstimated ? '(α − room mean α)' : 'α', fv = sub ? `(${al.toFixed(2)} − ${String(+x.coveredAlpha.toFixed(4))})` : al.toFixed(2);
+            // On a mostly covered ceiling the α the product works at (prediction.js) takes the place of the tested one.
+            const sub = !x.hung && (x.coveredKnown || x.coveredEstimated), a = x.reduced ? 'working α' : 'α', av = x.reduced ? String(+x.workingAlpha.toFixed(4)) : al.toFixed(2), fac = !sub ? a : x.coveredKnown ? `(${a} − finish α)` : `(${a} − room mean α)`, fv = sub ? `(${av} − ${String(+x.coveredAlpha.toFixed(4))})` : av;
             return it.mode === 'units'
               ? [`Added by #${it.no}`, `ΔA${it.no} = panels × panel area × ${fac}(${f} Hz)`, `${it.quantity} × ${String(+it.size.areaM2.toFixed(4))} × ${fv} = ${m2(add)} m²`]
               : [`Added by #${it.no}`, `ΔA${it.no} = area × ${fac}(${f} Hz)`, `${String(+it.areaM2.toFixed(4))} × ${fv} = ${m2(add)} m²`];
@@ -695,7 +696,7 @@
       y += 3;
       bullets([
         ...(pr ? [
-          `The model: RT60 = 0.161 × V ÷ A, starting from the measured room. The measured RT60 gives the room's equivalent absorption A0 = 0.161 × V ÷ RT60 (the relation ISO 354 uses), which includes furniture, people and air absorption; each product adds its area × its octave-band α (mean of its tested one-third-octave values, at most 1.00), band by band, less the absorption of the finish it covers where Room Setup says what that is (finish α from published or manufacturer data for the chosen material).${pr.items.some((it, k) => pr.headline && !pr.headline.items[k].coveredKnown) ? ' For a product whose covered finish is not set, that finish is taken to absorb as much as the room does on average (its measured absorption ÷ its surface, at each band).' : ''} The model assumes an even (diffuse) sound field and that the measured RT60 represents the room. A band without a tested α or a reliable measured value gets no prediction. The room's own RT60 is measured, never estimated from its surfaces.`,
+          `The model: RT60 = 0.161 × V ÷ A, starting from the measured room. The measured RT60 gives the room's equivalent absorption A0 = 0.161 × V ÷ RT60 (the relation ISO 354 uses), which includes furniture, people and air absorption; each product adds its area × its octave-band α (mean of its tested one-third-octave values, at most 1.00), band by band, less the absorption of the finish it covers where Room Setup says what that is (finish α from published or manufacturer data for the chosen material).${pr.items.some((it, k) => pr.headline && !pr.headline.items[k].coveredKnown) ? ' For a product whose covered finish is not set, that finish is taken to absorb as much as the room does on average (its measured absorption ÷ its surface, at each band).' : ''} On a mostly covered ceiling, products count for less than their tested α, because sound keeps travelling between the walls. Otherwise the model assumes an even (diffuse) sound field, and that the measured RT60 represents the room. A band without a tested α or a reliable measured value gets no prediction. The room's own RT60 is measured, never estimated from its surfaces.`,
           ...(pr.checks || []).map(c => c.text),
         ] : []),
         limitsMeasurement,

@@ -188,7 +188,23 @@
   // counted twice), else null (the prediction then says the covered finish is not known).
   const covered = (p, item) => { const c = AM.services.surfaces.coveredBy(p.room, item.placement); return c.known ? c : null; };
 
-  const runPrediction = (p, m, g, list) => AM.services.prediction.predict({ V: g.V, S: g.total, bands: m.bands, treatment: { items: list.map(i => { const c = covered(p, i); return { areaM2: i.areaM2, alpha: i.alpha, coveredAlpha: c ? c.alpha : null }; }) }, referenceBand: m.referenceBand });
+  // What the prediction needs to know of one item: its area and tested α, what it covers (a cloud hangs below the ceiling and
+  // covers nothing), and how much of it goes on the ceiling. The one place it is put together, so every amount, ranking and
+  // prediction in the app is worked out alike.
+  const NOTHING = Object.fromEntries(AM.demo.BANDS.map(f => [f, 0]));
+  const hangs = item => (AM.services.solutions.ofProduct(item.product.id) || {}).category === 'clouds';
+  function predictionInput(p, item, areaM2 = item.areaM2) {
+    const SF = AM.services.surfaces, hung = hangs(item), c = hung ? null : covered(p, item), keys = SF.placementKeys(item.placement, p.room), up = keys.filter(k => /^ceiling/.test(k));
+    const free = ks => ks.reduce((s, k) => s + (SF.surfaceModel(p.room, k).availableM2 || 0), 0), all = up.length && up.length < keys.length ? free(keys) : 0;
+    return { areaM2, alpha: item.alpha, coveredAlpha: hung ? NOTHING : c ? c.alpha : null, hung, onCeiling: !up.length ? 0 : up.length === keys.length ? 1 : all > 0 ? free(up) / all : 0 };
+  }
+  // The ceiling, and what of it already carries a strong absorber that the products do not cover (tested α of 0.4 or more in the middle).
+  function ceilingOf(p) {
+    const SF = AM.services.surfaces, ss = SF.ceilingKeysOf(p.room).map(k => SF.surfaceModel(p.room, k));
+    const strong = x => !x.free && x.alpha && isNum(x.alpha.values[500]) && isNum(x.alpha.values[1000]) && (x.alpha.values[500] + x.alpha.values[1000]) / 2 >= 0.4;
+    return { areaM2: ss.reduce((s, x) => s + (x.grossM2 || 0), 0), treatedM2: ss.reduce((s, x) => s + x.parts.filter(strong).reduce((n, y) => n + y.areaM2, 0), 0) };
+  }
+  const runPrediction = (p, m, g, list) => AM.services.prediction.predict({ V: g.V, S: g.total, bands: m.bands, treatment: { items: list.map(i => predictionInput(p, i)) }, referenceBand: m.referenceBand, ceiling: ceilingOf(p) });
   // The prediction as computed, even when it gives no predicted average (planProblem says why).
   function predictionRaw(p) {
     const r = room(p), g = geometry(p), plan = treatmentPlan(p);
@@ -332,16 +348,17 @@
   function goalFor(p, sel) {
     const r = room(p), t = target(p), g = geometry(p);
     if (!r || !t || !g) return null;
-    const input = i => { const c = covered(p, i); return { areaM2: i.areaM2, alpha: i.alpha, coveredAlpha: c ? c.alpha : null }; };
+    const input = i => predictionInput(p, i), ceiling = ceilingOf(p);
     const others = treatmentPlan(p).complete.filter(i => i.id !== sel.id);
     if (!summaryRT60(p).available) return null;
     const P = AM.services.prediction, EV = AM.services.evaluation, RA = AM.services.rt60Average, pol = policy(p), over = summaryBands(p);
+    const othersIn = others.map(input), mineIn = input(sel);
     const verdictAt = x => {
-      const pr = P.predict({ V: g.V, S: g.total, bands: r.bands, treatment: { items: [...others.map(input), Object.assign(input(sel), { areaM2: x })] }, referenceBand: AM.demo.REFERENCE_BAND });
+      const pr = P.predict({ V: g.V, S: g.total, bands: r.bands, treatment: { items: [...othersIn, Object.assign({}, mineIn, { areaM2: x })] }, referenceBand: AM.demo.REFERENCE_BAND, ceiling });
       return EV.verdict(RA.ofPrediction(pr.bands, over), t, pol);
     };
     const ok = x => { const v = verdictAt(x); return v.available && v.status === 'within'; };
-    const avgArea = P.areaForAverage({ V: g.V, S: g.total, bands: r.bands, item: input(sel), others: others.map(input), targetRT: aim(t), over });
+    const avgArea = P.areaForAverage({ V: g.V, S: g.total, bands: r.bands, item: mineIn, others: othersIn, targetRT: aim(t), over, ceiling });
     let area = avgArea != null && ok(avgArea) ? avgArea : null;
     if (area == null && !ok(0)) {
       const top = Math.max(1, 2 * g.total), n = 400;
@@ -417,10 +434,10 @@
     const P = AM.services.prediction, EV = AM.services.evaluation, RA = AM.services.rt60Average, pol = policy(p), over = summaryBands(p);
     const SF = AM.services.surfaces, freeOf = pl => { const f = SF.coveredBy(p.room, pl).freeM2; return isNum(f) ? f : null; };
     const am = Object.fromEntries(items.map(it => [it.id, auto.includes(it) ? 0 : it.areaM2]));
-    const inputs = () => items.map(i => { const c = covered(p, i); return { areaM2: am[i.id], alpha: i.alpha, coveredAlpha: c ? c.alpha : null }; });
+    const fixed = items.map(i => predictionInput(p, i)), ceiling = ceilingOf(p), inputs = () => fixed.map((x, k) => Object.assign({}, x, { areaM2: am[items[k].id] }));
     let margin = 0, close = null; // the safety margin searched for, and the room left under the limit by the last plan scored
     const score = () => {
-      const pr = P.predict({ V: g.V, S: g.total, bands: r.bands, treatment: { items: inputs() }, referenceBand: AM.demo.REFERENCE_BAND });
+      const pr = P.predict({ V: g.V, S: g.total, bands: r.bands, treatment: { items: inputs() }, referenceBand: AM.demo.REFERENCE_BAND, ceiling });
       const avg = RA.ofPrediction(pr.bands, over), total = Object.values(am).reduce((s, x) => s + x, 0);
       if (!avg.available) return [99, 9, total];
       const v = EV.verdict(avg, t, pol);
@@ -536,7 +553,7 @@
     if (!r || !t || !g) return [];
     const key = JSON.stringify([placement, p.room, t, r.bands.map(b => [b.f, b.rt60])]);
     if (scanCache.has(key)) return scanCache.get(key);
-    const pol = policy(p), over = summaryBands(p), keys = SF.placementKeys(placement, p.room), under = SF.coveredBy(p.room, placement), cover = under.known ? under.alpha : null;
+    const pol = policy(p), over = summaryBands(p), keys = SF.placementKeys(placement, p.room), under = SF.coveredBy(p.room, placement), ceiling = ceilingOf(p);
     const needs = [keys.some(k => /^wall/.test(k)) ? 'Wall' : null, keys.some(k => /^ceiling/.test(k)) ? 'Ceiling' : null].filter(Boolean), out = [];
     if (isNum(under.freeM2) && needs.length) CAT.getProducts().forEach(product => {
       const where = (product.application && product.application.surfaces) || [];
@@ -546,9 +563,9 @@
       CAT.getAcousticConfigurations(product.id).forEach(c => {
         const it = resolveItem(Object.assign({}, fresh, { configurationId: c.id, placement }), 0);
         if (!it || !it.complete || over.some(f => it.missingBands.includes(f))) return;
-        const u = it.mode === 'units' ? it.size.areaM2 : 0.1, most = Math.floor(under.freeM2 / u + 1e-9);
+        const one = predictionInput(p, it), u = it.mode === 'units' ? it.size.areaM2 : 0.1, most = Math.floor(under.freeM2 / u + 1e-9);
         const at = n => {
-          const pr = P.predict({ V: g.V, S: g.total, bands: r.bands, treatment: { items: [{ areaM2: n * u, alpha: it.alpha, coveredAlpha: cover }] }, referenceBand: AM.demo.REFERENCE_BAND }), avg = RA.ofPrediction(pr.bands, over);
+          const pr = P.predict({ V: g.V, S: g.total, bands: r.bands, treatment: { items: [Object.assign({}, one, { areaM2: n * u })] }, referenceBand: AM.demo.REFERENCE_BAND, ceiling }), avg = RA.ofPrediction(pr.bands, over);
           if (!avg.available) return null;
           const v = EV.verdict(avg, t, pol), x = underLimit(avg.value, t);
           return { share: x ? x.share : -1, meets: v.status === 'within' };

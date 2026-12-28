@@ -138,7 +138,7 @@ export interface PlanItem {
   complete: boolean; mode: 'units' | 'area'; sizes: { index: number; label: string; areaM2: number }[]; size: { index: number; label: string; areaM2: number } | null;
   quantity: number; areaM2: number; alpha: Record<number, number | null>; missingBands: number[]; alphaThirds: Record<number, number[]>; alphaCapped: number[];
 }
-export interface PredictionBand { f: Band; measured: number | null; predicted: number | null; alpha: number | null; missingAlpha: boolean; coveredExceedsMeasured?: boolean; existingA: number | null; addedA: number | null; totalA: number | null; items: { addedA: number | null; coveredKnown: boolean; coveredEstimated?: boolean; coveredAlpha: number | null }[] }
+export interface PredictionBand { f: Band; measured: number | null; predicted: number | null; alpha: number | null; missingAlpha: boolean; coveredExceedsMeasured?: boolean; existingA: number | null; addedA: number | null; totalA: number | null; items: { addedA: number | null; alpha: number | null; workingAlpha: number | null; reduced: boolean; hung: boolean; coveredKnown: boolean; coveredEstimated?: boolean; coveredAlpha: number | null }[] }
 export interface Prediction {
   model: string; bands: PredictionBand[]; headline: (PredictionBand & { f: Band; predicted: number; measured: number; existingA: number; totalA: number }) | null;
   checks: { id: string; text: string; bands: number[] }[]; average: Average; measured: number; predicted: number; policy: Policy;

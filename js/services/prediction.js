@@ -2,20 +2,23 @@
    the room's own RT60 is never estimated, it is measured.
 
    Contract the real implementation must keep:
-     predict({ V, S, bands, treatment, referenceBand }) -> Prediction
+     predict({ V, S, bands, treatment, referenceBand, ceiling }) -> Prediction
          V: room volume (m³); S: the room's total surface (m², optional; used only for the checks below)
          bands: the MEASURED RT60 per octave band ({ f, rt60 | null })
-         treatment = { items: [{ areaM2, alpha: { [f]: α | null }, coveredAlpha? }] }   one entry per treatment item
+         treatment = { items: [{ areaM2, alpha: { [f]: α | null }, coveredAlpha?, onCeiling?, hung? }] }   one entry per treatment item
                      (a single { areaM2, alpha } is still accepted and treated as one item)
          coveredAlpha: { [f]: α | null } of the finish the item covers (AM.services.surfaces.coveredBy), when the
                        room's surfaces say what that is; absent or null for a band: not known
+         onCeiling: the share of the item that goes on the ceiling (0 to 1, default 0); ceiling: { areaM2, treatedM2 }, the
+                       ceiling and what of it already carries a strong absorber. Without them no ceiling correction is made
+         hung: the item hangs below the ceiling and covers nothing (coveredAlpha 0)
          Each band row reports every item's own contribution (items[k].addedA) and the combined total; the result
          carries `checks`: the model's assumptions that this room and plan put in doubt.
      absorptionNeeded(V, measuredRT, targetRT)                     -> m² Sabine
      areaFor({ V, bands, alpha, referenceBand, targetRT, addedA, coveredAlpha }) -> m² of one product | null
          at one band only: addedA is the absorption already added at that band by the other items of the plan
          (default 0). The app's treatment amount uses areaForAverage.
-     areaForAverage({ V, S, bands, item, others, targetRT, over }) -> m² of one product | null
+     areaForAverage({ V, S, bands, item, others, targetRT, over, ceiling }) -> m² of one product | null
          the amount at which the predicted AVERAGE RT60 (AM.services.rt60Average.ofPrediction) over the bands `over`
          (the bands the measured average used; default all six) reaches targetRT; item and others as in treatment.items
      The prediction's headline row is the reference band's (1000 Hz; the first predicted band when a product has no
@@ -34,9 +37,19 @@
    a band where the covered finishes' absorption (library α × area) exceeds the measured A0: the subtraction would leave
    a negative or near-zero absorption, so the library values do not fit the room there (a check says so).
 
+   A ceiling that is mostly absorber (28 December 2026, docs/PANEL-PREDICTION.md). Sabine and Eyring both assume sound spread evenly.
+   With strong absorption on one large surface it is not: sound goes on travelling between the bare walls, and the room
+   rings longer than either says. In 16 rooms with one surface lined, measured before and after, the real time was 1.5 times
+   Sabine's on average (Acta Acustica 2023, 7, 31). So the ceiling's products count at their tested α until together they
+   give what that study found for a surface lined all over (LINED); more of them on the ceiling adds nothing. For a strong absorber (α 0.9) that
+   is at half the ceiling, for a middling one (0.5) at 70 %. No number here is the app's own. Products on the walls keep
+   their tested α: there Sabine matched the measured and simulated rooms.
+   Why not Eyring: it always gives a shorter time than Sabine for the same room, and in the rooms measured before and after the
+   real time was never shorter than Sabine's by more than a few per cent. α from ISO 354 is itself worked out with Sabine.
+
    Assumptions, and when they are in doubt (checks):
-     - a diffuse sound field: Sabine's relation holds for a modest average absorption. Above an average coefficient of
-       about 0.3 (A / S) it overstates RT60 (Eyring's form fits better), so the prediction would read long;
+     - a diffuse sound field, apart from the ceiling above. Above an average coefficient of about 0.3 (A / S) formulas differ
+       more from each other, so the prediction is less certain;
      - the measured RT60 represents the room (one position, the conditions at the time of the take);
      - A0 cannot exceed the room's surface (A0 / S > 1): if it does, the dimensions or the measurement are wrong;
      - laboratory α on the installed product (mounting as tested; edge effects and placement are not modelled);
@@ -46,17 +59,32 @@
   const A = AM.acoustics;
 
   const SABINE_LIMIT = 0.3;
+  // α a strong absorber works at when it lines one whole surface of a room: Acta Acustica 2023, 7, 31, equation 3.
+  const LINED = a => (a <= 0.2 ? a : a >= 1 ? 0.46 : -0.338 * a * a + 0.734 * a + 0.0651);
+  // Absorption per m² of the whole ceiling with a share c of it covered by α: in full, up to what a ceiling lined all over gives.
+  const ceilingAbsorption = (a, c) => Math.min(Math.max(0, Math.min(1, c)) * a, LINED(a));
 
-  function predict({ V, S = null, bands, treatment, referenceBand }) {
-    const items = (treatment.items || [treatment]).map(t => ({ areaM2: Math.max(0, t.areaM2 || 0), alpha: t.alpha || {}, covered: t.coveredAlpha || null }));
+  function predict({ V, S = null, bands, treatment, referenceBand, ceiling = null }) {
+    const items = (treatment.items || [treatment]).map(t => ({ areaM2: Math.max(0, t.areaM2 || 0), alpha: t.alpha || {}, covered: t.coveredAlpha || null, up: Math.max(0, Math.min(1, t.onCeiling || 0)), hung: !!t.hung }));
+    // The share of the ceiling the products cover, and what carried a strong absorber before them.
+    const room = ceiling && ceiling.areaM2 > 0 ? ceiling.areaM2 : null, upM2 = items.reduce((s, t) => s + t.areaM2 * t.up, 0);
+    const had = room ? Math.min(1, (ceiling.treatedM2 || 0) / room) : 0, share = room ? upM2 / room : 0;
+    // How much of its tested value a ceiling product works at in band f (1: in full).
+    const worksAt = f => {
+      if (!(share > 0)) return 1;
+      const a = items.reduce((s, t) => s + t.areaM2 * t.up * (typeof t.alpha[f] === 'number' ? t.alpha[f] : 0), 0) / upM2;
+      return a > 0 ? Math.min(1, Math.max(0, ceilingAbsorption(a, had + share) - ceilingAbsorption(a, had)) / (share * a)) : 1;
+    };
     const area = items.reduce((s, t) => s + t.areaM2, 0);
     const rows = bands.map(b => {
       // An unknown covered finish absorbs as the room does on average at this band (its measured A0 / S), at most 1.
       const mean = b.rt60 != null && S > 0 ? Math.min(1, A.absorptionFromRT(V, b.rt60) / S) : null;
+      const w = worksAt(b.f);
       const parts = items.map(t => {
         const a = t.alpha[b.f], has = typeof a === 'number', c = t.covered ? t.covered[b.f] : null, known = typeof c === 'number';
         const estimated = !known && mean != null, used = known ? c : estimated ? mean : 0;
-        return { areaM2: t.areaM2, alpha: has ? a : null, coveredAlpha: known || estimated ? used : null, coveredKnown: known, coveredEstimated: estimated, addedA: has ? t.areaM2 * (a - used) : null };
+        const working = has ? a * (1 - t.up + t.up * w) : null; // the α it works at in this room: the tested one, less where the ceiling is mostly absorber
+        return { areaM2: t.areaM2, alpha: has ? a : null, workingAlpha: working, reduced: has && working < a - 5e-4, hung: t.hung, coveredAlpha: known || estimated ? used : null, coveredKnown: known, coveredEstimated: estimated, addedA: has ? t.areaM2 * (working - used) : null };
       });
       const missingAlpha = parts.some(x => x.alpha == null);
       const alpha = parts.length === 1 ? parts[0].alpha : null; // kept for single-item readers
@@ -82,13 +110,19 @@
     // The band the calculation is written out at: the reference band, or, where a product has no tested α there (a
     // target judged at other bands can still be predicted), the first band that has a prediction.
     const headline = rows.find(r => r.f === referenceBand && r.predicted != null) || rows.find(r => r.predicted != null) || rows.find(r => r.f === referenceBand) || null;
-    return { model: 'Simplified Sabine', areaM2: area, bands: rows, headline, checks: checks(rows, headline) };
+    return { model: 'Simplified Sabine', areaM2: area, bands: rows, headline, ceilingShare: had + share, checks: checks(rows, headline, had + share, share > 0 ? worksAt : null) };
   }
 
   /* The assumptions this room and plan put in doubt, as { id, band, text }. They are shown with the result; they do not
      change it. */
-  function checks(rows, headline) {
+  function checks(rows, headline, share, worksAt) {
     const out = [], fmtA = x => x.toFixed(2);
+    const less = worksAt ? rows.filter(r => r.predicted != null && worksAt(r.f) < 0.985) : [];
+    if (less.length) {
+      const r = less.find(x => headline && x.f === headline.f) || less[0];
+      out.push({ id: 'ceiling-mostly-covered', bands: less.map(x => x.f),
+        text: `The ceiling is ${Math.round(100 * Math.min(1, share))} % covered. With most of the absorption on one surface, sound keeps travelling between the walls, so at ${r.f} Hz the ceiling panels count for ${Math.round(100 * worksAt(r.f))} % of their tested value and more of them there adds nothing. Panels on the walls would do more.` });
+    }
     const exceeds = rows.filter(r => r.coveredExceedsMeasured);
     if (exceeds.length) out.push({ id: 'covered-exceeds-measured', bands: exceeds.map(r => r.f),
       text: `At ${exceeds.map(r => `${r.f} Hz`).join(', ')} the finishes the products cover would, by their library values, absorb more (${exceeds.map(r => `${r.removedA.toFixed(1)} m²`).join(', ')}) than the whole room measured (${exceeds.map(r => `${r.existingA.toFixed(1)} m²`).join(', ')}). Those values do not fit this room there, so no prediction is made at ${exceeds.length > 1 ? 'those bands' : 'that band'}. Check the room's surfaces.` });
@@ -99,7 +133,7 @@
     if (high.length) {
       const h = high.find(r => headline && r.f === headline.f) || high[0];
       out.push({ id: 'high-absorption', bands: high.map(r => r.f),
-        text: `With the treatment the room's average absorption coefficient reaches ${fmtA(h.meanAlphaAfter)} at ${h.f} Hz. Sabine's relation overstates RT60 above about ${SABINE_LIMIT}, so the real result is likely shorter than predicted${h.eyring != null && h.predicted != null ? `: at ${h.f} Hz Sabine gives ${h.predicted.toFixed(2)} s and Eyring's relation, calibrated to the same measurement, ${h.eyring.toFixed(2)} s (${Math.round(100 * (1 - h.eyring / h.predicted))} % shorter)` : ''}${high.length > 1 ? ` (also above ${SABINE_LIMIT} at ${high.filter(r => r !== h).map(r => `${r.f} Hz`).join(', ')})` : ''}. The prediction keeps Sabine's value.` });
+        text: `With the treatment the room's average absorption coefficient reaches ${fmtA(h.meanAlphaAfter)} at ${h.f} Hz. Above about ${SABINE_LIMIT} the prediction is less certain, because the formulas differ more${h.eyring != null && h.predicted != null ? `: at ${h.f} Hz Sabine gives ${h.predicted.toFixed(2)} s and Eyring's relation, calibrated to the same measurement, ${h.eyring.toFixed(2)} s (${Math.round(100 * (1 - h.eyring / h.predicted))} % shorter)` : ''}${high.length > 1 ? ` (also above ${SABINE_LIMIT} at ${high.filter(r => r !== h).map(r => `${r.f} Hz`).join(', ')})` : ''}. The app uses Sabine's value: in rooms measured before and after treatment the real time was close to it or longer. Measure again after installation.` });
     }
     return out;
   }
@@ -127,8 +161,8 @@
      0 when the average is already at or below the target; null when there is no predicted average (a band not
      measured, a product without tested α there, finishes that do not fit the room) or when even the lowest point stays
      above the target (no amount of this product reaches it). */
-  function areaForAverage({ V, S = null, bands, item, others = [], targetRT, over }) {
-    const avgAt = x => AM.services.rt60Average.ofPrediction(predict({ V, S, bands, treatment: { items: [...others, Object.assign({}, item, { areaM2: x })] } }).bands, over);
+  function areaForAverage({ V, S = null, bands, item, others = [], targetRT, over, ceiling = null }) {
+    const avgAt = x => AM.services.rt60Average.ofPrediction(predict({ V, S, bands, ceiling, treatment: { items: [...others, Object.assign({}, item, { areaM2: x })] } }).bands, over);
     const val = x => { const a = avgAt(x); return a.available ? a.value : Infinity; };
     const start = val(0);
     if (start === Infinity || !(targetRT > 0)) return null;
@@ -150,5 +184,5 @@
     return b;
   }
 
-  AM.services.prediction = { kind: 'simplified-sabine', SABINE_LIMIT, predict, absorptionNeeded, areaFor, areaForAverage };
+  AM.services.prediction = { kind: 'simplified-sabine', SABINE_LIMIT, LINED, ceilingAbsorption, predict, absorptionNeeded, areaFor, areaForAverage };
 })(window.AM);

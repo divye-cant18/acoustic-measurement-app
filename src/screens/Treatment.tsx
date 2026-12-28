@@ -467,11 +467,12 @@ function PlanTable({ p, plan, pred, sel, note }: { p: Project; plan: any; pred: 
             <thead><tr><th />{pred.bands.map((b: any) => <th className="r" key={b.f}>{fmt.hz(b.f)}</th>)}</tr></thead>
             <tbody>
               {pred.items.map((it: any, k: number) => {
-                const covered = pred.bands.some((b: any) => b.items[k].coveredKnown);
+                const covered = pred.bands.some((b: any) => b.items[k].coveredKnown && !b.items[k].hung), less = pred.bands.some((b: any) => b.items[k].reduced);
                 return [
                   <tr className="pl-item" key={`${it.id}-a`}><td>{`#${it.no} ${it.product.name} · α`}</td>{pred.bands.map((b: any) => <td className="r" key={b.f}>{isNum(b.items[k].alpha) ? b.items[k].alpha.toFixed(2) : <span className="cell-missing">—</span>}</td>)}</tr>,
+                  less ? <tr className="pl-sub" key={`${it.id}-w`}><td>α it works at, as the ceiling is mostly covered</td>{pred.bands.map((b: any) => <td className="r" key={b.f}>{isNum(b.items[k].workingAlpha) ? b.items[k].workingAlpha.toFixed(2) : '—'}</td>)}</tr> : null,
                   covered ? <tr className="pl-sub" key={`${it.id}-c`}><td>{`α of the finish it covers (${it.placement})`}</td>{pred.bands.map((b: any) => <td className="r" key={b.f}>{isNum(b.items[k].coveredAlpha) ? b.items[k].coveredAlpha.toFixed(2) : '—'}</td>)}</tr> : null,
-                  <tr className="pl-sub" key={`${it.id}-d`}><td>{`Added: ${it.areaM2.toFixed(2)} m² × ${covered ? '(α − finish α)' : 'α'}`}</td>{pred.bands.map((b: any) => <td className="r" key={b.f}>{isNum(b.items[k].addedA) ? b.items[k].addedA.toFixed(2) : '—'}</td>)}</tr>,
+                  <tr className="pl-sub" key={`${it.id}-d`}><td>{`Added: ${it.areaM2.toFixed(2)} m² × ${covered ? `(${less ? 'working α' : 'α'} − finish α)` : less ? 'working α' : 'α'}`}</td>{pred.bands.map((b: any) => <td className="r" key={b.f}>{isNum(b.items[k].addedA) ? b.items[k].addedA.toFixed(2) : '—'}</td>)}</tr>,
                 ];
               })}
               <tr className="pl-sum"><td>Combined added absorption (m²)</td>{pred.bands.map((b: any) => <td className="r" key={b.f}>{isNum(b.addedA) ? b.addedA.toFixed(2) : '—'}</td>)}</tr>
@@ -725,7 +726,8 @@ function AmountCard({ p, sel, pred, a }: { p: Project; sel: any; pred: any; a: a
   const amt = D.autoAmount(p, sel) as any, auto = D.isAutoAmount(p, sel), multi = D.treatmentPlan(p).complete.length > 1;
   const x = pred && pred.items.find((i: any) => i.id === sel.id), cov = D.coverage(p, sel.placement)[0], goal = amt ? amt.goal : null;
   const under = SURF.coveredBy(p.room, sel.placement), f0 = pred && pred.headline ? pred.headline.f : DEMO.REFERENCE_BAND;
-  const covers = under.known
+  const hangs = (SOL().ofProduct(sel.product.id) || {}).category === 'clouds', full = !!pred && pred.checks.some((c: any) => c.id === 'ceiling-mostly-covered');
+  const covers = hangs ? 'It hangs below the ceiling, so it covers nothing.' : under.known
     ? `It covers the finish of ${under.names.join(', ')} (α ${under.alpha[DEMO.REFERENCE_BAND].toFixed(2)} at ${fmt.hz(DEMO.REFERENCE_BAND)}, from Room Setup), whose own absorption on this area is replaced, not counted twice.`
     : `The finish there is not complete in Room Setup (${under.why || 'not set'}), so it is taken to absorb as much as the room does on average (the room's measured absorption ÷ its surface, at each band).`;
   const sizeOptions = sel.sizes.map((o: any) => ({ value: String(o.index), label: o.label }));
@@ -737,7 +739,7 @@ function AmountCard({ p, sel, pred, a }: { p: Project; sel: any; pred: any; a: a
     : st === 'within' ? <p className="auto-say is-good"><Icon name="seal" size={16} sw={2.2} />{`${multi ? 'With the whole plan the room' : 'The room'} meets the target.`}</p>
       : st === 'below' && a.status === 'below' ? <p className="auto-say">{`The room ${a.verdict.dry ? 'is too dry already' : 'was already below the target'}, so it would become drier still. Treatment is not recommended.`}</p>
         : v && v.dry && st === 'below' ? <p className="auto-say">{`Too much: the average would be ${fmt.s(v.dry.value)}, below ${fmt.s(v.dry.level)}, and the room would feel lifeless. Use less of it.`}</p>
-        : v ? <p className="auto-say">{`Not there yet: the average would be ${fmt.s(pred.predicted)}, ${st === 'below' ? 'below the target range. Use less of it.' : `above the ${fmt.s(a.target.max)} limit. Use more of it, add a second product, or choose another mounting.`}`}</p> : null;
+        : v ? <p className="auto-say">{`Not there yet: the average would be ${fmt.s(pred.predicted)}, ${st === 'below' ? 'below the target range. Use less of it.' : `above the ${fmt.s(a.target.max)} limit. ${full ? 'The ceiling is mostly covered already, so more there adds nothing: add panels on the walls.' : 'Use more of it, add a second product, or choose another mounting.'}`}`}</p> : null;
   const amountNote = !amt ? null
     : !amt.needed && amt.areaM2 === 0 ? a.verdict.near ? 'The room is already acceptable, so the app suggests none. Move the bar to see what some would do.' : 'The room already meets the target, so the app suggests none. Move the bar to see what some would do.'
       : amt.areaM2 === 0 && D.treatmentPlan(p).complete.length > 1 ? 'With your other products the room needs none of this one, so the app suggests none. Move the bar to use some anyway, or remove it.'
@@ -797,7 +799,7 @@ export function TreatmentScreen({ ctx }: { ctx: Ctx }) {
   // Sabine's equivalent absorption for the average RT60: what reaching the target needs, and what the plan adds (shown in the calculation).
   const need = D.absorptionGap(p) || 0;
   const added = pred ? acoustics.absorptionFromRT(g.V, pred.predicted) - acoustics.absorptionFromRT(g.V, pred.measured) : 0;
-  const note = a.status === 'above' && need > 0.05 ? `Simplified Sabine estimate from the average RT60: about ${need.toFixed(1)} m² more absorption brings it from ${fmt.s(a.rt)} to ${fmt.s(TGT.aim(a.target))}${pred ? `; the plan adds the equivalent of ${added.toFixed(1)} m²` : ''}. The app works the plan out in each band and compares the average of them with the target.` : null;
+  const note = a.status === 'above' && need > 0.05 ? `Estimate from the average RT60 (Sabine's formula): about ${need.toFixed(1)} m² more absorption brings it from ${fmt.s(a.rt)} to ${fmt.s(TGT.aim(a.target))}${pred ? `; the plan adds the equivalent of ${added.toFixed(1)} m²` : ''}. The app works the plan out in each band and compares the average of them with the target.` : null;
   const c = ctx.state.ui.catalog, sol = c.view === 'product' && c.group ? SOL().get(c.group) : null;
   const first = sol ? chosenIn(p, sol) : [], edited = first.find((it: any) => it.id === p.treatment.active) || first[0], open = !!edited && edited.complete;
   const removed = ctx.state.ui.removed as { no: number; name: string } | null | undefined;

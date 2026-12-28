@@ -149,7 +149,7 @@ prediction. The room's volume is needed (V); its total surface (from L, W, H) is
 **Assumptions, and when this room puts them in doubt** (`checks`, shown on Predicted Result and in the report):
 
 - *A diffuse sound field.* Sabine's relation holds for a modest average absorption coefficient (A / S). Above about 0.3
-  it overstates RT60 (Eyring's form fits better), so the real result is likely a little shorter than predicted. Flagged
+  the prediction is less certain. Rooms measured before and after came out close to Sabine or longer (docs/PANEL-PREDICTION.md). Flagged
   when the predicted room's average coefficient exceeds 0.3.
 - *The measured RT60 represents the room*: one position, the conditions at the time of the take.
 - *A0 cannot exceed the room's surface.* If the measured RT60 implies more absorption than the room has surface, the
