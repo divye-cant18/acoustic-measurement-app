@@ -423,6 +423,16 @@
     return out;
   }
 
+  /* Wall types that had no sound data until 29 December 2026, so a room saved before then has none for them: they take
+     their type's entry now, as choosing the type does (a wall, or a section of one). Nothing else is touched. */
+  const LATE_TYPES = ['mirror', 'metal-sheet', 'acp-cladding', 'green-wall'];
+  function fillLateTypes(surfaces) {
+    Object.values(surfaces || {}).forEach(s => [s, ...sectionsOf(s)].forEach(x => {
+      if (x && !x.material && LATE_TYPES.includes(x.type)) x.material = (typeOf('wall', x.type) || {}).material || '';
+    }));
+    return surfaces;
+  }
+
   /* ---------- in words ---------- */
   function partText(p) {
     if (!p.materialId) return 'not chosen';
@@ -497,6 +507,6 @@
     placementsFor, placementKeys, material, materialsFor, familyOf, categoryOf, alphaOf, sourceOf, classOf, openingArea, wallDimError, surfaceModel, coveredBy,
     constructionsFor, finishesFor, finishFits, materialFits, constructionOf, finishOf, constructionText, finishText, equipmentOf,
     typesOf, typeOf, typesFor, typeGroups, searchTypes, typeOfSurface, typeText, soundRating, SOUND_WORDS, openingTypesFor, openingTypeOf, coverTypesFor, coverTypeOf, sectionsOf, fittedTreatment,
-    describe, finishes, totals, customMaterials, fromLegacy,
+    describe, finishes, totals, customMaterials, fromLegacy, fillLateTypes,
   };
 })(window.AM);

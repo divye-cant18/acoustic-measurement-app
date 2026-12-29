@@ -57,7 +57,7 @@ says what it looks like, and once chosen its line says how much sound it absorbs
 
 Behind each type (`SURFACE_TYPES` in `js/data/room-form.js`) are the construction and finish it stands for, and the
 library entry used as its **typical** sound data: the entry that describes it most closely, from a published table where
-one has all six bands. No value is made up: where the library has nothing for a type (a mirror wall, metal sheet), none
+one has all six bands. No value is made up: where the library has nothing for a type ("Something else"), none
 is set, the surface is recorded as described, and the treatment prediction treats it as unknown. Anyone who knows the
 exact build-up can open "Exact type and sound data (optional)" and pick the exact library entry (with its sizes and α per
 band); only that type's entries are offered there. The detailed construction and finish lists of the earlier form are no
@@ -98,8 +98,8 @@ gypsum, ceiling tiles, wood, open & exposed, and acoustic treatment. "Something 
 ("Split the wall") list the same groups in their select.
 
 Two wall types were added: **ACP or aluminium composite cladding** (metal, coated) and **Green wall (plants or moss)**
-(a new finish, "Plants or moss"). The library has no sourced data for either, so none is set: they are recorded as
-described, drawn in the 3D room, and treated as unknown by the treatment prediction, like a mirror wall. The other
+(a new finish, "Plants or moss"). Both, and the mirror wall and metal sheet, had no sourced data until 29 December 2026
+(section 2 of docs/ROOM-SURFACES.md says what they use now). The other
 materials asked for were already types, under the names above (marble, granite and Kota stone; IPS and epoxy floors;
 laminate, HPL and veneer panelling; stone cladding; wooden false ceilings; open ceilings with ducts in view), and are now
 found by those words too.
@@ -125,8 +125,8 @@ found by those words too.
 | Concrete blocks, bare | Concrete block, unpainted | HyperPhysics (Hall, Musical Acoustics) |
 | Cork or pin board | Cork board 25 mm on solid backing | Absorption coefficients table (acoustic.ua) |
 | Curtains or drapes | Curtains hung in folds against solid wall | Absorption coefficients table (acoustic.ua) |
-| Green wall (plants or moss) | none in the library (recorded, treated as unknown) | — |
-| Mirror wall | none in the library (recorded, treated as unknown) | — |
+| Green wall (plants or moss) | Preserved moss, 35–45 mm on 3 mm MDF, Istituto Giordano 386512 | 0.05 / 0.10 / 0.25 / 0.40 / 0.40 / 0.35 |
+| Mirror wall | Glass, 6 mm (acoustic.ua) | 0.10 / 0.06 / 0.04 / 0.03 / 0.02 / 0.02 |
 | Metal sheet or cladding | none in the library (recorded, treated as unknown) | — |
 | ACP or aluminium composite cladding | none in the library (recorded, treated as unknown) | — |
 | Something else | none in the library (recorded, treated as unknown) | — |
@@ -253,7 +253,7 @@ found by those words too.
 
 The construction, finish and data selects only offer what fits: finishes a construction can carry
 (`FITS` in `room-form.js`), and library entries that describe that construction and finish (`classify`, from each
-entry's family and wording; every one of the 233 entries maps to at least one). Constructions and finishes common in the
+entry's family and wording; every one of the 235 entries maps to at least one). Constructions and finishes common in the
 chosen industry are listed first. The library list can be searched.
 
 ## Calculations

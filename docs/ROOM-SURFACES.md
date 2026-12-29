@@ -63,26 +63,34 @@ change. Their surfaces, measurements and history are kept as they are.
 
 ## 2. The material library (`js/data/materials.js`)
 
-233 materials from 32 sources, gathered on 12 October 2026 by fetching each page or PDF and reading the values from it
+235 materials from 34 sources, gathered on 12 October 2026 by fetching each page or PDF and reading the values from it
 (HTML tables parsed from the raw page, PDFs from their extracted text). Values seen only in a search-result summary were
 not used. Two Rockfon pages were checked again by hand afterwards (Sonar, five rows; Koral Tenor): all values matched.
 Two entries were added on 26 October 2026 for types of the Vicoustic room list: Rockfon CleanSpace Pro 20 mm, 200 mm
 suspension (hygiene ceiling tiles; αp 0.40/0.90/1.00/0.95/1.00/1.00, Rockfon UK product page) and Ecophon Akusto Wall C
 Extra Bass, 80 mm (low-frequency wall absorber; αp 0.65/1.00/0.95/1.00/1.00/1.00, the Ecophon system page, matching its
-Akusto leaflets). Types for which no sourced octave-band data was found (hygienic PVC or HPL walls, solid metal
-cladding, epoxy floors, a slatted ceiling) were not added. In the app the library is used to describe the room and
+Akusto leaflets). Types for which no sourced octave-band data was found (hygienic PVC or HPL walls, epoxy floors, a slatted ceiling) were not added. In the app the library is used to describe the room and
 for the α of the finish a product covers.
+
+Four wall types had no value until 29 December 2026 and counted as unknown (as fully hard in the Estimate app):
+
+| Type | Uses | 125 to 4000 Hz | How well it fits |
+|---|---|---|---|
+| Green wall | Istituto Giordano test 386512: preserved moss on 3 mm MDF, ISO 354, mounting A | 0.05 0.10 0.25 0.40 0.40 0.35 | A test of such a wall. Moss with an absorbing layer behind it, or living plants in deep soil, absorbs more |
+| ACP | ALUCOBOND PLUS data table: αs 0.05, ISO 354 | 0.05 at all six | The maker gives one figure, not one per band |
+| Metal sheet | Steel decking (acoustic.ua), as the metal roof already did | 0.13 0.09 0.08 0.09 0.11 0.11 | Bare profiled steel; no table read has a row for walls |
+| Mirror | Glass, 6 mm (acoustic.ua) | 0.10 0.06 0.04 0.03 0.02 0.02 | A mirror is a pane of this glass; no table read has a row for mirrors |
 
 | Surface | Categories (families) |
 |---|---|
-| Walls (143) | Masonry and concrete (brick, concrete block, concrete, stone and lime, tiles and marble) · Plaster and plasterboard · Wood and boards (timber and board linings, slotted and perforated wood, cork) · Curtains and fabrics (curtains and drapes, fabric and felt) · Glass · Acoustic panels and absorbers |
+| Walls (146) | Masonry and concrete (brick, concrete block, concrete, stone and lime, tiles and marble) · Plaster and plasterboard · Wood and boards (timber and board linings, slotted and perforated wood, cork) · Curtains and fabrics (curtains and drapes, fabric and felt) · Glass · Metal · Plants and moss · Acoustic panels and absorbers |
 | Floors (65) | Carpet (carpet, carpet tiles) · Hard floors (concrete, stone/marble/tiles, timber floor, parquet) · Resilient floors (linoleum and vinyl, rubber and cork) · Access floors |
 | Ceilings (69) | Concrete and plaster · Timber and metal · Suspended acoustic ceilings (acoustic ceiling tiles, perforated metal, perforated plasterboard) · Acoustic panels and absorbers |
 | Openings (13) | Doors (1: solid wooden door) · Windows and glazed doors (11 glazing types) · Open areas (1) |
 
 | Class | Count | Meaning |
 |---|---|---|
-| manufacturer | 50 | A named product tested to ISO 354 (αp per ISO 11654, octave, 0.05 steps) or ASTM C423 (the one-third-octave value at the octave centre), mounting stated |
+| manufacturer | 52 | A named product tested to ISO 354 (αp per ISO 11654, octave, 0.05 steps) or ASTM C423 (the one-third-octave value at the octave centre), mounting stated |
 | published | 20 | A reference table with its citation: Hall, *Musical Acoustics* 2nd ed. Table 15.1 (via HyperPhysics); Approved Document E Table 7.1 (no 125 Hz column) |
 | compilation | 162 | Widely reproduced tables without an original citation: Acoustical Surfaces, the acoustic.ua PDF, pyroomacoustics (citing Vorländer, *Auralization*, 2008), sengpielaudio, Commercial Acoustics |
 | definition | 1 | Open doorway or gap: 1 m² of opening = 1 sabin |

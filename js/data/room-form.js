@@ -98,11 +98,12 @@
       case 'Timber and board linings': return { c: kind === 'ceiling' ? ['timber', 'concrete'] : ['timber', 'concrete', 'masonry', 'plasterboard'], f: [painted ? 'painted' : 'wood'] };
       case 'Slotted and perforated wood': return { c: ['timber', 'concrete', 'masonry', 'plasterboard'], f: ['wood-acoustic'] };
       case 'Cork': return { c: ['concrete', 'masonry'], f: ['cork'] };
-      case 'Glass': return { c: ['glass'], f: ['exposed'] };
+      case 'Glass': return { c: ['glass'], f: /^glass, 6 mm/.test(v) ? ['exposed', 'mirror'] : ['exposed'] };
       case 'Curtains and drapes': return { c: ANY, f: ['curtain'] };
       case 'Fabric and felt': return { c: ANY, f: ['fabric'] };
       case 'Acoustic panels and absorbers': return { c: ANY, f: ['acoustic'] };
-      case 'Metal': return { c: ['metal'], f: ['exposed'] };
+      case 'Metal': return { c: ['metal'], f: [/composite/.test(v) ? 'painted' : 'exposed'] };
+      case 'Plants and moss': return { c: ['concrete', 'masonry', 'plasterboard'], f: ['plants'] };
       case 'Acoustic ceiling tiles': return { c: ['suspended'], f: ['ceiling-tiles'] };
       case 'Perforated metal ceiling': return { c: ['suspended', 'metal'], f: ['perforated-metal'] };
       case 'Perforated plasterboard': return { c: ['suspended', 'plasterboard'], f: ['perforated-board'] };
@@ -189,11 +190,11 @@
       T('cork', 'Cork or pin board', 'Notice boards and pin boards, or cork wall covering.', 'masonry', 'cork', 'aua-cork-board-25-mm-on-solid-backing'),
       T('curtains', 'Curtains or drapes', 'Fabric curtains hung along the wall.', '', 'curtain', 'aua-curtains-hung-in-folds-against-solid-wall'),
       // Added 12 November 2026. The library has no sourced data for a planted or moss wall yet, so none is borrowed.
-      T('green-wall', 'Green wall (plants or moss)', 'A living wall of plants, or preserved moss or grass panels.', '', 'plants', null),
-      T('mirror', 'Mirror wall', 'Large mirrors, e.g. in a gym or dance studio.', 'glass', 'mirror', null),
-      T('metal-sheet', 'Metal sheet or cladding', 'Profiled or flat metal sheets, as in workshops and warehouses.', 'metal', 'exposed', null),
+      T('green-wall', 'Green wall (plants or moss)', 'A living wall of plants, or preserved moss or grass panels.', '', 'plants', 'mfr-green-habitat-moss-45-mm-type-a'),
+      T('mirror', 'Mirror wall', 'Large mirrors, e.g. in a gym or dance studio.', 'glass', 'mirror', 'aua-glass-6-mm'),
+      T('metal-sheet', 'Metal sheet or cladding', 'Profiled or flat metal sheets, as in workshops and warehouses.', 'metal', 'exposed', 'aua-steel-decking'),
       // Added 12 November 2026. Aluminium composite panels on a frame: no sourced data in the library for them yet.
-      T('acp-cladding', 'ACP or aluminium composite cladding', 'Coated aluminium composite panels (ACP) fixed on a frame, as in showrooms, malls and lift lobbies.', 'metal', 'painted', null),
+      T('acp-cladding', 'ACP or aluminium composite cladding', 'Coated aluminium composite panels (ACP) fixed on a frame, as in showrooms, malls and lift lobbies.', 'metal', 'painted', 'mfr-alucobond-plus-aluminium-composite'),
       T('other', 'Something else', 'Not in this list: type what it is.', '', 'other', null),
     ],
     floor: [

@@ -151,8 +151,8 @@
       check('Filled through the step\'s own actions: industry, room type, activity, name, 8 × 5 × 3 m, 12 people; the step can now be finished',
         room().industry === ind && room().type === type && room().use === use && room().name === 'Board room' && room().L === 8 && room().W === 5 && room().H === 3 && room().occupancy === 12 && W.get('room').canContinue(p()).ok,
         json({ industry: room().industry, type: room().type, use: room().use, L: room().L, W: room().W, H: room().H }));
-      check('Surfaces as chosen with buttons: ACP cladding (metal, no sound data), "Something else" named "jute wall covering" (listed for review), grid ceiling with its typical data',
-        s.wall1.type === 'acp-cladding' && s.wall1.construction === 'metal' && s.wall1.material === '' && s.wall2.type === 'other' && s.wall2.finishOther.name === 'jute wall covering'
+      check('Surfaces as chosen with buttons: ACP cladding (metal, the ALUCOBOND value), "Something else" named "jute wall covering" (listed for review), grid ceiling with its typical data',
+        s.wall1.type === 'acp-cladding' && s.wall1.construction === 'metal' && s.wall1.material === 'mfr-alucobond-plus-aluminium-composite' && s.wall2.type === 'other' && s.wall2.finishOther.name === 'jute wall covering'
           && SF.customMaterials(room()).some(c => c.name === 'jute wall covering') && s.ceiling.type === 'grid-tiles' && s.ceiling.material === SF.typeOf('ceiling', 'grid-tiles').material,
         `${s.wall1.type}; ${json(s.wall2.finishOther)}; ${s.ceiling.type}`);
       check('Two windows on Wall 3 and a door on Wall 4, each at the standard size (window 1.2 × 1.2 m, door 0.9 × 2.1 m)',

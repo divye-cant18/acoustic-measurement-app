@@ -107,6 +107,7 @@
     migrateTarget(p);
     // Six surfaces, from an earlier single floor / walls / ceiling choice where it names one material (surfaces.fromLegacy).
     if (p.room && !p.room.surfaces) p.room.surfaces = AM.services.surfaces.fromLegacy(p.room);
+    if (p.room) AM.services.surfaces.fillLateTypes(p.room.surfaces);
     const cat = AM.services.catalog, t = p.treatment;
     let changed = false;
     t.items = t.items.filter(it => { const ok = !!cat.getProduct(it.productId); changed = changed || !ok; return ok; });

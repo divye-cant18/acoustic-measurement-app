@@ -197,8 +197,8 @@
         return !m || !m.surfaces.includes(k) || !SF.materialFits(t.material, k, t.construction, t.finish);
       }).map(t => `${k}:${t.id}`));
       const noData = kinds.flatMap(k => RF.SURFACE_TYPES[k].filter(t => !t.material).map(t => `${k}:${t.id}`));
-      check('Every everyday type has a construction and finish that fit, and typical sound data from a library entry that describes it; only these have none: green wall, mirror, metal sheet, ACP cladding and "Something else"',
-        !bad.length && json(noData) === json(['wall:green-wall', 'wall:mirror', 'wall:metal-sheet', 'wall:acp-cladding', 'wall:other', 'floor:other', 'ceiling:other']), bad.join(', ') || `no data: ${noData.join(', ')}`);
+      check('Every everyday type has a construction and finish that fit, and typical sound data from a library entry that describes it; only "Something else" has none',
+        !bad.length && json(noData) === json(['wall:other', 'floor:other', 'ceiling:other']), bad.join(', ') || `no data: ${noData.join(', ')}`);
       const types = [...new Set(D.ALL_INDUSTRIES.flatMap(i => [...i.types, ...i.retired]))].filter(t => t !== 'Other');
       const missing = types.filter(t => { const l = RF.ROOM_MATERIALS[t]; return !l || kinds.some(k => !l[k] || !l[k].length || l[k].some(id => !SF.typeOf(k, id))); });
       check('Every room type has its own list of the walls, floors and ceilings common in it, each a type in the list', !missing.length, missing.join(', ') || `${types.length} room types`);
@@ -208,6 +208,11 @@
         added.every(a => a.m && a.m.alpha.length === 6 && a.m.alpha.every(v => typeof v === 'number') && a.src && /^https:/.test(a.src.url) && a.m.quality === 'manufacturer')
           && RF.ROOM_MATERIALS['Examination room'].ceiling.includes('hygiene-tiles') && RF.ROOM_MATERIALS['Monitoring / control centre'].wall.includes('bass-absorber') && RF.COVER_TYPES.wall.includes('felt-panels'),
         added.map(a => `${a.id}: ${a.m ? json(a.m.alpha) : 'none'} (${a.src ? a.src.short : 'no source'})`).join(' · '));
+      // The four that had none until 29 December 2026: α typed here from the sources, apart from the library.
+      const four = { mirror: [0.1, 0.06, 0.04, 0.03, 0.02, 0.02], 'metal-sheet': [0.13, 0.09, 0.08, 0.09, 0.11, 0.11], 'acp-cladding': [0.05, 0.05, 0.05, 0.05, 0.05, 0.05], 'green-wall': [0.05, 0.1, 0.25, 0.4, 0.4, 0.35] };
+      check('Mirror (6 mm glass), metal sheet (steel decking), ACP (ALUCOBOND, ISO 354) and a green wall (moss, Istituto Giordano 386512) have their published values at all six bands',
+        Object.entries(four).every(([id, a]) => { const m = SF.material(SF.typeOf('wall', id).material); return m && json(m.alpha) === json(a) && m.surfaces.includes('wall') && /^https:/.test(AM.materialData.SOURCES[m.source].url); }),
+        Object.keys(four).map(id => `${id}: ${SF.typeOf('wall', id).material}`).join(' · '));
       const lobby = SF.typesFor('floor', { type: 'Hotel lobby', industry: 'Hospitality and restaurants' }), mine = SF.typesFor('wall', { type: 'Other', industry: 'Industrial and commercial facilities' });
       check('The common types come first: a hotel lobby\'s floors start with marble, granite or Kota stone; a room type the user names uses its industry\'s list; "Something else" is always last',
         lobby.common[0].id === 'stone' && /hotel lobby/.test(lobby.label) && mine.common[0].id === 'block-bare' && mine.label === 'Common in this industry' && lobby.rest[lobby.rest.length - 1].id === 'other' && !lobby.common.some(t => t.id === 'other'),
@@ -252,11 +257,15 @@
       act.setSurfaceType(ctx(), 'wall3|gypsum-partition');
       check('An exact entry of the same type (2 × 13 mm plasterboard) keeps the type, and choosing the type again does not replace it', w3().type === 'gypsum-partition' && w3().material === PLASTERBOARD, `${w3().type}; ${w3().material}`);
       act.setSurfaceType(ctx(), 'wall3|mirror');
-      check('Another type replaces it: a mirror wall has no library data, so none is set (never a borrowed value)', w3().type === 'mirror' && w3().construction === 'glass' && w3().finish === 'mirror' && w3().material === '' && SF.surfaceModel(p().room, 'wall3').parts.find(x => x.role === 'finish').alpha == null,
+      check('Another type replaces it: a mirror wall takes the values of 6 mm glass', w3().type === 'mirror' && w3().construction === 'glass' && w3().finish === 'mirror' && w3().material === 'aua-glass-6-mm',
         json(w3()).slice(0, 200));
       act.setSurfaceType(ctx(), 'wall3|green-wall');
-      check('A green wall (plants or moss): its own finish, no borrowed sound data, and its name in words', w3().type === 'green-wall' && w3().finish === 'plants' && w3().material === '' && SF.typeText(w3(), 'wall') === 'Green wall (plants or moss)',
+      check('A green wall (plants or moss): its own finish, the tested moss, and its name in words', w3().type === 'green-wall' && w3().finish === 'plants' && w3().material === 'mfr-green-habitat-moss-45-mm-type-a' && SF.typeText(w3(), 'wall') === 'Green wall (plants or moss)',
         json(w3()).slice(0, 200));
+      const saved = { wall1: { type: 'mirror', material: '', sections: [{ id: 's1', type: 'acp-cladding', material: '', widthM: 1 }, { id: 's2', type: '', material: '', widthM: 1 }] }, wall2: { type: 'mirror', material: 'aua-glass-4-mm' }, wall3: { type: 'other', material: '' }, wall4: { type: 'glass', material: '' }, floor: { type: '', material: '' } };
+      const filled = SF.fillLateTypes(JSON.parse(json(saved)));
+      check('A room saved while mirror, metal, ACP and green walls had no value gets it when opened (a section too); an exact entry chosen, "Something else" and every other surface stay as saved',
+        filled.wall1.material === 'aua-glass-6-mm' && filled.wall1.sections[0].material === 'mfr-alucobond-plus-aluminium-composite' && filled.wall1.sections[1].material === '' && ['wall2', 'wall3', 'wall4', 'floor'].every(k => json(filled[k]) === json(saved[k])), json(filled.wall1));
       act.setSurfaceType(ctx(), 'wall3|other');
       S.set('room.surfaces.wall3.finishOther', { name: 'Jute wall covering', notes: '' });
       check('"Something else": its name is asked, it has no sound data, and it is listed for review with the report form', w3().type === 'other' && w3().finish === 'other' && !w3().material && SF.typeText(w3(), 'wall') === 'Jute wall covering' && SF.customMaterials(p().room).some(c => c.name === 'Jute wall covering'),
@@ -475,8 +484,8 @@
       const narrowed = chips6();
       q6().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
       await sleep(60);
-      check('Type to search on Wall 6: "ACP" leaves ACP cladding and "Something else"; Enter chooses it, and with no sourced data none is set',
-        json(narrowed) === json(['acp-cladding', 'other']) && p().room.surfaces.wall6.type === 'acp-cladding' && p().room.surfaces.wall6.material === '' && p().room.surfaces.wall6.construction === 'metal',
+      check('Type to search on Wall 6: "ACP" leaves ACP cladding and "Something else"; Enter chooses it, with the ALUCOBOND value',
+        json(narrowed) === json(['acp-cladding', 'other']) && p().room.surfaces.wall6.type === 'acp-cladding' && p().room.surfaces.wall6.material === 'mfr-alucobond-plus-aluminium-composite' && p().room.surfaces.wall6.construction === 'metal',
         `${narrowed.join(', ')}; ${p().room.surfaces.wall6.type}`);
       type6('');
       await sleep(60);

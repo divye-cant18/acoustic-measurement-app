@@ -287,7 +287,7 @@ narrower screens (up to 1180 px) the 3D room is its own card after Floor and cei
 turns it while up and down scrolls the page. Without WebGL it keeps the flat sketch. Each room type has a target only
 where a reference sets one (docs/TARGET-CRITERIA.md).
 
-The library holds 233 materials from 32 sources (50 manufacturer test reports, 20 from published tables with a citation,
+The library holds 235 materials from 34 sources (52 manufacturer test reports, 20 from published tables with a citation,
 162 from engineering compilations, 1 by definition), each with its source link, conditions and notes; a band a source
 does not give is empty, never 0. Doors and windows are not chosen for the user. docs/ROOM-SURFACES.md lists the sources,
 the rows left out and why, and what could not be found.
