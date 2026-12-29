@@ -155,25 +155,47 @@ export const movedByHand = (p: Project) => (p.treatment.items as any[]).some(x =
 // Back to the app's own arrangement.
 export function arrangeForMe() { const before = copy(spotsNow()); setSpots(before.map(({ id }) => ({ id }))); remember({ what: 'pieces', before }); }
 
-/* ---------- undo: the moves made in this visit of the project, last one first ---------- */
+/* ---------- undo and redo: the moves made in this visit of the project, last one first ---------- */
 type Step = { what: 'room'; before: any; after: string; wide: boolean } | { what: 'pieces'; before: any[] } | { what: 'sound'; before: unknown }; // sound: speakers and the listener (src/ui/sound.ts)
-let steps: Step[] = [], of = '';
-export function remember(s: Step) { const id = S.state.project!.id; if (of !== id) { of = id; steps = []; } steps = [...steps.slice(-29), s]; S.ui({}); }
-// A move of something in the room is only taken back while the walls are as that move left them: a later change to them is never lost.
-export function canUndo(what: 'room' | 'any') {
-  const s = steps[steps.length - 1];
+let steps: Step[] = [], undone: Step[] = [], of = '';
+export function remember(s: Step) { const id = S.state.project!.id; if (of !== id) { of = id; steps = []; } steps = [...steps.slice(-29), s]; undone = []; S.ui({}); } // a new move: nothing left to redo
+// A move of something in the room is only taken back (or put back) while the walls are as that move left them: a later change to them is never lost.
+const can = (list: Step[], what: 'room' | 'any') => {
+  const s = list[list.length - 1];
   if (!s || !S.state.project || S.state.project.id !== of) return false;
   return s.what === 'room' ? JSON.stringify(room().surfaces) === s.after : what === 'any';
-}
+};
+export const canUndo = (what: 'room' | 'any') => can(steps, what);
+export const canRedo = (what: 'room' | 'any') => can(undone, what);
 // "Undo" for a speaker placed or taken out as well as moved; else "Undo move".
-export const undoText = () => (steps.length && steps[steps.length - 1].what === 'sound' ? 'Undo' : 'Undo move');
-export function undoMove() {
-  const s = steps[steps.length - 1]; if (!s) return;
-  steps = steps.slice(0, -1);
+const say = (list: Step[], word: string) => (list.length && list[list.length - 1].what === 'sound' ? word : `${word} move`);
+export const undoText = () => say(steps, 'Undo');
+export const redoText = () => say(undone, 'Redo');
+// The same step the other way round: what is there now, to go back to.
+const reversed = (s: Step): Step => (s.what === 'pieces' ? { what: 'pieces', before: copy(spotsNow()) }
+  : s.what === 'sound' ? { what: 'sound', before: S.state.project!.sound ? copy(S.state.project!.sound) : undefined }
+  : { what: 'room', before: copy(room().surfaces), after: '', wide: s.wide }); // after: once it is applied, below
+function apply(s: Step) {
   if (s.what === 'pieces') setSpots(s.before);
   else if (s.what === 'sound') S.update((p: Project) => { const was: any = s.before, now: any = p.sound; p.sound = was && now ? { ...was, first: now.first, second: now.second } : was; }); // which points are shown stays as it is
   else if (s.wide) S.set('room.surfaces', s.before);
   else S.update((p: any) => { p.room.surfaces = s.before; });
+}
+function flip(s: Step) {
+  const r = reversed(s);
+  apply(s);
+  if (r.what === 'room') r.after = JSON.stringify(room().surfaces);
+  return r;
+}
+export function undoMove() {
+  const s = steps[steps.length - 1]; if (!s) return;
+  steps = steps.slice(0, -1);
+  undone = [...undone, flip(s)]; S.ui({});
+}
+export function redoMove() {
+  const s = undone[undone.length - 1]; if (!s) return;
+  undone = undone.slice(0, -1);
+  steps = [...steps, flip(s)]; S.ui({});
 }
 
 /* ---------- for the drawing ---------- */

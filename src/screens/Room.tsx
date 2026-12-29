@@ -13,7 +13,7 @@ import { Btn, Card, Field, GuideThumb, Icon, Kv, KvNote, Note, NumberInput, Pill
 import { fillOf, lookDefs, lookOf } from '../ui/looks';
 import { createRoom3D, keepAngle, type Room3D } from '../ui/room3d';
 import { BOX, pickedText, snapshotOf, surfOf, typeIdOf, typeLabel, wallLayout } from '../ui/roomSnapshot';
-import { canUndo, roomMoves, undoMove } from '../ui/arrange';
+import { canRedo, canUndo, redoMove, roomMoves, undoMove } from '../ui/arrange';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 interface Question { id: string; label: string; kind: 'int' | 'choice' | 'multi'; options?: string[]; hint?: string }
@@ -137,7 +137,10 @@ function RoomView({ r }: { r: any }) {
       </div>
       <div className={cx('viewer-wrap', info && 'has-pick')}>
         <div className="viewer" ref={host} />
-        {canUndo('room') ? <div className="v-move"><button type="button" className="btn btn-secondary btn-sm" onClick={undoMove}>Undo move</button></div> : null}
+        {canUndo('room') || canRedo('room') ? <div className="v-move">
+          {canUndo('room') ? <button type="button" className="btn btn-secondary btn-sm" onClick={undoMove}>Undo move</button> : null}
+          {canRedo('room') ? <button type="button" className="btn btn-secondary btn-sm" onClick={redoMove}>Redo move</button> : null}
+        </div> : null}
         {info && picked ? (
           <div className="v-pick" role="status">
             <span className="v-pick-dot" aria-hidden="true" />

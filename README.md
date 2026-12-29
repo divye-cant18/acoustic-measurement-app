@@ -373,6 +373,8 @@ a speaker ticked "On this wall" in Room Setup counts too. A tapped point says it
 covers it (green: a panel, a cloud or fitted treatment is there). The points are those of the box as drawn, so in another
 room shape the screen says so; furniture is not reckoned with. Kept in `project.sound`; no RT60, target or amount uses it.
 
+**Undo and Redo** in the 3D room take back, and put back, what was moved there in this visit (`src/ui/arrange.ts`).
+
 **Choosing treatment (automatic, 20 October 2026).** The user chooses a product; the app does the rest, with the same
 prediction and verdict (`AM.derive`):
 - **Mounting** (`recommendConfig`): of the product's tested configurations with α in every band of the room's average,

@@ -7,7 +7,7 @@ import type { Ctx, PrimaryAction, Project } from '../am';
 import { MountArt, RoomPreview, SolutionArt } from '../ui/solutions';
 import { createRoom3D, keepAngle, keptAngle, type Piece3D, type Room3D, type View3D } from '../ui/room3d';
 import { BOX, pickedText, snapshotOf } from '../ui/roomSnapshot';
-import { arrangeForMe, canUndo, type Laid, movedByHand, planMoves, undoMove, undoText } from '../ui/arrange';
+import { arrangeForMe, canRedo, canUndo, type Laid, movedByHand, planMoves, redoMove, redoText, undoMove, undoText } from '../ui/arrange';
 import { lookOf } from '../ui/looks';
 import { addSpeaker, dropSound, hasSpeaker, placeOf, type Place, removeSpeaker, setPlace, soundOf, type Sounds, share, soundsOf, soundTo, toggle } from '../ui/sound';
 import { SizeChangeNote } from '../ui/blocks';
@@ -698,8 +698,9 @@ function PlanRoom({ p, sel, cov }: { p: Project; sel: any; cov: any }) {
       {snap.wallsOk ? <SoundBar p={p} snap={snap} onAdd={setPicked} /> : null}
       <div className={info || onSound ? 'viewer-wrap has-pick' : 'viewer-wrap'}>
         <div className="viewer plan3d-view" ref={host} />
-        {canUndo('any') || byHand ? <div className="v-move">
+        {canUndo('any') || canRedo('any') || byHand ? <div className="v-move">
           {canUndo('any') ? <button type="button" className="btn btn-secondary btn-sm" onClick={undoMove}>{undoText()}</button> : null}
+          {canRedo('any') ? <button type="button" className="btn btn-secondary btn-sm" onClick={redoMove}>{redoText()}</button> : null}
           {byHand ? <button type="button" className="btn btn-secondary btn-sm" title="Puts every panel back where the app would hang it" onClick={arrangeForMe}>Arrange for me</button> : null}
         </div> : null}
         {info && picked ? (
