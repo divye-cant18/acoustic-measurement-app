@@ -72,6 +72,20 @@
     const none = [[room, s, s], [room, { x: 7, y: 1, z: 1 }, l], [room, s, { x: 1, y: NaN, z: 1 }], [{ L: 0, W: 4, H: 3 }, s, l], [null, s, l]];
     check('Nothing for a listener in the speaker, one outside the room, a missing number or a room without a size', none.every(a => R.first(...a).length === 0 && R.second(...a).length === 0), 'five cases');
     const corner = R.second({ L: 4, W: 4, H: 3 }, { x: 1, y: 1, z: 1 }, { x: 2, y: 1, z: 2 }).filter(q => q.on.includes('wall1') && q.on.includes('wall4'));
+    // How strong a bounce is, against figures worked out by hand: (direct / path)² × (1 − α), the mean of 500, 1000 and 2000 Hz.
+    const flat = a => ({ 125: 0.9, 250: 0.9, 500: a, 1000: a, 2000: a, 4000: 0.9 });
+    check('Strength by hand: 3 m direct, 5 m path, α 0.2 → 9/25 × 0.8 = 28.8 %; over two surfaces 0.2 and 0.5 → 14.4 %; the bands 500 to 2000 Hz only, their mean',
+      close(R.strength(3, 5, [flat(0.2)]), 0.288) && close(R.strength(3, 5, [flat(0.2), flat(0.5)]), 0.144) && close(R.strength(3, 5, [{ 500: 0, 1000: 0.3, 2000: 0.6 }]), 0.36 * 0.7), String(R.strength(3, 5, [flat(0.2)])));
+    check('A longer path is weaker, a softer surface is weaker, one that takes all the sound (or a tested value above 1) leaves nothing',
+      R.strength(3, 6, [flat(0.2)]) < R.strength(3, 5, [flat(0.2)]) && R.strength(3, 5, [flat(0.6)]) < R.strength(3, 5, [flat(0.2)]) && R.strength(3, 5, [flat(1)]) === 0 && R.strength(3, 5, [flat(1.1)]) === 0, '');
+    check('Nothing is guessed: no strength for a surface not chosen, a band without a value, or a path shorter than the direct one',
+      [[3, 5, [null]], [3, 5, [flat(0.2), null]], [3, 5, [{ 500: 0.1, 1000: null, 2000: 0.1 }]], [5, 3, [flat(0.2)]], [0, 3, [flat(0.2)]]].every(a => R.strength(...a) === null), 'five cases');
+    const P = (id, key, strength, more) => Object.assign({ id, order: 1, key, covered: false, strength, length: 5 }, more);
+    const rk = R.rank([P('a', 'wall1', 0.3), P('b', 'floor', 0.9), P('c', 'ceiling', 0.5), P('d', 'wall2', 0.7, { covered: true }), P('e', 'wall3', null), P('f', 'wall4', 0.2), P('g', 'wall1', 0.8, { order: 2 })]);
+    check('The two strongest on a wall or the ceiling come first: not the floor, not one that is covered, not one that is not known, no 2nd reflection',
+      rk.c.priority === 1 && rk.a.priority === 2 && ['b', 'd', 'e', 'f'].every(k => rk[k].priority === 0) && !rk.g && json(['c', 'a', 'b', 'd', 'f', 'e'].map(k => rk[k].n)) === json([1, 2, 3, 4, 5, 6]), json(rk));
+    const weak = R.rank([P('a', 'wall1', 0.099), P('b', 'wall2', 0.1)]), tie = R.rank([P('far', 'wall1', 0.4, { length: 6 }), P('near', 'wall2', 0.4, { length: 4 })]);
+    check('One 10 dB under the direct sound (below 10 %) needs nothing; of two as strong the shorter path is first', weak.a.priority === 0 && weak.b.priority === 1 && tie.near.priority === 1 && tie.far.priority === 2, '');
     check('Met exactly in a corner, a pair of walls counts once', corner.length === 1, corner.map(q => q.on.join(' then ')).join('; '));
 
     /* 5 */
@@ -124,6 +138,23 @@
     }
     S.update(q => { q.room.surfaces = was; }); await sleep(120);
     check('Acoustic treatment the room had already covers its point; a rug is not acoustic treatment', had.every(x => x[1]), had.map(x => `${x[0]}: ${x[1] ? 'right' : 'WRONG'}`).join('; '));
+    // Which to treat first, on the screen: materials, a panel hung there, a surface not chosen, the listener moved.
+    const say = k => (document.querySelector(`#app [data-snd="${k}"]`) || { textContent: '' }).textContent, dress = o => { const f = JSON.parse(json(was)); Object.entries(o).forEach(([k, id]) => { const kind = k.startsWith('wall') ? 'wall' : k, ty = SF.typeOf(kind, id); f[k] = Object.assign(SF.blankSurface(), ty ? { type: id, construction: ty.construction, finish: ty.finish, material: ty.material || '' } : {}); }); S.update(q => { q.room.surfaces = f; }); };
+    const base1 = { wall1: 'glass', wall2: 'painted-plaster', wall3: 'curtains', wall4: 'painted-plaster', floor: 'carpet', ceiling: 'gypsum-ceiling' };
+    S.set('sound', { speakers: [{ id: 's1', x: 1, z: 1.2, h: 1.2 }], listener: { x: 4.6, z: 2, h: 1.2 }, first: true, second: false });
+    dress(base1); await sleep(200); const t1 = say('top');
+    check('A glass wall and a plasterboard ceiling: treat Wall 1 first, then the ceiling, with their strengths', /Treat first: Wall 1 \(.*57 % of the direct sound\)\. Then: Ceiling \(.*47 %/.test(t1), t1);
+    dress(Object.assign({}, base1, { wall1: 'curtains', wall4: 'glass' })); await sleep(200); const t2 = say('top');
+    check('Curtains on that wall instead: it is no longer one of the two, though its path is the shortest of the walls', /Treat first: Ceiling/.test(t2) && /Then: Wall 4/.test(t2), t2);
+    dress(Object.assign({}, base1, { wall1: '' })); await sleep(200); const t3 = say('top'), u3 = say('unknown');
+    check('Wall 1 not chosen: no strength is guessed for it, it is said to be not ranked, and the others are', /^Not ranked: Wall 1\./.test(u3) && !/Wall 1/.test(t3) && /Treat first: Ceiling/.test(t3), `${t3} | ${u3}`);
+    dress(Object.assign({}, base1, { wall1: 'painted-plaster' })); S.set('treatment', { items: [{ id: 't1', productId: panel.id, configurationId: cfg.id, size: String(size), quantity: 1, areaM2: null, placement: 'Walls', amountBy: 'user' }], active: 't1' });
+    const p1 = R.first({ L: 6, W: 5, H: 3 }, { x: 1, y: 1.2, z: 1.2 }, { x: 4.6, y: 1.2, z: 2 }).find(q => q.on[0] === 'wall1').hits[0];
+    hang(4.7); await sleep(250); const t4 = say('top'); hang(p1.x - w / 2); await sleep(250); const t5 = say('top');
+    check('A panel hung on the first point takes it off the list and the next one moves up; hung elsewhere it changes nothing', /Treat first: Wall 1/.test(t4) && /Treat first: Ceiling/.test(t5) && !/Wall 1/.test(t5), `${t4} | ${t5}`);
+    S.set('treatment', { items: [], active: null }); dress(base1); S.update(q => { q.sound = Object.assign({}, q.sound, { speakers: [{ id: 's1', x: 1, z: 4.4, h: 1.2 }], listener: { x: 5.4, z: 4.2, h: 1.2 } }); }); await sleep(250); const t6 = say('top');
+    check('Speaker and listener moved to the other side: worked out again, and another surface comes first', !/Treat first: Wall 1/.test(t6) && /Treat first/.test(t6), t6);
+    S.update(q => { q.room.surfaces = was; }); await sleep(120);
     S.set('room.L', 3); await sleep(300);
     check('A room made smaller afterwards: everything is kept inside it, and the points follow', /1st reflection points: 6/.test(count()), count().slice(0, 60));
 

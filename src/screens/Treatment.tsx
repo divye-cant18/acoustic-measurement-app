@@ -9,7 +9,7 @@ import { createRoom3D, keepAngle, keptAngle, type Piece3D, type Room3D, type Vie
 import { BOX, pickedText, snapshotOf } from '../ui/roomSnapshot';
 import { arrangeForMe, canUndo, type Laid, movedByHand, planMoves, undoMove, undoText } from '../ui/arrange';
 import { lookOf } from '../ui/looks';
-import { addSpeaker, dropSound, hasSpeaker, placeOf, type Place, removeSpeaker, setPlace, soundOf, type Sounds, soundsOf, soundTo, toggle } from '../ui/sound';
+import { addSpeaker, dropSound, hasSpeaker, placeOf, type Place, removeSpeaker, setPlace, soundOf, type Sounds, share, soundsOf, soundTo, toggle } from '../ui/sound';
 import { SizeChangeNote } from '../ui/blocks';
 import { piecesText } from '../ui/TreatmentDialog';
 import { AmountSlider, amountWords, Btn, Card, Chart, CoverageWarning, Icon, Kv, KvNote, Legend, More, Note, NoteActions, Pill, QtyStepper, ResultPill, SelectInput, SubH, TableWrap, whereWords } from '../ui/kit';
@@ -593,10 +593,11 @@ function SoundPick({ p, sounds, picked, onClose }: { p: Project; sounds: Sounds;
   const close = <button type="button" className="v-pick-x" aria-label="Close" onClick={onClose}><Icon name="x" size={14} sw={2.4} /></button>;
   if (picked.startsWith('point:')) {
     const q = sounds.drawing.points.find(x => `point:${x.id}` === picked);
+    const fact = (k: string) => (q && (q.facts.find(([n]) => n === k) || [])[1]) || '';
     return q ? (
       <div className="v-pick is-info" role="status">
-        <span className={`snd-dot is-${q.order}${q.covered ? ' is-covered' : ''}`} aria-hidden="true">{q.order}</span>
-        <span className="v-pick-t"><b>{q.title}</b>{` · ${q.info}`}<br /><span className={q.covered ? 'snd-ok' : ''}>{q.note}</span></span>{close}
+        <span className={`snd-dot is-${q.order === 2 ? 'dot' : q.state}`} aria-hidden="true">{q.order === 2 ? '' : q.state === 'unknown' ? '?' : q.n}</span>
+        <span className="v-pick-t"><b>{q.title}</b><span className="snd-more">{` · ${fact('Surface')}`}</span>{` · ${fact('Estimated strength')}${fact('Priority') ? ` · ${fact('Priority')}` : ''}`}<br /><span className={q.covered ? 'snd-ok' : ''}>{q.why}</span><span className="muted snd-more"><br />{`${fact('Path distance')} path · ${q.info}`}</span></span>{close}
       </div>
     ) : null;
   }
@@ -610,6 +611,16 @@ function SoundPick({ p, sounds, picked, onClose }: { p: Project; sounds: Sounds;
       {q.kind === 'speaker' ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => { removeSpeaker(id); onClose(); }}>Remove</button> : null}{close}
     </div>
   );
+}
+/* Which 1st points to treat first, in one line; what could not be ranked, and what the strength leaves out. */
+function SoundAdvice({ s }: { s: Sounds }) {
+  const one = (q: Sounds['top'][number]) => <><b>{q.place}</b>{` (${q.on}, ${share(q.strength)} of the direct sound)`}</>;
+  return <>
+    {s.top[0] ? <span data-snd="top"><i className="snd-key is-first" aria-hidden="true" />Treat first: {one(s.top[0])}{s.top[1] ? <>. <i className="snd-key is-second" aria-hidden="true" />Then: {one(s.top[1])}</> : null}.</span>
+      : s.unknown.length ? null : <span data-snd="top">No reflection here still needs treatment: each is covered, weak or on the floor.</span>}
+    {s.unknown.length ? <span className="snd-warn" data-snd="unknown">{`Not ranked: ${s.unknown.join(', ')}. Choose what ${s.unknown.length > 1 ? 'they are' : 'it is'} in Room Setup; one of ${s.unknown.length > 1 ? 'them' : 'its points'} could be stronger.`}</span> : null}
+    <span className="muted">Point at a mark for details. An estimate: it takes a speaker as equally loud in all directions.</span>
+  </>;
 }
 const countText = (nth: string, c: { of: number; covered: number }) => `${nth} reflection points: ${c.of}, ${c.covered ? `${c.covered} covered by treatment` : 'none covered yet'}`;
 
@@ -701,7 +712,8 @@ function PlanRoom({ p, sel, cov }: { p: Project; sel: any; cov: any }) {
         {onSound && picked ? <SoundPick p={p} sounds={sounds} picked={picked} onClose={() => setPicked(null)} /> : null}
       </div>
       <figcaption>
-        {hears && (sounds.first.of || sounds.second.of) ? <span data-snd="count">{`${[sounds.first.of ? countText('1st', sounds.first) : null, sounds.second.of ? countText('2nd', sounds.second) : null].filter(Boolean).join('. ')}. Tap a number to see its path and exact place; hang a panel on it to cover it.${rect ? '' : ' Worked out for the box drawn here.'}`}</span> : null}
+        {hears && (sounds.first.of || sounds.second.of) ? <span data-snd="count">{`${[sounds.first.of ? countText('1st', sounds.first) : null, sounds.second.of ? countText('2nd', sounds.second) : null].filter(Boolean).join('. ')}.${rect ? '' : ' Worked out for the box drawn here.'}`}</span> : null}
+        {hears && sounds.first.of ? <SoundAdvice s={sounds} /> : null}
         {say ? <span>{`${say}${pc && !pc.sized ? ' Sold by area: drawn in its largest size.' : ''}${spread}${hidden}`}</span> : null}
         {others.length ? <span className="muted">{`${sel ? 'Also in the room' : 'In the room'}: ${others.map((x: any) => { const o = lay.items[x.it.id]; return `${o.placed} × ${x.it.product.name}${o.over ? ` (${o.over} more do not fit as whole pieces)` : ''}`; }).join(', ')}.`}</span> : null}
         {byHand ? <span className="muted">Placed by hand. Moving panels changes where they hang, not the predicted RT60.</span> : null}

@@ -101,7 +101,8 @@ js/services/                  engines the stages talk to, each with its contract
                               read by the measurement
   placement.js                where the plan's products go on the walls and ceiling as whole pieces, for the 3D room
                               on Treatment; never an amount
-  reflections.js              where sound from a speaker bounces on its way to the listener, once or over two surfaces
+  reflections.js              where sound from a speaker bounces on its way to the listener, once or over two surfaces, how
+                              strong each bounce is and which two to treat first
   catalog.js                  SOURCE DATA: products and tested configurations from the NRC Master File
   explain.js                  step guides, filled with the project's own numbers
 data/source/                  NRC Master File 02.07.2026.xlsx, the product source (unchanged)
@@ -985,7 +986,8 @@ Vercel address.
   values worked out by hand, how each is judged, guide values, no jump from 24 to 31 m³,
   too dry, saved projects and the screens (25 checks).
 - `tests/reflections.html`: the 1st and 2nd reflection points by hand, in 400 random rooms and by a second method, and the
-  speakers on Treatment (what is kept, what covers a point, no result changed).
+  speakers on Treatment (what is kept, what covers a point, no result changed); how strong a bounce is and which two to treat
+  first, by hand and on the screen (materials, a panel, a surface not chosen, a move). 27 checks.
 - `tests/target-criteria.html`: the standards-based targets, in the whole app (its own storage prefix): the register
   complete and traceable (references, criteria, 66 room categories with stable ids and a status); every kind of
   criterion against hand-worked values; the six checks and the record kept with the target; no target for incomplete

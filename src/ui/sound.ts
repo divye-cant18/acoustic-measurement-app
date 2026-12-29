@@ -4,10 +4,14 @@
      1st reflection point   where sound bounces once on its way from a speaker to the listener
      2nd reflection point   where it bounces the second time, over two surfaces
      covered                a panel or cloud of the plan, or treatment already fitted, is at that point
+     priority               the two strongest 1st points that a panel can still treat (AM.services.reflections.rank)
+   How strong a bounce is comes from its path and the absorption of what is at the point: the library entry of the wall, section,
+   covering, door or window there, or the tested absorption of the panel that hangs there. A surface not chosen has none.
    Positions are in m from the room's corner of Walls 4 and 1: x along the length, z along the width, h above the floor. */
-import { am, fmt, isNum, S, SURF } from '../lib';
+import { am, D, fmt, isNum, S, SURF } from '../lib';
 import type { Project } from '../am';
 import { type Laid, remember } from './arrange';
+import { lookOf } from './looks';
 import type { Held3D, Piece3D, Point3D, Snapshot, Sound3D, Spot3D, Thing3D } from './room3d';
 import { BOX, typeIdOf, typeLabel } from './roomSnapshot';
 
@@ -16,8 +20,13 @@ export interface Place { x: number; z: number; h: number }
 export interface SoundState { speakers: (Place & { id: string })[]; listener: Place | null; first: boolean; second: boolean }
 type Room = { L: number; W: number; H: number };
 type Hit = { key: string; x: number; y: number; z: number };
-type Path = { order: 1 | 2; on: string[]; hits: Hit[] };
-const RF = () => (am.services as any).reflections as { first(r: Room, s: unknown, l: unknown): Path[]; second(r: Room, s: unknown, l: unknown): Path[]; onWall(r: Room, h: Hit): { u: number; z: number } };
+type Path = { order: 1 | 2; on: string[]; hits: Hit[]; length: number };
+type Alpha = Record<number, number | null>;
+interface At { on: string; by: string | null; alpha: Alpha | null; bare?: string }
+interface Found { id: string; order: 1 | 2; key: string; covered: boolean; strength: number | null; length: number; w: Path; h: Hit; s: Source; what: At; over: At | null; from: { x: number; y: number; z: number }; to: { x: number; y: number; z: number } }
+interface Top { n: number; place: string; on: string; strength: number }
+const RF = () => (am.services as any).reflections as { first(r: Room, s: unknown, l: unknown): Path[]; second(r: Room, s: unknown, l: unknown): Path[]; onWall(r: Room, h: Hit): { u: number; z: number };
+  strength(direct: number, length: number, on: (Alpha | null)[]): number | null; rank(points: Found[]): Record<string, { n: number; priority: number }>; BANDS: number[]; WEAK: number };
 export const MAX_SPEAKERS = 6;
 const EAR = 1.2, OFF_WALL = 0.75, CLOUD = 0.45; // a seated listener's ears; a speaker's usual distance from the wall; how far clouds are drawn below the ceiling
 const LISTENER = 'listener';
@@ -62,11 +71,14 @@ function onOutline(q: Piece3D, x: number, z: number) {
 const named = (t: string) => { const s = t.replace(/ on [\d.]+ % of it$/, '').replace(/ · [\d.]+ m$/, ''); return s === typeLabel('wall', '') ? '' : s; };
 // Acoustic treatment that was in the room already (Room Setup): the surface's own type, or what covers part of it.
 const fitted = (kind: 'wall' | 'ceiling', id: string | undefined): string | null => { const t = id ? SURF.typeOf(kind, id) : null; return SURF.fittedTreatment(t) ? t.name : null; };
-/* The point's surface in words, and what covers it. before, after: the ends of the sound's path to and from it, since a cloud
+/* The point's surface in words, what covers it and how much of the sound it absorbs per band (null: not chosen, so not known).
+   bare: what a panel is not fixed to (glass, a door or a window). before, after: the ends of the sound's path to and from it, since a cloud
    hangs in that path rather than on the ceiling itself. null: an open passage, where nothing is bounced back. */
-function whatIsAt(p: Project, snap: Snapshot, pieces: Piece3D[], h: Hit, ends: Hit[] | { x: number; y: number; z: number }[]): { on: string; by: string | null } | null {
+function whatIsAt(p: Project, snap: Snapshot, pieces: Piece3D[], h: Hit, ends: Hit[] | { x: number; y: number; z: number }[]): At | null {
+  const model = (k: string) => SURF.surfaceModel(p.room, k), part = (k: string, role: string, id?: string): Alpha | null => { const x = model(k).parts.find((y: any) => y.role === role && (!id || y.id === id)); return x && x.alpha ? x.alpha.values : null; };
+  const tested = (q: Piece3D): Alpha | null => { const it = (D.treatmentItems(p) as any[]).find(x => x.id === q.item); return it ? it.alpha : null; };
   const real = pieces.filter(q => !q.ghost), nameOf = (q: Piece3D) => q.info.split(' · ')[0], cx = h.x - snap.L / 2, cz = h.z - snap.W / 2;
-  if (h.key === 'floor') { const m = snap.patches.find(q => q.key === 'floor' && Math.abs(cx - q.x) <= q.w / 2 && Math.abs(cz - q.z) <= q.h / 2); return { on: named(m ? m.info : snap.floor.info), by: null }; }
+  if (h.key === 'floor') { const m = snap.patches.find(q => q.key === 'floor' && Math.abs(cx - q.x) <= q.w / 2 && Math.abs(cz - q.z) <= q.h / 2); return { on: named(m ? m.info : snap.floor.info), by: null, alpha: part('floor', m ? 'cover' : 'finish') }; }
   if (h.key === 'ceiling') {
     const flat = real.find(q => q.key === 'ceiling' && !q.hung && onOutline(q, cx - q.x!, cz - q.z!));
     const y = snap.H - CLOUD, cloud = real.find(q => q.key === 'ceiling' && q.hung && ends.some(e => {
@@ -74,15 +86,18 @@ function whatIsAt(p: Project, snap: Snapshot, pieces: Piece3D[], h: Hit, ends: H
       const t = (y - e.y) / (h.y - e.y); return onOutline(q, e.x + (h.x - e.x) * t - snap.L / 2 - q.x!, e.z + (h.z - e.z) * t - snap.W / 2 - q.z!);
     }));
     const m = snap.patches.filter(q => q.key === 'ceiling' && Math.abs(cx - q.x) <= q.w / 2 && Math.abs(cz - q.z) <= q.h / 2).pop(), hit = cloud || flat; // a covering lies over the ceiling's sections: the last
-    return { on: named(m ? m.info : snap.ceiling.info), by: hit ? nameOf(hit) : fitted('ceiling', m ? m.type : snap.ceiling.type) };
+    return { on: named(m ? m.info : snap.ceiling.info), by: hit ? nameOf(hit) : fitted('ceiling', m ? m.type : snap.ceiling.type),
+      alpha: hit ? tested(hit) : !m ? part('ceiling', 'finish') : m.id === 'cover' ? part('ceiling', 'cover') : part(m.id, 'finish') };
   }
   const w = snap.walls.find(q => q.key === h.key)!, len = h.key === 'wall1' || h.key === 'wall3' ? snap.L : snap.W, { u, z } = RF().onWall(snap, h), f = u / len;
   const piece = real.find(q => q.key === h.key && u >= q.u0! && u <= q.u1! && z >= q.z0! && z <= q.z1!);
   const op = w.ops.find(q => f >= q.f0 && f <= q.f1 && z >= q.z0 && z <= q.z1), cover = w.things.find(q => q.what === 'cover' && f >= q.f0 && f <= q.f1 && z <= q.z1);
-  const part = w.parts.find(q => f >= q.f0 && f <= q.f1);
+  const sec = w.parts.find(q => f >= q.f0 && f <= q.f1);
   if (op && op.kind === 'opening' && !cover) return null;
-  const on = cover ? cover.info : op ? (op.kind === 'window' ? 'the window' : 'the door') : part ? part.info : typeLabel('wall', typeIdOf(p.room, h.key, 'wall'));
-  return { on: named(on), by: piece ? nameOf(piece) : cover ? fitted('wall', cover.type) : op ? null : fitted('wall', part && part.type) };
+  const on = cover ? cover.info : op ? (op.kind === 'window' ? 'the window' : 'the door') : sec ? sec.info : typeLabel('wall', typeIdOf(p.room, h.key, 'wall'));
+  const glass = !!sec && (lookOf('wall', sec.type) || { look: '' }).look === 'glass';
+  return { on: named(on), by: piece ? nameOf(piece) : cover ? fitted('wall', cover.type) : op ? null : fitted('wall', sec && sec.type), bare: cover ? undefined : op ? (op.kind === 'window' ? 'a window' : 'a door') : glass ? 'glass' : undefined,
+    alpha: piece ? tested(piece) : cover ? part(h.key, 'cover') : op ? part(h.key, op.kind, op.id) : sec && sec.id ? part(h.key, 'section', sec.id) : part(h.key, 'finish') };
 }
 // Where a point is, as somebody would measure it in the room.
 function whereIs(p: Project, snap: Snapshot, h: Hit): string {
@@ -91,14 +106,33 @@ function whereIs(p: Project, snap: Snapshot, h: Hit): string {
   return `${SURF.surfaceDef(h.key, p.room).name} · ${fmt.m(mm(u * (isNum(own) ? own / len : 1)))} from its left end · ${fmt.m(mm(z))} above the floor`;
 }
 
+/* ---------- in words ---------- */
+export const PRIORITY = ['1st priority – treat first', '2nd priority'];
+export const share = (v: number) => (v > 0 && v < 0.01 ? 'under 1 %' : `${Math.round(v * 100)} %`);
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const keyName = (p: Project, k: string): string => (k === 'floor' ? 'Floor' : k === 'ceiling' ? 'Ceiling' : SURF.surfaceDef(k, p.room).name);
+// How much of the sound is kept at a point: the mean over the bands the strength is worked out from.
+const soaks = (a: Alpha | null) => (a ? RF().BANDS.reduce((s, f) => s + Math.min(1, a[f] || 0), 0) / RF().BANDS.length : 0);
+/* Why a point is, or is not, one to treat: one or two short sentences for somebody without acoustics. */
+function reason(f: Found, priority: number): string {
+  const a = soaks(f.what.alpha), it = `This surface absorbs ${a < 0.1 ? 'only ' : ''}${share(a)} of the sound`;
+  if (f.strength == null) return f.covered ? `Covered by ${f.what.by}. How much it absorbs is not known, so its strength is not either.` : 'Its strength is not guessed. Choose what every surface is in Room Setup to see it.';
+  if (f.covered) return `Treated already: what covers it absorbs ${share(a)} of the sound.${f.strength < RF().WEAK ? ' Nothing more is needed here.' : ''}`;
+  if (f.order === 2) return 'It reaches the listener over two surfaces. Treat the 1st reflection points before these.';
+  if (f.key === 'floor') return `${it}. No acoustic panel goes on the floor, so it has no priority.`;
+  if (f.strength < RF().WEAK) return `${it}. The reflection is weak already: no treatment needed.`;
+  if (!priority) return `${it}, but the two marked points are stronger. Treat it after them.`;
+  return `${it}. This is the ${priority === 1 ? 'strongest' : 'second strongest'} reflection that treatment can reduce.${f.what.bare ? ` Panels are not fixed to ${f.what.bare}: use a curtain or a stand-alone panel.` : ''}`;
+}
+
 /* ---------- the drawing's part of it ---------- */
-export interface Sounds { drawing: Sound3D; first: { of: number; covered: number }; second: { of: number; covered: number } }
+export interface Sounds { drawing: Sound3D; first: { of: number; covered: number }; second: { of: number; covered: number }; top: Top[]; unknown: string[] }
 export function soundsOf(p: Project, snap: Snapshot, pieces: Piece3D[], state = soundOf(p)): Sounds {
   const q: Project = Object.assign({}, p, { sound: state }), src = snap.wallsOk ? sourcesOf(q, snap) : [], l = src.length ? listenerOf(q, snap) : null;
   const cx = snap.L / 2, cz = snap.W / 2, at = (v: { x: number; y: number; z: number }): [number, number, number] => [v.x - cx, v.y, v.z - cz];
   const things: Sound3D['things'] = src.filter(s => !s.wall).map(s => ({ id: s.id, kind: 'speaker', name: s.name, x: s.at.x - cx, y: s.at.h, z: s.at.z - cz }));
   if (l) things.push({ id: LISTENER, kind: 'listener', name: 'Listener', x: l.x - cx, y: l.h, z: l.z - cz });
-  const points: Point3D[] = [], count = { 1: { of: 0, covered: 0 }, 2: { of: 0, covered: 0 } };
+  const points: Point3D[] = [], found: Found[] = [], count = { 1: { of: 0, covered: 0 }, 2: { of: 0, covered: 0 } };
   if (l) for (const s of src) {
     const from = { x: s.at.x, y: s.at.h, z: s.at.z }, to = { x: l.x, y: l.h, z: l.z };
     const paths = [...(state.first ? RF().first(snap, from, to) : []), ...(state.second ? RF().second(snap, from, to) : [])].filter(w => w.on[0] !== s.wall);
@@ -106,12 +140,25 @@ export function soundsOf(p: Project, snap: Snapshot, pieces: Piece3D[], state = 
       const n = w.hits.length, h = w.hits[n - 1], ends = [w.hits[n - 2] || from, to], what = whatIsAt(q, snap, pieces, h, ends);
       if (!what || (n > 1 && !whatIsAt(q, snap, pieces, w.hits[0], [from, h]))) continue; // out through an open passage
       const c = count[w.order]; c.of++; if (what.by) c.covered++;
-      const nth = w.order === 1 ? '1st' : '2nd';
-      points.push({ id: `${s.id}|${w.on.join('>')}`, order: w.order, covered: !!what.by, path: [at(from), ...w.hits.map(at), at(to)], x: h.x - cx, y: h.y, z: h.z - cz,
-        title: `${nth} reflection point`, info: `${whereIs(q, snap, h)} · from ${s.name}${n > 1 ? `, after ${BOX.includes(w.hits[0].key) ? SURF.surfaceDef(w.hits[0].key, p.room).name : `the ${w.hits[0].key}`}` : ''}`, short: h.key === 'floor' ? 'Floor' : h.key === 'ceiling' ? 'Ceiling' : SURF.surfaceDef(h.key, p.room).name, note: what.by ? `Covered by ${what.by}` : what.on ? `Not covered: ${what.on}` : 'Not covered' });
+      const id = `${s.id}|${w.on.join('>')}`, over = n > 1 ? whatIsAt(q, snap, pieces, w.hits[0], [from, h])! : null;
+      const strength = RF().strength(Math.hypot(from.x - to.x, from.y - to.y, from.z - to.z), w.length, over ? [over.alpha, what.alpha] : [what.alpha]);
+      found.push({ id, order: w.order, key: h.key, covered: !!what.by, strength, length: w.length, w, h, s, what, over, from, to });
     }
   }
-  return { drawing: { things, points }, first: count[1], second: count[2] };
+  const rank = RF().rank(found), top: Top[] = [], many = src.length > 1;
+  for (const f of found) {
+    const { id, w, h, s, what, over, strength } = f, place = keyName(p, h.key), r = rank[id] || { n: 0, priority: 0 };
+    const state: Point3D['state'] = f.covered ? 'covered' : strength == null ? 'unknown' : r.priority === 1 ? 'first' : r.priority === 2 ? 'second' : 'other';
+    const title = w.order === 1 ? `Reflection point ${r.n} – ${place}` : `2nd reflection point – ${place}`;
+    const facts: [string, string][] = [['Path distance', `${fmt.m(mm(w.length))}${many ? `, from ${s.name}` : ''}`], ['Surface', what.by ? `${cap(what.on) || 'Not chosen'}, covered by ${what.by}` : cap(what.on) || 'Not chosen yet']];
+    if (over) facts.push(['Bounces first off', `${keyName(p, w.hits[0].key)}${over.on ? ` (${over.on.toLowerCase()})` : ''}`]);
+    facts.push(['Estimated strength', strength == null ? 'Cannot be calculated' : `${share(strength)} of direct sound`]);
+    if (r.priority) { top[r.priority - 1] = { n: r.n, place, on: what.on, strength: strength! }; facts.push(['Priority', PRIORITY[r.priority - 1]]); }
+    points.push({ id, order: w.order, n: r.n, state, covered: f.covered, path: [at(f.from), ...w.hits.map(at), at(f.to)], x: h.x - cx, y: h.y, z: h.z - cz, face: h.key, title, facts, why: reason(f, r.priority),
+      info: `${whereIs(q, snap, h)} · from ${s.name}${over ? `, after ${keyName(p, w.hits[0].key)}` : ''}` });
+  }
+  const ones = found.filter(f => f.order === 1);
+  return { drawing: { things, points }, first: count[1], second: count[2], top, unknown: [...new Set(ones.filter(f => f.strength == null && !f.covered).map(f => keyName(p, f.key)))] };
 }
 
 /* ---------- placing them ---------- */

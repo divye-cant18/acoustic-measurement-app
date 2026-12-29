@@ -826,7 +826,7 @@ details.surf>.surf-h .surf-area{flex:none;white-space:nowrap;padding-left:8px}
 .viewer{position:relative;isolation:isolate;height:clamp(320px,52vh,520px);border-radius:var(--r);overflow:hidden;border:1px solid var(--line-soft);background:radial-gradient(120% 90% at 50% 30%,var(--raised) 0%,var(--well) 55%,var(--sunken) 100%)}
 .viewer canvas{display:block;width:100%;height:100%;cursor:grab;touch-action:pan-y}
 .viewer canvas:active{cursor:grabbing}
-.v-labels{position:absolute;inset:0;pointer-events:none}
+.v-labels{position:absolute;inset:0;pointer-events:none;isolation:isolate}
 .badge3d{pointer-events:auto;border:1.5px solid var(--faint);background:rgba(255,255,255,.92);color:var(--ink-2);border-radius:999px;min-width:26px;height:26px;padding:0 8px;font:600 12px var(--font-num);cursor:pointer;box-shadow:0 2px 8px rgba(19,41,75,.15);transition:background-color var(--t-fast) var(--ease),color var(--t-fast) var(--ease)}
 .badge3d.on{background:var(--brand);border-color:var(--brand);color:#fff}
 .badge3d.soft{font:600 10.5px var(--font);height:22px;border-color:rgba(85,98,122,.5);opacity:.75}
@@ -1401,7 +1401,29 @@ details.tech[open]>summary svg{transform:rotate(90deg)}
 .snd-btn[aria-pressed="true"]{background:var(--brand-tint);box-shadow:inset 0 0 0 1.5px var(--brand)}
 .snd-btn i,.snd-dot{flex:none;display:grid;place-items:center;width:18px;height:18px;border-radius:50%;font:700 11px/1 var(--font);background:var(--action);color:var(--on-action)}
 .snd-btn.is-2 i,.snd-dot.is-2{background:var(--acoustic);color:#fff}
-.snd-dot.is-covered{background:var(--good);color:#fff;box-shadow:0 0 0 2px #fff,0 0 0 3.5px var(--good)}
+.snd-btn.is-2 i{width:11px;height:11px;font-size:0;background:var(--muted);box-shadow:0 0 0 1.5px var(--surface),0 0 0 2.5px var(--muted)}
+.snd-dot.is-first,.snd-btn.is-1 i{background:#CC4409;color:#fff}
+.snd-dot.is-second{background:#F2A900;color:#1A1A1A}
+.snd-dot.is-other,.snd-dot.is-unknown{background:#fff;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--faint)}
+.snd-dot.is-dot{background:var(--faint)}
+.snd-dot.is-covered{background:var(--good);color:#fff}
+.snd-pri{display:block;pointer-events:none;font:600 11.5px/1 var(--font);border-radius:6px;padding:5px 8px;white-space:nowrap;box-shadow:0 2px 8px rgba(23,23,23,.18)}
+.snd-pri.is-first{background:#CC4409;color:#fff}
+.snd-pri.is-second{background:#F2A900;color:#1A1A1A}
+.snd-key{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;background:#CC4409}
+.snd-key.is-second{background:#F2A900}
+.snd-warn{color:var(--ink);font-weight:500}
+.snd-tag{display:block}
+.v-labels.has-points .badge3d:not(.soft){font:600 11px var(--font);height:22px;min-width:0;padding:0 7px;border-width:1px;border-radius:6px;box-shadow:none;color:var(--muted);background:rgba(255,255,255,.86)}
+.v-labels.has-points .badge3d:not(.soft)::before{content:"Wall "}
+.v-tip.is-point{white-space:normal;width:300px;padding:12px 14px;border-radius:10px;font-size:12.5px;line-height:1.4;box-shadow:0 10px 28px rgba(23,23,23,.28)}
+.v-tip.is-point b{display:block;font-size:13.5px;font-weight:600;margin-bottom:8px}
+.v-tip.is-point dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}
+.v-tip.is-point dt{color:rgba(255,255,255,.66)}
+.v-tip.is-point dd{margin:0;font-weight:500}
+.v-tip.is-point dd.is-first{color:#FF9A55;font-weight:600}
+.v-tip.is-point dd.is-second{color:#FFC94D;font-weight:600}
+.v-tip.is-point p{margin:9px 0 0;padding-top:9px;border-top:1px solid rgba(255,255,255,.16)}
 .snd-ok{color:var(--good-ink);font-weight:600}
 .snd-tag{pointer-events:none;font:600 11px var(--font);color:var(--ink);background:rgba(255,255,255,.9);border:1px solid var(--line);border-radius:999px;padding:2px 8px;white-space:nowrap}
 .v-labels.has-points .badge3d.soft{display:none!important}
@@ -1420,6 +1442,8 @@ details.tech[open]>summary svg{transform:rotate(90deg)}
   .snd-m{flex-direction:column;align-items:stretch;gap:2px;font-size:12px;line-height:1.25}
   .snd-m input{width:100%;height:36px;font-size:16px}
   .snd-m span:last-child{display:none}
+  .snd-more{display:none}
+  .v-pick.is-info .v-pick-t{font-size:12.5px}
 }
 .rp-on{transform-box:fill-box;transform-origin:center;animation:rpin .32s var(--ease) both}
 .rp-drop{animation:rpdrop .45s var(--ease) both}

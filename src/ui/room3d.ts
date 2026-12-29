@@ -43,9 +43,11 @@ export interface Piece3D {
 export type Held3D = { what: 'opening'; key: string; id: string; n: number } | { what: 'thing'; key: string; id: string } | { what: 'piece'; key: string; item: string; idx: number } | { what: 'sound'; key: 'floor'; id: string };
 export interface Spot3D { key: string; u: number; z: number; say: string; snap?: Snapshot; sound?: Sound3D }
 /* Speakers, the listener and the reflection points (the Treatment step, src/ui/sound.ts), in m from the room's centre, y up
-   from the floor. path: from the speaker over the surfaces to the listener. A point is a numbered mark of one size at any
-   distance (1 or 2; ringed and green where something covers it). A tap hands over 'sound:' or 'point:' and its id. */
-export interface Point3D { id: string; order: 1 | 2; covered: boolean; x: number; y: number; z: number; path: [number, number, number][]; title: string; short: string; info: string; note: string }
+   from the floor. path: from the speaker over the surfaces to the listener. A point is a mark of one size at any distance: a
+   1st reflection carries its number n (1 and 2 are the two to treat first), a 2nd one is a small dot. state: 'first' and
+   'second' priority, 'covered' by treatment, 'unknown' (its surface is not chosen) or 'other'. facts and why: what the tooltip
+   says of it. face: the surface it is on. A tap hands over 'sound:' or 'point:' and its id. */
+export interface Point3D { id: string; order: 1 | 2; n: number; state: 'first' | 'second' | 'other' | 'covered' | 'unknown'; covered: boolean; x: number; y: number; z: number; face: string; path: [number, number, number][]; title: string; facts: [string, string][]; why: string; info: string }
 export interface Sound3D { things: { id: string; kind: 'speaker' | 'listener'; name: string; x: number; y: number; z: number }[]; points: Point3D[] }
 export interface Moves3D { hint: string; can(h: Held3D): boolean; to(h: Held3D, key: string, u: number, z: number): Spot3D | null; drop(h: Held3D, at: Spot3D): void }
 export type View3D = 'overview' | 'wall' | 'eye';
@@ -387,31 +389,90 @@ export function createRoom3D(host: HTMLElement, onPick: (k: string | null) => vo
   }
   /* ---------- speakers, the listener and the reflection points ---------- */
   let sound: Sound3D | null = null, chosen: string | null = null, heard: THREE.Group | null = null;
+  // Labels beside a mark or on a stand: each keeps the first of its places (at, in px from its point) that is free.
+  interface Tag { el: HTMLElement; pos: THREE.Vector3; w: number; h: number; at: (w: number, h: number) => [number, number][]; cur: number }
+  let tags: Tag[] = [], pointed: string | null = null, over3: THREE.Group | null = null;
   const HEAD = keep(new THREE.MeshStandardMaterial({ color: 0xD8D2C9, roughness: 0.75, envMapIntensity: 0.5 }));
-  const RAY = keep(new THREE.LineBasicMaterial({ color: 0xF07832, transparent: true, opacity: 0.6 })), RAY_OK = keep(new THREE.LineBasicMaterial({ color: 0x13704A, transparent: true, opacity: 0.6 }));
-  const TUBE = keep(new THREE.MeshBasicMaterial({ color: 0xF07832 })), TUBE_OK = keep(new THREE.MeshBasicMaterial({ color: 0x13704A }));
+  const line3 = (color: number, opacity: number) => keep(new THREE.LineBasicMaterial({ color, transparent: true, opacity, depthWrite: false }));
+  // Seen through whatever is in front: the paths that matter, the one pointed at and the straight sound.
+  const band = (color: number, opacity = 1) => keep(new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false, depthWrite: false, toneMapped: false }));
+  const spot = (color: number, opacity: number) => keep(new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
+  const FIRST = 0xCC4409, SECOND = 0xF2A900, GREEN = 0x13704A, GREY = 0x6D6962;
+  const RAY = line3(GREY, 0.3), RAY_OK = line3(GREEN, 0.5), BOX_LINE = keep(new THREE.LineDashedMaterial({ color: GREY, transparent: true, opacity: 0.34, dashSize: 0.09, gapSize: 0.09, depthWrite: false }));
+  const BANDS = { first: band(FIRST), second: band(SECOND), covered: band(GREEN, 0.9), other: band(0x333333, 0.85), unknown: band(0x333333, 0.85) }, DIRECT = band(0x1A1A1A, 0.8);
+  const SPOTS = { first: [spot(FIRST, 0.3), spot(FIRST, 0.95)], second: [spot(SECOND, 0.3), spot(SECOND, 0.95)] };
   const marks: Record<string, THREE.SpriteMaterial> = {};
-  function markOf(order: 1 | 2, covered: boolean, on: boolean) {
-    const key = `${order}${covered ? 'c' : ''}${on ? 'x' : ''}`;
+  // The two to treat first are filled and ringed; covered ones green; the rest plain, so the eye goes to the two.
+  function markOf(q: Point3D, on: boolean) {
+    const text = q.order === 2 ? '' : q.state === 'unknown' ? '?' : String(q.n), key = `${q.order}${q.state}${text}${on ? 'x' : ''}`;
     if (!marks[key]) {
       const N = 128, c = document.createElement('canvas'), g = c.getContext('2d')!; c.width = c.height = N;
       const disc = (r: number, col: string) => { g.fillStyle = col; g.beginPath(); g.arc(N / 2, N / 2, r, 0, Math.PI * 2); g.fill(); };
-      disc(60, on ? '#1A1A1A' : 'rgba(255,255,255,.96)');
-      if (covered) { disc(on ? 51 : 54, '#13704A'); disc(43, '#FFFFFF'); disc(37, '#13704A'); } else disc(on ? 51 : 53, order === 1 ? '#F07832' : '#333333');
-      g.fillStyle = !covered && order === 1 ? '#1A1A1A' : '#FFFFFF'; g.font = `700 ${covered ? 52 : 68}px Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(order), N / 2, N / 2 + 4);
+      const hot = q.state === 'first' ? '#CC4409' : q.state === 'second' ? '#F2A900' : null;
+      if (on) disc(63, '#1A1A1A');
+      if (q.order === 2) { disc(on ? 54 : 60, '#FFFFFF'); disc(44, q.covered ? '#13704A' : '#6D6962'); }
+      else if (hot) { if (!on) disc(63, hot); disc(on ? 55 : 57, '#FFFFFF'); disc(48, hot); }
+      else if (q.covered) { disc(on ? 55 : 60, '#FFFFFF'); disc(on ? 48 : 52, '#13704A'); }
+      else { if (!on) disc(60, '#6D6962'); disc(54, '#FFFFFF'); }
+      g.fillStyle = q.covered || q.state === 'first' ? '#FFFFFF' : '#1A1A1A'; g.font = `700 ${text.length > 1 ? 52 : 66}px Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, N / 2, N / 2 + 4);
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
       marks[key] = keep(new THREE.SpriteMaterial({ map: t, sizeAttenuation: false, depthTest: false, depthWrite: false, toneMapped: false }));
     }
     return marks[key];
   }
+  const pxOf = (q: Point3D, on: boolean) => (q.order === 2 ? 12 : q.state === 'first' ? 34 : q.state === 'second' ? 30 : 22) + (on ? 4 : 0);
   // A mark is so many pixels across whatever the lens and the size of the view.
   const markSize = (px: number) => px / Math.max(1, host.clientHeight) * 2 * Math.tan(camera.fov * Math.PI / 360);
   function sizeMarks() { if (heard) heard.children.forEach(m => { if (m.userData.px) m.scale.setScalar(markSize(m.userData.px)); }); }
   function clearSound() {
+    tags = []; pointed = null; over3 = null;
     if (!heard) return;
     if (heard.parent) heard.parent.remove(heard);
     heard.traverse((c: any) => { if (c.isMesh || c.isLine) c.geometry.dispose(); if (c.isCSS2DObject && c.element.parentNode) c.element.parentNode.removeChild(c.element); });
     heard = null;
+  }
+  // Into the room from the surface a point is on.
+  const facing = (k: string): [number, number, number] => (k === 'floor' ? [0, 1, 0] : k === 'ceiling' ? [0, -1, 0] : [frameOf(k).n.x, 0, frameOf(k).n.y]);
+  function tube(to: THREE.Group, path: [number, number, number][], mat: THREE.Material, r: number) {
+    for (let i = 1; i < path.length; i++) {
+      const a = new THREE.Vector3(...path[i - 1]), b = new THREE.Vector3(...path[i]), m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, a.distanceTo(b), 8), mat);
+      m.position.copy(a).add(b).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize()); m.renderOrder = 6; to.add(m);
+      if (i > 1 && i < path.length - 1) { const s = new THREE.Mesh(new THREE.SphereGeometry(r * 3, 16, 12), mat); s.position.copy(a); s.renderOrder = 6; to.add(s); } // where it bounced before
+    }
+  }
+  function label(to: THREE.Group, cls: string, text: string, x: number, y: number, z: number, at: Tag['at']) {
+    const outer = document.createElement('div'), el = document.createElement('span'); el.className = cls; el.textContent = text; outer.appendChild(el);
+    const o = new CSS2DObject(outer); o.position.set(x, y, z); to.add(o); tags.push({ el, pos: o.position, w: 0, h: 0, at, cur: 0 });
+  }
+  // Round a point, r px clear of it: the four sides first, then the corners, then the same further out.
+  const round = (r: number) => (w: number, h: number): [number, number][] => [0, 1, 2].flatMap((k): [number, number][] => { const x = w / 2 + r + k * 16, y = h / 2 + r + k * 16, c = w / 2 + r * 0.6 + k * 14; return [[0, -y], [x, 0], [-x, 0], [0, y], [c, -y], [-c, -y], [c, y], [-c, y]]; });
+  /* Puts every label, the walls' names too, where it hides no mark and no other label: the priorities first, then the walls,
+     then the speakers and the listener. The place one has is kept while it is free, so nothing jumps as the room turns. */
+  function settleTags() {
+    if (!heard || !sound || !sound.points.length) return;
+    const w2 = host.clientWidth / 2, h2 = host.clientHeight / 2, px = (v: THREE.Vector3): [number, number] => { const q = v.clone().project(camera); return [(q.x + 1) * w2, (1 - q.y) * h2]; };
+    const taken: number[][] = [], hits = (b: number[]) => taken.some(t => b[0] < t[2] && b[2] > t[0] && b[1] < t[3] && b[3] > t[1]);
+    heard.children.forEach(m => { if (m.userData.px) { const [x, y] = px(m.position), r = m.userData.px / 2 + 1; taken.push([x - r, y - r, x + r, y + r]); } });
+    const names = Object.entries(badges).filter(([k]) => k.startsWith('wall')).map(([, b]): Tag => b.userData.tag || (b.userData.tag = { el: b.element, pos: b.position, w: 0, h: 0, cur: 0, at: (w: number, h: number) => [[0, 0], ...round(8)(w, h)] }));
+    const isTop = (t: Tag) => t.el.classList.contains('snd-pri');
+    [...tags.filter(isTop), ...names, ...tags.filter(t => !isTop(t))].forEach(t => {
+      if (!t.w) { t.w = t.el.offsetWidth; t.h = t.el.offsetHeight; if (!t.w) return; }
+      const [x, y] = px(t.pos), at = t.at(t.w, t.h), boxOf = (i: number) => [x + at[i][0] - t.w / 2, y + at[i][1] - t.h / 2, x + at[i][0] + t.w / 2, y + at[i][1] + t.h / 2];
+      const free = (i: number) => { const b = boxOf(i); return b[0] > 4 && b[1] > 4 && b[2] < w2 * 2 - 4 && b[3] < h2 * 2 - 4 && !hits(b); };
+      let ok = free(t.cur);
+      if (!ok) { const i = at.findIndex((_, k) => free(k)); ok = i >= 0; t.cur = Math.max(0, i); }
+      t.el.style.visibility = ok || isTop(t) ? '' : 'hidden'; // no room for it: the marks matter more
+      if (!ok && !isTop(t)) return;
+      t.el.style.translate = `${at[t.cur][0].toFixed(1)}px ${at[t.cur][1].toFixed(1)}px`; taken.push(boxOf(t.cur));
+    });
+  }
+  // The path of the point under the pointer, while it is there.
+  function pointAt(q: Point3D | null) {
+    const id = q ? q.id : null; if (id === pointed) return;
+    pointed = id;
+    if (over3) { over3.children.forEach((c: any) => c.geometry.dispose()); if (over3.parent) over3.parent.remove(over3); over3 = null; }
+    if (q && heard) { over3 = new THREE.Group(); tube(over3, q.path, BANDS[q.state], 0.021); heard.add(over3); }
+    wake();
   }
   function drawSound() {
     clearSound(); labels.domElement.classList.remove('has-points');
@@ -434,22 +495,31 @@ export function createRoom3D(host: HTMLElement, onPick: (k: string | null) => vo
         add(new THREE.TorusGeometry(0.2, 0.014, 10, 48).rotateX(Math.PI / 2), GLOW, 0, 0.02, 0);
       }
       o.position.set(q.x, 0, q.z); g.add(o);
-      const el = document.createElement('span'); el.className = chosen === k ? 'snd-tag on' : 'snd-tag'; el.textContent = q.name;
-      const tag = new CSS2DObject(el); tag.position.set(q.x, q.y * 0.4, q.z); // on its stand, clear of the marks at its own height
-      g.add(tag);
+      label(g, chosen === k ? 'snd-tag on' : 'snd-tag', q.name, q.x, q.y * 0.4, q.z, (w, h) => [[0, 0], ...round(14)(w, h)]); // on its stand, clear of the marks at its own height
     });
-    // The way sound takes over each 1st point is always drawn; over a 2nd one only when it is chosen, or there would be too many.
+    if (sound.points.length) {
+      // The whole box in thin lines, so a point on a lowered wall or the open ceiling is seen to be on it.
+      const { L, W, H } = snap, box = new THREE.EdgesGeometry(new THREE.BoxGeometry(L, H, W)), edges = new THREE.LineSegments(box, BOX_LINE); edges.computeLineDistances(); edges.position.y = H / 2; g.add(edges);
+      // The straight sound every bounce is compared with.
+      if (you) sound.points.filter((q, i, all) => all.findIndex(o => String(o.path[0]) === String(q.path[0])) === i).forEach(q => tube(g, [q.path[0], q.path[q.path.length - 1]], DIRECT, 0.009));
+    }
+    // The two to treat first have their path as a band and their place on the surface; the other 1st ones a faint line; a 2nd
+    // one its path only when it is chosen or pointed at, or there would be too many.
     sound.points.forEach(q => {
-      const on = chosen === `point:${q.id}`, line = q.path.map(v => new THREE.Vector3(...v));
-      if (on) for (let i = 1; i < line.length; i++) { // the chosen one as a band, seen through whatever is in front
-        const a = line[i - 1], b = line[i], m = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, a.distanceTo(b), 8), q.covered ? TUBE_OK : TUBE);
-        if (i > 1 && i < line.length - 1) { const first = new THREE.Mesh(new THREE.SphereGeometry(0.035, 16, 12), q.covered ? TUBE_OK : TUBE); first.position.copy(a); g.add(first); } // where it bounced before
-        m.position.copy(a).add(b).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize()); g.add(m);
-      } else if (q.order === 1) g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(line), q.covered ? RAY_OK : RAY));
-      const m = new THREE.Sprite(markOf(q.order, q.covered, on)); m.position.set(q.x, q.y, q.z); m.renderOrder = on ? 12 : 13 - q.order;
-      m.userData = { k: `point:${q.id}`, info: `${q.title} · ${q.short} · ${q.covered ? 'covered' : 'not covered'} · tap for its place`, px: on ? 30 : q.order === 1 ? 24 : 20 }; g.add(m);
+      const on = chosen === `point:${q.id}`, hot = q.state === 'first' || q.state === 'second';
+      if (on || hot) tube(g, q.path, BANDS[q.state], on || q.state === 'first' ? 0.021 : 0.015);
+      else if (q.order === 1) g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(q.path.map(v => new THREE.Vector3(...v))), q.covered ? RAY_OK : RAY));
+      if (hot) {
+        const [fill, rim] = SPOTS[q.state as 'first' | 'second'], [nx, ny, nz] = facing(q.face), lie = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(nx, ny, nz));
+        [[new THREE.CircleGeometry(0.5, 48), fill], [new THREE.RingGeometry(0.5, 0.53, 48), rim]].forEach(([geo, mat]) => { const m = new THREE.Mesh(geo as THREE.BufferGeometry, mat as THREE.Material); m.quaternion.copy(lie); m.position.set(q.x + nx * 0.03, q.y + ny * 0.03, q.z + nz * 0.03); m.renderOrder = 4; g.add(m); });
+        const r = pxOf(q, on) / 2 + 4;
+        label(g, `snd-pri is-${q.state}`, q.state === 'first' ? 'Treat first' : '2nd priority', q.x, q.y, q.z, round(r));
+      }
+      const m = new THREE.Sprite(markOf(q, on)); m.position.set(q.x, q.y, q.z); m.renderOrder = on ? 16 : q.state === 'first' ? 15 : q.state === 'second' ? 14 : 13 - q.order;
+      m.userData = { k: `point:${q.id}`, info: q.title, point: q, px: pxOf(q, on) }; g.add(m);
     });
-    labels.domElement.classList.toggle('has-points', sound.points.length > 0); // the Floor and Ceiling labels would lie on the marks
+    if (!sound.points.length) Object.values(badges).forEach(b => { b.element.style.translate = b.element.style.visibility = ''; });
+    labels.domElement.classList.toggle('has-points', sound.points.length > 0); // the walls by name, since the marks are numbers; no Floor and Ceiling labels, which would lie on the marks
     sizeMarks(); shade();
   }
   function build() {
@@ -600,7 +670,22 @@ export function createRoom3D(host: HTMLElement, onPick: (k: string | null) => vo
     const held = h && moves ? h.object.userData.held as Held3D | undefined : null;
     return held && (held.key === 'ceiling' || !(walls[held.key] && walls[held.key].userData.low)) && moves!.can(held) ? held : null;
   };
-  const showTip = (ev: PointerEvent, text: string) => { const b = host.getBoundingClientRect(); tip.textContent = text; tip.style.left = `${Math.max(6, Math.min(ev.clientX - b.left + 14, b.width - tip.offsetWidth - 6))}px`; tip.style.top = `${ev.clientY - b.top + 12}px`; tip.classList.add('show'); };
+  // What the tooltip says of a reflection point: its name, its facts and why it is, or is not, one to treat.
+  function tipOf(q: Point3D) {
+    const add = (to: HTMLElement, tag: string, text: string, cls = '') => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; to.appendChild(e); return e; };
+    tip.textContent = ''; add(tip, 'b', q.title);
+    const dl = add(tip, 'dl', ''); q.facts.forEach(([k, v]) => { add(dl, 'dt', k); add(dl, 'dd', v, k === 'Priority' ? `is-${q.state}` : ''); });
+    add(tip, 'p', q.why);
+  }
+  let told = '';
+  const showTip = (ev: PointerEvent, text: string, q?: Point3D) => {
+    const b = host.getBoundingClientRect(), key = q ? `${q.id}|${q.facts}|${q.why}` : '';
+    if (!q) tip.textContent = text; else if (key !== told) tipOf(q);
+    told = key; tip.classList.toggle('is-point', !!q);
+    const x = ev.clientX - b.left, y = ev.clientY - b.top, w = tip.offsetWidth, h = tip.offsetHeight;
+    // beside the pointer; a point's tells more, so it goes to the other side, or up, where it would leave the drawing
+    tip.style.left = `${Math.max(6, q && x + 18 + w > b.width - 6 ? x - w - 18 : Math.min(x + (q ? 18 : 14), b.width - w - 6))}px`; tip.style.top = `${q ? Math.max(6, Math.min(y - 20, b.height - h - 6)) : y + 12}px`; tip.classList.add('show');
+  };
   const onGrab = (ev: PointerEvent) => {
     if (grab || ev.button !== 0 || !snap) return;
     const h = holdable(hit(ev)); if (!h) return;
@@ -622,12 +707,12 @@ export function createRoom3D(host: HTMLElement, onPick: (k: string | null) => vo
   const onKey = (ev: KeyboardEvent) => { if (grab && ev.key === 'Escape') { ev.stopPropagation(); letGo(false); } };
   const onMove = (ev: PointerEvent) => {
     if (grab) { onDrag(ev); return; }
-    if (ev.buttons) { tip.classList.remove('show'); return; }   // turning the view: no tooltip
-    const h = hit(ev), m = holdable(h);
-    if (h) { showTip(ev, m ? `${h.object.userData.info} · drag to move` : h.object.userData.info); cv.style.cursor = m ? 'move' : 'pointer'; }
+    if (ev.buttons) { tip.classList.remove('show'); pointAt(null); return; }   // turning the view: no tooltip
+    const h = hit(ev), m = holdable(h), q = h ? h.object.userData.point as Point3D | undefined : undefined; pointAt(q || null);
+    if (h) { showTip(ev, m ? `${h.object.userData.info} · drag to move` : h.object.userData.info, q); cv.style.cursor = m ? 'move' : 'pointer'; }
     else { tip.classList.remove('show'); cv.style.cursor = 'grab'; }
   };
-  const onLeave = () => tip.classList.remove('show');
+  const onLeave = () => { tip.classList.remove('show'); pointAt(null); };
   const onDown = (ev: PointerEvent) => { downAt = [ev.clientX, ev.clientY, performance.now()]; hint.classList.add('gone'); stopGlide(); };
   // A tap: pressed and let go within 6 px and 450 ms (anything longer or further is turning the room, never a tap).
   const onUp = (ev: PointerEvent) => {
@@ -673,7 +758,7 @@ export function createRoom3D(host: HTMLElement, onPick: (k: string | null) => vo
       if (Math.abs(target - g.scale.y) > 0.002) { g.scale.y += step; busy = true; renderer.shadowMap.needsUpdate = true; } else if (g.scale.y !== target) { g.scale.y = target; renderer.shadowMap.needsUpdate = true; }
       const b = badges[g.userData.k]; if (b) b.position.set(mx - L / 2 + n.x * 0.05, g.scale.y * H + 0.22, my - W / 2 + n.y * 0.05);
     });
-    renderer.render(scene, camera); labels.render(scene, camera);
+    renderer.render(scene, camera); labels.render(scene, camera); settleTags();
     // a few more frames after the last movement, so damping settles
     if (busy) quiet = 0; else quiet++;
     // one loop only: controls.update() above may already have asked for the next frame (its 'change' wakes the view)
@@ -745,7 +830,7 @@ export function createRoom3D(host: HTMLElement, onPick: (k: string | null) => vo
       clearProducts(); clearSound();
       if (room) dispose(room);
       Object.values(marks).forEach(m => { if (m.map) m.map.dispose(); m.dispose(); });
-      Object.values(cache).forEach(t => t.dispose()); [...Object.values(mats), BLANK, FRAME, WHITE, LEAF, PANE, GLOW, LAMP, GHOST, GHOST_EDGE, WIRE, DARK, SCREEN, PIPE, HEAD, RAY, RAY_OK, TUBE, TUBE_OK].forEach(m => m.dispose()); env.dispose(); pmrem.dispose();
+      Object.values(cache).forEach(t => t.dispose()); [...Object.values(mats), BLANK, FRAME, WHITE, LEAF, PANE, GLOW, LAMP, GHOST, GHOST_EDGE, WIRE, DARK, SCREEN, PIPE, HEAD, RAY, RAY_OK, BOX_LINE].forEach(m => m.dispose()); env.dispose(); pmrem.dispose();
       renderer.dispose(); renderer.forceContextLoss();
       host.innerHTML = '';
     },
