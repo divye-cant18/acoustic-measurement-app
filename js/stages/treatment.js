@@ -119,6 +119,8 @@
       useBetter: (ctx, v) => { const [id, where] = String(v).split('|'); choose(ctx, id, false, null, where); },
       // The pop-up where the treatment is chosen (src/ui/TreatmentDialog.tsx); it opens by itself while nothing is.
       chooseTreatment: () => S.ui({ sheet: { kind: 'treat' } }),
+      // The same pop-up, straight at what the client wants (src/ui/prefer.ts), to fill in or change.
+      editWishes: () => S.ui({ sheet: { kind: 'treat', ask: true } }),
       // Every product with its drawings and test data, below the room; and back to the room alone.
       browseAll: ctx => { catalogUi(ctx, { view: 'home', query: '', browsing: true }); reveal('#solutions'); },
       closeDetails: ctx => { catalogUi(ctx, { view: 'home', query: '', browsing: false }); reveal('#treat-room'); },

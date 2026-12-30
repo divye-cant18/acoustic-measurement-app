@@ -385,6 +385,8 @@ what to avoid and how much space there is, the look, what matters most, what bot
 and the target decide how much is needed, Room Setup what fits, and the answers only choose among plans that reach the target.
 Up to three options: best acoustic match (the most even result over the pitches), best match for the look, fewest panels (the
 least area). No answer changes a verdict, an amount or a prediction. Skipped, the pop-up recommends as it did before.
+The answers stand on the Treatment page itself ("What the client wants"), with Fill in or Edit, for existing projects too; a
+treatment already applied stays until another option is applied.
 
 **Choosing treatment (automatic, 20 October 2026).** The user chooses a product; the app does the rest, with the same
 prediction and verdict (`AM.derive`):

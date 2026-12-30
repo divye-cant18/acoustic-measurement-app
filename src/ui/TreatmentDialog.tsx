@@ -159,8 +159,10 @@ export function TreatmentDialog({ p }: { p: Project }) {
   const [ready, setReady] = useState<Option[] | null>(null), [notes, setNotes] = useState<string[]>([]);
   const body = useRef<HTMLDivElement>(null);
   const needed = !!a && a.available && a.status === 'above';
+  // direct: opened from the Treatment page's "What the client wants", to fill in or edit it; Cancel then goes back there.
+  const [direct] = useState(() => { const s = S.state.ui.sheet; return !!s && s.kind === 'treat' && !!s.ask; });
   // The answers in use, those being given (the first step, while it is open), and the draft the pop-up filled in by itself.
-  const [wish, setWish] = useState<Wishes | null>(() => wishesOf(p)), [asking, setAsking] = useState<Wishes | null>(() => (needed && !had && !wishesOf(p) ? startFrom(p, null) : null)), auto = useRef<string | null>(null);
+  const [wish, setWish] = useState<Wishes | null>(() => wishesOf(p)), [asking, setAsking] = useState<Wishes | null>(() => (needed && (direct || !wishesOf(p)) ? startFrom(p, wishesOf(p)) : null)), auto = useRef<string | null>(null);
   const wished = answered(wish);
   const finish = (w: Wishes) => { keepWishes(w); setWish(Object.assign({}, w, { asked: true })); setAsking(null); setTab('recommended'); if (body.current) body.current.scrollTop = 0; };
   // Worked out once the pop-up is on screen: it tries every product of the list in this room.
@@ -207,6 +209,7 @@ export function TreatmentDialog({ p }: { p: Project }) {
         <div className="td-wish"><Icon name="list" size={16} sw={2} /><span>{wished ? <><b>The client wants:</b>{` ${wishesText(wish!)}`}</> : 'Tell the app what the client wants, and it chooses among the products that work.'}</span>
           <button type="button" className="btn btn-ghost btn-sm" data-td="wishes" onClick={() => setAsking(startFrom(p, wish))}>{wished ? 'Change' : 'Answer a few questions'}</button></div>
       ) : null}
+      {had && needed && ready && ready.length && !ready.some(r => sig(r.items) === now) ? <Note tone="info"><b>The treatment you have now is still in place.</b> To change to one of these, press it and then Apply to room.</Note> : null}
       {!needed ? <Note tone={a.status === 'below' ? 'warn' : 'good'}>{a.status === 'below' ? 'This room is already below its target. More sound absorption would make it drier still, so no treatment is recommended.' : 'This room already meets its target, so no treatment is needed. You can still add products from Ceiling or Wall treatment.'}</Note>
         : !ready ? <p className="td-wait muted" role="status">Working out the best treatment for this room…</p>
           : !ready.length ? wished ? null : <Note tone="warn">No product of the list can be worked out for this room. Choose one under Ceiling or Wall treatment.</Note> : (
@@ -253,7 +256,7 @@ export function TreatmentDialog({ p }: { p: Project }) {
       </header>
       <div className="sheet-b"><Ask p={p} value={asking} onChange={setAsking} /></div>
       <footer className="ask-foot">
-        {wish ? <button type="button" className="btn btn-ghost" onClick={() => setAsking(null)}>Cancel</button> : <button type="button" className="btn btn-ghost" onClick={() => finish({})}>Skip for now</button>}
+        {direct ? <button type="button" className="btn btn-ghost" data-action="closeSheet">Cancel</button> : wish ? <button type="button" className="btn btn-ghost" onClick={() => setAsking(null)}>Cancel</button> : <button type="button" className="btn btn-ghost" onClick={() => finish({})}>Skip for now</button>}
         <button type="button" className="btn btn-primary" onClick={() => finish(asking)}>Continue<Icon name="arrowR" size={16} sw={2} /></button>
       </footer>
     </aside>

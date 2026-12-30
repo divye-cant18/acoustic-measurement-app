@@ -2,7 +2,7 @@
    own amount and placement. Product data comes only from AM.services.catalog; the project keeps the plan
    (js/stages/treatment.js). The prediction adds every item's own area × α band by band. */
 import { useEffect, useRef, useState } from 'react';
-import { acoustics, am, CAT, D, DEMO, EVAL, fmt, isNum, RA, S, SURF, TGT, ui } from '../lib';
+import { acoustics, am, CAT, D, DEMO, EVAL, cx, fmt, isNum, RA, S, SURF, TGT, ui } from '../lib';
 import type { Ctx, PrimaryAction, Project } from '../am';
 import { MountArt, RoomPreview, SolutionArt } from '../ui/solutions';
 import { createRoom3D, keepAngle, keptAngle, type Piece3D, type Room3D, type View3D } from '../ui/room3d';
@@ -12,6 +12,7 @@ import { arrangeForMe, canRedo, canUndo, type Laid, movedByHand, planMoves, redo
 import { lookOf } from '../ui/looks';
 import { addSpeaker, dropSound, hasSpeaker, placeOf, type Place, removeSpeaker, setPlace, soundOf, type Sounds, share, soundsOf, soundTo, toggle } from '../ui/sound';
 import { SizeChangeNote } from '../ui/blocks';
+import { answered, wishesOf, wishesText } from '../ui/prefer';
 import { piecesText } from '../ui/TreatmentDialog';
 import { AmountSlider, amountWords, Btn, Card, Chart, CoverageWarning, Icon, Kv, KvNote, Legend, More, Note, NoteActions, Pill, QtyStepper, ResultPill, SelectInput, SubH, TableWrap, whereWords } from '../ui/kit';
 
@@ -804,6 +805,18 @@ function AmountCard({ p, sel, pred, a }: { p: Project; sel: any; pred: any; a: a
   );
 }
 
+/* What the client wants, always in sight on the step: filled in, or still to fill in, and one press to do either. */
+function WishBar({ p }: { p: Project }) {
+  const w = wishesOf(p), has = answered(w);
+  return (
+    <section className={cx('wish-bar', !has && 'is-empty')} aria-label="What the client wants">
+      <span className="wish-i" aria-hidden="true"><Icon name="list" size={18} sw={2} /></span>
+      <span className="wish-t"><b>What the client wants</b><span>{has ? wishesText(w!) : 'Not filled in yet. A few quick questions help the app choose the right products.'}</span></span>
+      <Btn action="editWishes" size="sm" variant={has ? 'secondary' : 'primary'} icon={has ? 'pencil' : 'plus'}>{has ? 'Edit' : 'Fill in'}</Btn>
+    </section>
+  );
+}
+
 /* The pop-up opens by itself on coming to the step with nothing chosen yet (not behind another panel or the tour). */
 function usePopUp(show: boolean) {
   const here = useRef<HTMLDivElement>(null);
@@ -839,6 +852,7 @@ export function TreatmentScreen({ ctx }: { ctx: Ctx }) {
           : a.verdict.near ? <Note tone="good">{`The room is acceptable: its average is ${fmt.s(a.rt)}, ${EVAL.nearText(a.target)}. Treatment is optional: continue without it, or choose a product to bring it closer to ${fmt.s(a.target.preferred as number)}.`}</Note>
           : <Note tone="good">The room already meets the target. Treatment is optional: continue without it, or choose a product to explore.</Note>}
       {removed ? <div className="undo-bar" role="status"><Icon name="trash" size={15} sw={1.9} /><span>{`Removed #${removed.no} ${removed.name} from the plan.`}</span><Btn action="undoRemove" size="sm">Undo</Btn></div> : null}
+      {a.status === 'above' ? <WishBar p={p} /> : null}
       {/* The room with the treatment in it, large; beside it the plan, or the amount of the product that is open. */}
       <div className="treat-grid" id="treat-room" ref={here}>
         <Card cls="card-room"><PlanRoom p={p} sel={open ? edited : null} cov={open ? D.coverage(p, edited.placement)[0] : null} /></Card>

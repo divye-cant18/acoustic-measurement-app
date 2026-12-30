@@ -361,6 +361,8 @@ export function createRoom3D(host: HTMLElement, onPick: (k: string | null, bare?
   function badge(k: string, text: string, soft: boolean) {
     const el = document.createElement('button'); el.type = 'button'; el.className = soft ? 'badge3d soft' : 'badge3d'; el.textContent = text; el.setAttribute('aria-label', `Show ${text.length > 1 ? text.toLowerCase() : `Wall ${text}`}`);
     el.addEventListener('click', ev => { ev.stopPropagation(); onPick(k, true); });
+    // Floor and Ceiling lie over the room: pressed where something behind them can be dragged, that is what is taken hold of.
+    if (soft) el.addEventListener('pointerdown', ev => { if (holdable(hit(ev))) { ev.preventDefault(); cv.dispatchEvent(new PointerEvent('pointerdown', ev)); } });
     return new CSS2DObject(el);
   }
   function dispose(o: THREE.Object3D) {
