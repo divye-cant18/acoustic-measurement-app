@@ -822,9 +822,19 @@ details.surf>.surf-h .surf-area{flex:none;white-space:nowrap;padding-left:8px}
 @media (min-width:1181px){.main.is-room .split{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}}
 .room3d{display:flex;flex-direction:column;gap:8px}
 .v-head{display:flex;align-items:center;gap:6px 8px;flex-wrap:wrap}
-.v-acts{display:inline-flex;gap:2px;margin-left:auto}
+.plan3d-bar.is-ba{margin-left:auto}
+/* the 3D room's buttons (src/ui/viewerDock.tsx) */
+.dock{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:4;display:flex;align-items:flex-end;gap:6px;height:50px;padding:0 10px 7px;border-radius:12px;background:var(--surface);box-shadow:0 0 0 1px var(--line),0 8px 22px -12px rgba(23,23,23,.25)}
+.dock-b{position:relative;width:36px;height:36px;border:0;border-radius:9px;display:grid;place-items:center;flex:none;font:600 11px var(--font);color:var(--muted);background:var(--well);cursor:pointer;transform-origin:bottom;transition:background-color .2s,color .2s,transform .15s}
+.dock-b:hover{color:var(--brand-ink);background:var(--brand-tint)}
+.dock-b:active{transform:scale(.95)!important}
+.dock-b:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
+.dock-ring{position:absolute;inset:0;border:2px solid var(--brand);border-radius:9px;pointer-events:none;animation:dockring .9s ease-out forwards}
+@keyframes dockring{from{transform:scale(1);opacity:.55}to{transform:scale(1.7);opacity:0}}
 .viewer{position:relative;isolation:isolate;height:clamp(320px,52vh,520px);border-radius:var(--r);overflow:hidden;border:1px solid var(--line-soft);background:radial-gradient(120% 90% at 50% 30%,var(--raised) 0%,var(--well) 55%,var(--sunken) 100%)}
 .viewer canvas{display:block;width:100%;height:100%;cursor:grab;touch-action:pan-y}
+.viewer canvas,.viewer .v-labels{opacity:0;transition:opacity .3s}
+.viewer.is-drawn canvas,.viewer.is-drawn .v-labels{opacity:1}
 .viewer canvas:active{cursor:grabbing}
 .v-labels{position:absolute;inset:0;pointer-events:none;isolation:isolate}
 .badge3d{pointer-events:auto;border:1.5px solid var(--faint);background:rgba(255,255,255,.92);color:var(--ink-2);border-radius:999px;min-width:26px;height:26px;padding:0 8px;font:600 12px var(--font-num);cursor:pointer;box-shadow:0 2px 8px rgba(19,41,75,.15);transition:background-color var(--t-fast) var(--ease),color var(--t-fast) var(--ease)}
@@ -834,14 +844,14 @@ details.surf>.surf-h .surf-area{flex:none;white-space:nowrap;padding-left:8px}
 .v-size{position:absolute;left:10px;top:8px;font:600 11.5px var(--font-num);color:var(--ink-2);background:rgba(255,255,255,.8);padding:3px 8px;border-radius:7px;pointer-events:none}
 .v-tip{position:absolute;pointer-events:none;background:var(--pop);color:#fff;font-size:12px;padding:5px 9px;border-radius:7px;opacity:0;white-space:nowrap;z-index:3;transition:opacity var(--t-fast) var(--ease)}
 .v-tip.show{opacity:1}
-.v-hint{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);font-size:11.5px;color:#55627A;background:rgba(255,255,255,.8);padding:4px 10px;border-radius:999px;transition:opacity .4s;pointer-events:none;white-space:nowrap}
+.v-hint{position:absolute;left:50%;bottom:70px;transform:translateX(-50%);font-size:11.5px;color:#55627A;background:rgba(255,255,255,.8);padding:4px 10px;border-radius:999px;transition:opacity .4s;pointer-events:none;white-space:nowrap}
 .v-hint.gone{opacity:0}
 .v-msg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none;font:600 13px var(--font);color:var(--ink-2);background:rgba(255,255,255,.9);padding:8px 14px;border-radius:999px;white-space:nowrap}
 .v-size:empty,.v-msg:empty{display:none}
 .v-follow{display:inline-flex;align-items:center;gap:6px;color:var(--ink-2);cursor:pointer}
 .viewer-wrap{position:relative;container:viewer / inline-size}
 .viewer-wrap.has-pick .v-hint{opacity:0}
-.v-pick{position:absolute;left:10px;right:10px;bottom:10px;z-index:4;display:flex;align-items:center;gap:8px;padding:6px 6px 6px 14px;border-radius:999px;background:rgba(255,255,255,.94);box-shadow:0 0 0 1px rgba(19,41,75,.12),0 10px 26px rgba(70,45,30,.18);font-size:13.5px;color:#13294B;animation:pickin .18s var(--ease)}
+.v-pick{position:absolute;left:10px;right:10px;bottom:70px;z-index:4;display:flex;align-items:center;gap:8px;padding:6px 6px 6px 14px;border-radius:999px;background:rgba(255,255,255,.94);box-shadow:0 0 0 1px rgba(19,41,75,.12),0 10px 26px rgba(70,45,30,.18);font-size:13.5px;color:#13294B;animation:pickin .18s var(--ease)}
 .v-pick-dot{width:10px;height:10px;border-radius:50%;background:var(--brand);flex:none}
 .v-pick-t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .v-pick-t b{font-weight:600}
@@ -851,7 +861,7 @@ details.surf>.surf-h .surf-area{flex:none;white-space:nowrap;padding-left:8px}
 /* after something has been moved in the drawing (src/ui/arrange.ts) */
 .v-move{position:absolute;right:10px;top:8px;z-index:4;display:flex;gap:6px}
 .v-move .btn{min-height:30px;padding:4px 12px}
-@container viewer (max-width:460px){.v-move{top:40px}.v-hint{white-space:normal;width:calc(100% - 24px);text-align:center;border-radius:12px}.v-size{white-space:nowrap}}
+@container viewer (max-width:460px){.dock{gap:4px;padding:0 7px 7px}.v-move{top:40px}.v-hint{white-space:normal;width:calc(100% - 24px);text-align:center;border-radius:12px}.v-size{white-space:nowrap}}
 .v-pick.is-info{border-radius:18px}
 .v-pick.is-info .v-pick-t{white-space:normal}
 @keyframes pickin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
@@ -859,7 +869,7 @@ details.surf>.surf-h .surf-area{flex:none;white-space:nowrap;padding-left:8px}
 .v-legend>span{display:inline-flex;align-items:center;gap:6px}
 .v-legend .sw{width:14px;height:14px;border-radius:4px;border:1px solid var(--line-soft);flex:none}
 .v-legend em{font-style:normal;font-family:var(--font-num);color:var(--muted)}
-@media (prefers-reduced-motion:reduce){.v-hint,.badge3d{transition:none}.v-pick{animation:none}}
+@media (prefers-reduced-motion:reduce){.v-hint,.badge3d,.dock-b,.viewer canvas,.viewer .v-labels{transition:none}.v-pick{animation:none}}
 /* phones (27 October 2026): more of the screen for the step itself: slimmer readouts and step header, roomier cards,
    no labels inside the wall strip (too small to read there; each part is named in its row), a shorter Home intro */
 @media (max-width:560px){

@@ -373,6 +373,11 @@ a speaker ticked "On this wall" in Room Setup counts too. A tapped point says it
 covers it (green: a panel, a cloud or fitted treatment is there). The points are those of the box as drawn, so in another
 room shape the screen says so; furniture is not reckoned with. Kept in `project.sound`; no RT60, target or amount uses it.
 
+**The 3D room moves as Estimate's does (30 December 2026).** Its walls rise one after another as the camera eases in; products
+glide and fade into place piece by piece, fade out when removed and glide when the layout moves them; the one pointed at glows;
+ceiling products are see-through from above; Before and After on Treatment. The buttons (`src/ui/viewerDock.tsx`): eye level,
+turn, slow turn, zoom, whole room. For people who ask for less motion everything is in place at once. No result depends on it.
+
 **Undo and Redo** in the 3D room take back, and put back, what was moved there in this visit (`src/ui/arrange.ts`).
 
 **Choosing treatment (automatic, 20 October 2026).** The user chooses a product; the app does the rest, with the same

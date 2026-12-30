@@ -14,6 +14,7 @@ import { fillOf, lookDefs, lookOf } from '../ui/looks';
 import { createRoom3D, keepAngle, type Room3D } from '../ui/room3d';
 import { BOX, pickedText, snapshotOf, surfOf, typeIdOf, typeLabel, wallLayout } from '../ui/roomSnapshot';
 import { canRedo, canUndo, redoMove, roomMoves, undoMove } from '../ui/arrange';
+import { ViewerDock } from '../ui/viewerDock';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 interface Question { id: string; label: string; kind: 'int' | 'choice' | 'multi'; options?: string[]; hint?: string }
@@ -119,24 +120,16 @@ function RoomView({ r }: { r: any }) {
   }, []);
   useEffect(() => { const v = view.current; if (v) { v.mark(selRef.current); v.update(snapshotOf(r)); } }); // redrawn only where something changed
   const legend = legendOf(r), notDrawn = SURF.wallKeysOf(r).filter((k: string) => !BOX.includes(k)).map((k: string) => surfName(r, k));
-  const act = (label: string, fn: () => void, icon?: string, text?: string) => (
-    <button type="button" className="btn btn-ghost btn-sm" aria-label={label} title={label} onClick={fn}>{icon ? <Icon name={icon} size={15} sw={2.1} /> : null}{text}</button>
-  );
   if (failed) return <IsoRoom r={r} />;
   const info = picked ? pickedText(r, picked) : null;
   return (
     <div className="room3d">
       <div className="v-head">
         <span className="small muted">{`Editing: ${surfName(r, sel)}`}</span>
-        <span className="v-acts">
-          {act('See the whole room', () => { if (view.current) view.current.focus('overview'); }, undefined, 'Overview')}
-          {act('A slow turn around the room', () => { if (view.current) view.current.tour(); }, undefined, '360°')}
-          {act('Turn left', () => { if (view.current) view.current.orbit(-1); }, 'chevL')}
-          {act('Turn right', () => { if (view.current) view.current.orbit(1); }, 'chevR')}
-        </span>
       </div>
       <div className={cx('viewer-wrap', info && 'has-pick')}>
         <div className="viewer" ref={host} />
+        {r.L && r.W && r.H ? <ViewerDock room={() => view.current} /> : null}
         {canUndo('room') || canRedo('room') ? <div className="v-move">
           {canUndo('room') ? <button type="button" className="btn btn-secondary btn-sm" onClick={undoMove}>Undo move</button> : null}
           {canRedo('room') ? <button type="button" className="btn btn-secondary btn-sm" onClick={redoMove}>Redo move</button> : null}

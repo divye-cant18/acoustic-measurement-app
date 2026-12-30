@@ -6,6 +6,7 @@ import { acoustics, am, CAT, D, DEMO, EVAL, fmt, isNum, RA, S, SURF, TGT, ui } f
 import type { Ctx, PrimaryAction, Project } from '../am';
 import { MountArt, RoomPreview, SolutionArt } from '../ui/solutions';
 import { createRoom3D, keepAngle, keptAngle, type Piece3D, type Room3D, type View3D } from '../ui/room3d';
+import { ViewerDock } from '../ui/viewerDock';
 import { BOX, pickedText, snapshotOf } from '../ui/roomSnapshot';
 import { arrangeForMe, canRedo, canUndo, type Laid, movedByHand, planMoves, redoMove, redoText, undoMove, undoText } from '../ui/arrange';
 import { lookOf } from '../ui/looks';
@@ -625,10 +626,14 @@ function SoundAdvice({ s }: { s: Sounds }) {
 const countText = (nth: string, c: { of: number; covered: number }) => `${nth} reflection points: ${c.of}, ${c.covered ? `${c.covered} covered by treatment` : 'none covered yet'}`;
 
 // sel: the product being edited; null while none is (the whole plan in the room, src TreatmentScreen).
+const NO_PIECES: Piece3D[] = [];
 function PlanRoom({ p, sel, cov }: { p: Project; sel: any; cov: any }) {
   const host = useRef<HTMLDivElement>(null), view = useRef<Room3D | null>(null), drawn = useRef(''), heard = useRef('');
   const [failed, setFailed] = useState(false), [mode, setMode] = useState<View3D>('overview'), [picked, setPicked] = useState<string | null>(null);
-  const selId: string = sel ? sel.id : '', { snap, pieces, lay, byId, laid } = planLayout(p, selId), here = byId[selId];
+  const selId: string = sel ? sel.id : '', { snap, pieces: all, lay, byId, laid } = planLayout(p, selId), here = byId[selId];
+  // Before: the room without the plan's products, to compare; any change to them brings them back.
+  const [bare, setBare] = useState(false), has = all.some(q => !q.ghost), sigAll = JSON.stringify(all), wasAll = useRef(sigAll), pieces = bare && has ? NO_PIECES : all;
+  useEffect(() => { if (wasAll.current !== sigAll) { wasAll.current = sigAll; setBare(false); } }, [sigAll]);
   // the wall it is on (spread over several: the one with most of it, none outlined)
   const onWalls: string[] = here ? here.keys.filter((k: string) => BOX.includes(k)) : [], got = (k: string) => (lay.items[selId] && lay.items[selId].on[k]) || 0;
   const wallKey: string | null = onWalls.length ? onWalls.slice().sort((x, y) => got(y) - got(x))[0] : null, outline = onWalls.length === 1 ? wallKey : null;
@@ -652,7 +657,10 @@ function PlanRoom({ p, sel, cov }: { p: Project; sel: any; cov: any }) {
     const el = host.current;
     if (!el || !el.closest('#app')) return undefined; // not when the screen is drawn as HTML (the step's view)
     const later = window.setTimeout(() => {
-      const v = createRoom3D(el, setPicked, planMoves(() => now.current.laid, {
+      const v = createRoom3D(el, (k, wall) => { // a tap: what it is; on a wall itself (or its number) the room turns to face it
+        setPicked(k);
+        if (k && wall && /^wall/.test(k) && view.current) { if (now.current.mode === 'overview') view.current.focus(k); else if (now.current.mode === 'eye') view.current.view('eye', k); }
+      }, planMoves(() => now.current.laid, {
         to: (h, _key, u, z) => (h.what === 'sound' ? soundTo(now.current.laid, now.current.snap, h, u, z) : null),
         drop: (h, at) => { if (h.what === 'sound') dropSound(now.current.snap, h, at); },
       }), keptAngle(p.id));
@@ -684,7 +692,6 @@ function PlanRoom({ p, sel, cov }: { p: Project; sel: any; cov: any }) {
   const used = onAny.map(k => SURF.surfaceDef(k, p.room).name), spread = used.length > 1 ? ` On ${used.slice(0, -1).join(', ')} and ${used[used.length - 1]}: turn the room to see them all.` : '';
   const rect = ((p.room as any).shape || 'rectangular') === 'rectangular' && SURF.wallKeysOf(p.room).every((k: string) => BOX.includes(k));
   const onSound = !!picked && /^(sound|point):/.test(picked), info = picked && !onSound ? pickedText(p.room, picked) : null;
-  const act = (label: string, fn: (v: Room3D) => void, icon?: string, text?: string) => <button type="button" className="btn btn-ghost btn-sm" aria-label={label} title={label} onClick={() => { if (view.current) fn(view.current); }}>{icon ? <Icon name={icon} size={15} sw={2.1} /> : null}{text}</button>;
   return (
     <figure className="plan3d">
       <div className="v-head">
@@ -693,11 +700,14 @@ function PlanRoom({ p, sel, cov }: { p: Project; sel: any; cov: any }) {
           <button type="button" key={m} className={mode === m ? 'on' : ''} aria-pressed={mode === m} onClick={() => setMode(m)}>{m === 'overview' ? 'Whole room' : m === 'wall' ? (wallKey ? 'Close-up' : 'Ceiling') : 'Eye level'}</button>
         ))}
       </div>
-        <span className="v-acts">{act('A slow turn around the room', v => v.tour(), undefined, '360°')}{act('Turn left', v => v.orbit(-1), 'chevL')}{act('Turn right', v => v.orbit(1), 'chevR')}</span>
+        {has ? <div className="plan3d-bar is-ba" role="group" aria-label="Before or after treatment">
+          {[true, false].map(b => <button type="button" key={String(b)} className={bare === b ? 'on' : ''} aria-pressed={bare === b} onClick={() => setBare(b)}>{b ? 'Before' : 'After'}</button>)}
+        </div> : null}
       </div>
       {snap.wallsOk ? <SoundBar p={p} snap={snap} onAdd={setPicked} /> : null}
       <div className={info || onSound ? 'viewer-wrap has-pick' : 'viewer-wrap'}>
         <div className="viewer plan3d-view" ref={host} />
+        {snap.wallsOk ? <ViewerDock room={() => view.current} eye={() => { if (mode === 'eye') { if (view.current) view.current.eye(); } else setMode('eye'); }} reset={() => { if (mode === 'overview') { if (view.current) view.current.reset(); } else setMode('overview'); }} /> : null}
         {canUndo('any') || canRedo('any') || byHand ? <div className="v-move">
           {canUndo('any') ? <button type="button" className="btn btn-secondary btn-sm" onClick={undoMove}>{undoText()}</button> : null}
           {canRedo('any') ? <button type="button" className="btn btn-secondary btn-sm" onClick={redoMove}>{redoText()}</button> : null}
