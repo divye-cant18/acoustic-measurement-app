@@ -7,7 +7,8 @@ import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEve
 import { am, D, DEMO, fmt, MEAS, PROC, RA } from '../lib';
 import type { Average, Ctx, PrimaryAction, Project, TakeRow } from '../am';
 import { Btn, Card, Chart, Details, Icon, Kv, KvNote, Legend, Note, NoteActions, NotReliable, Pill, TableWrap, Tag, TechH, type KvRow } from '../ui/kit';
-import { AverageSummary, SizeChangeNote } from '../ui/blocks';
+import { AverageSummary, FailureNote, SizeChangeNote } from '../ui/blocks';
+import { failure } from '../ui/failure';
 import { ui } from '../lib';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -156,7 +157,7 @@ function TakeCard({ p, slide, current }: { p: Project; slide: Slide; current: bo
         </div>
       ) : null}
       {valid && result ? <TakeChecks meta={meta} snrDb={(meta.levels || {}).snrDb} /> : null}
-      {row.status === 'invalid' || row.status === 'failed' ? <Note tone="critical"><b>{row.status === 'failed' ? 'This take could not be analysed.' : 'This take gave no RT60.'}</b>{` ${row.reason || ''}`}</Note> : null}
+      {row.status === 'invalid' || row.status === 'failed' ? <FailureNote reason={row.reason} /> : null}
       {current ? <p className="small muted">Measured with this device's own speaker and microphone, which are not calibrated: not a laboratory-grade measurement.</p> : null}
       {result ? (
         <Details id={current ? 'results-record' : `results-take-${row.takenAt}`} summary="Show all recording details">
@@ -295,7 +296,7 @@ export function ResultsScreen({ ctx }: { ctx: Ctx }) {
       {/* Newer takes that are not this measurement, and a changed background: said before the values. */}
       {later.map((k, i) => (k.kind === 'unprocessed'
         ? <Note tone="warn" key={i}><b>{`A newer take, recorded ${fmt.when(k.takenAt)}, has not been processed yet.`}</b>{` The values here are from the takes processed so far (latest ${fmt.when(res.takenAt)}). `}<Btn action="processLatest" size="sm">Process it</Btn></Note>
-        : <Note tone="warn" key={i}><b>{`Your latest take (${fmt.when(k.takenAt)}) gave no value${k.kind === 'failed' ? ': it could not be analysed' : ''}.`}</b>{` ${k.reason || ''} Shown: the valid takes, the latest from ${fmt.when(res.takenAt)}.`}</Note>))}
+        : <FailureNote tone="warn" key={i} reason={k.reason} lead={`Your latest take (${fmt.when(k.takenAt)}) gave no value${k.kind === 'failed' ? ': it could not be analysed' : ''}.`} after={`Shown: the valid takes, the latest from ${fmt.when(res.takenAt)}.`} />))}
       {change != null ? <Note tone="warn"><b>The background has changed.</b>{` The latest noise measurement is ${Math.abs(change)} dB ${change > 0 ? 'louder' : 'quieter'} than when this RT60 was measured. Measure again to confirm it.`}</Note> : null}
 
       {/* One RT60 for the room, the rest folded away. */}
@@ -337,7 +338,7 @@ export function ResultsScreen({ ctx }: { ctx: Ctx }) {
                     <tr className={pr && pr.recordingId === res.recordingId ? 'is-ref' : undefined} key={r.id}>
                       <td><b>{r.id}</b>{' '}<span className="muted">{r.name}</span></td>
                       <td className="r">{a && a.available ? fmt.s(a.value) : '—'}</td>
-                      <td>{w ? <Pill tone={w[0]} text={w[1]} icon={w[2]} /> : <Pill tone="neutral" text="Not measured" />}{r.issue ? <KvNote>{r.issue.reason || ''}</KvNote> : null}</td>
+                      <td>{w ? <Pill tone={w[0]} text={w[1]} icon={w[2]} /> : <Pill tone="neutral" text="Not measured" />}{r.issue ? <KvNote>{r.issue.reason ? failure(r.issue.reason).title : ''}</KvNote> : null}</td>
                     </tr>
                   );
                 })}

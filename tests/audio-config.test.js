@@ -509,7 +509,7 @@
       S.emit();
       const clear = textOf(W.get('results').view(ctx()).body);
       check('A5 Results says when a newer take is not the one shown: "has not been processed yet" (with a Process it button), or "gave no value" with its reason; nothing when the shown take is the latest',
-        /A newer take, recorded .* has not been processed yet/.test(pend) && /Process it/.test(pend) && /Your latest take \(.*\) gave no value: it could not be analysed\. The test signal was only 4\.2 dB/.test(rej) && !/newer take|Your latest take/i.test(clear),
+        /A newer take, recorded .* has not been processed yet/.test(pend) && /Process it/.test(pend) && /Your latest take \(.*\) gave no value: it could not be analysed\. The test sound was too quiet\./.test(rej) && !/newer take|Your latest take/i.test(clear),
         `${(pend.match(/A newer take[^.]*\./) || [''])[0]} | ${(rej.match(/Your latest take[^.]*\./) || [''])[0]} | top bar marked: ${!!stale}`);
       p.room.name = 'Studio of Asha Rao';
       const dj = JSON.stringify(D.diagnostics(p));

@@ -4,6 +4,19 @@ import type { ReactNode } from 'react';
 import { am, cx, D, fmt, S, ui } from '../lib';
 import type { Average, Summary, Project } from '../am';
 import { Btn, Icon, Kv, KvNote, More, Note, NoteActions, Pill, Spin, TableWrap, type KvRow } from './kit';
+import { failure } from './failure';
+
+/* ---------- a reading that failed: what went wrong and what to do, in plain words (src/ui/failure.ts) ---------- */
+export function FailureNote({ reason, tone = 'critical', lead, after, children }: { reason: string | null | undefined; tone?: 'warn' | 'critical'; lead?: string; after?: string; children?: ReactNode }) {
+  const f = failure(reason);
+  return (
+    <Note tone={tone}>
+      {lead ? `${lead} ` : null}<b>{f.title}</b>{[f.fix, after].filter(Boolean).map(t => ` ${t}`).join('')}
+      {children}
+      {f.known ? <More summary="Technical reason" cls="fail-why"><p className="small muted">{reason}</p></More> : null}
+    </Note>
+  );
+}
 
 /* ---------- how the average under a band table is worked out (AM.services.rt60Average) ---------- */
 export function AverageSummary({ avg }: { avg: Average }) {

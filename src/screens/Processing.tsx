@@ -5,7 +5,8 @@ import type { ReactNode } from 'react';
 import { am, D, DEMO, fmt, PROC, RA, stageModel, ui } from '../lib';
 import type { Ctx, PrimaryAction, Project, Result } from '../am';
 import { Btn, Card, Details, Icon, Note, NoteActions, NotReliable, Pill, Spin, TableWrap, TechH } from '../ui/kit';
-import { AverageSummary } from '../ui/blocks';
+import { AverageSummary, FailureNote } from '../ui/blocks';
+import { failure } from '../ui/failure';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 interface ProcessingModel { outcome(p: Project, rec: any): Result | null; job(): { i: number } | null }
@@ -91,14 +92,14 @@ export function ProcessingScreen({ ctx }: { ctx: Ctx }) {
     const reasons = res.bands.filter((b: any) => b.rt60 == null && b.reason);
     after = <>
       {!res.valid ? (
-        res.meta.tooShort ? <Note tone="warn"><b>This room needs a longer take.</b>{` ${res.reason} The app has set it: press Measure again.${kept}`}
+        res.meta.tooShort ? <Note tone="warn"><b>This room needs a longer take.</b>{` It echoes longer than the ${res.meta.tooShort.length} s take could record. The app has set ${res.meta.tooShort.next} s for you: press Measure again.${kept}`}
           <NoteActions><Btn action="repeat" variant="primary" size="sm" icon="refresh">Measure again</Btn></NoteActions></Note>
-        : <Note tone="critical"><b>Unable to obtain a reliable RT60 measurement.</b>{` ${res.reason || ''} RT60 is not calculated from data that cannot support it.${kept}`}
-          <NoteActions><Btn action="repeat" variant="primary" size="sm" icon="refresh">Measure again</Btn></NoteActions></Note>
+        : <FailureNote reason={res.reason} after={kept.trim()}>
+          <NoteActions><Btn action="repeat" variant="primary" size="sm" icon="refresh">Measure again</Btn></NoteActions></FailureNote>
       ) : null}
       {notes.length ? <Note tone="warn"><b>Warnings.</b><ul className="bullets">{notes.map((n, i) => <li key={i}>{n}</li>)}</ul></Note> : null}
       <Card icon="sliders" title="Calculation method" right={<span className={ref.path ? 'method-pill' : 'method-pill is-none'}>{ref.path || 'None'}</span>}
-        sub={ref.path ? `Used to work out RT60 for this take (at ${fmt.hz(ref.f)}, the reference band).` : `No RT60 at ${fmt.hz(ref.f)}: ${ref.reason || 'there was not enough sound above the background noise.'}${res.valid ? ' The other bands give the result.' : ''}`} />
+        sub={ref.path ? `Used to work out RT60 for this take (at ${fmt.hz(ref.f)}, the reference band).` : `No RT60 at ${fmt.hz(ref.f)}. ${plainWhy(ref.reason)}${res.valid ? ' The other bands give the result.' : ''}`} />
       <Card icon="bars" title="RT60 of this take" sub={`One number: the average of the pitches that were measured well. At least ${RA.MIN_BANDS} are needed.`}>
         <RingSummary res={res} avg={own} good={good} />
         <Details id="proc-bands-tech" summary="Show the technical details: each pitch and how it was calculated">
@@ -145,10 +146,8 @@ export function ProcessingScreen({ ctx }: { ctx: Ctx }) {
    without a value says why in everyday words; its exact reason stays in the technical details. */
 const groupOf = (f: number) => (((D as any).SOUND_GROUPS || []) as any[]).find(g => g.bands.includes(f)) || null;
 function plainWhy(reason: string | null | undefined): string {
-  const r = String(reason || '');
-  if (/background/i.test(r)) return 'Too little sound above the room’s background noise to measure it.';
-  if (/straight|curv|linear|bend/i.test(r)) return 'The sound did not fade evenly enough to measure it.';
-  return 'It could not be measured reliably in this take.';
+  const f = failure(reason);
+  return f.known ? f.title : 'It could not be measured reliably in this take.';
 }
 function RingRows({ res }: { res: any }) {
   const vals: number[] = res.bands.map((b: any) => b.rt60).filter((v: any) => typeof v === 'number'), top = Math.max(1, ...vals) * 1.15;

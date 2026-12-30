@@ -50,6 +50,8 @@ src/                          THE INTERFACE, React + TypeScript, built into js/a
   ui/kit.tsx                  components: icons, pills, tags, panels, notes, figures, fields, steppers, tables,
                               chart placeholders, RT60 scale, treatment amounts
   ui/blocks.tsx               shared pieces: average summary, sound groups, project cards, history, background noise
+  ui/failure.ts               why a reading failed, in plain words, from the engines' exact reason (kept in the project
+                              and the PDF, and one click away on screen under "Technical reason")
   ui/looks.ts                 each surface type's colour and pattern (cards, wall strips, the 3D room, its key)
   ui/room3d.ts                the room in 3D on Room Setup and Treatment (three.js): drawn from the screen's data, with
                               the plan's products on Treatment; estimates nothing
@@ -888,6 +890,8 @@ Vercel address.
   and a take with browser processing reported on (no value). Also: a double-slope room read as ISO 3382-2 reads it, the
   same room giving the same value in a noisy and a very quiet moment, gaps of one render block and of 20 ms rejected with
   their position, no false gap in a quiet 16-bit take, and a decay cut off 26 dB down given no value.
+- `tests/failure-messages.html`: every reason a reading can fail for has simple words, without technical terms, and the
+  screens show them (9 checks, on load).
 - `tests/product-rating.html`: what is shown of a product when it is chosen: the online catalogue's figures for the 12 products it has
   (`js/data/catalogue.js`, by hand), the class (A to D) and NRC of the NRC Master File for the other 78 (12 checks, on load).
 - `tests/panel-prediction.html`: the RT60 predicted after treatment and the panels recommended, against rooms measured before and

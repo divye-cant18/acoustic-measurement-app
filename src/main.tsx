@@ -11,6 +11,7 @@ import { App } from './shell/Shell';
 import { SCREENS } from './screens/registry';
 import { clicks, wireEvents } from './events';
 import { AverageSummary, HistoryList, NoiseBody, ProjectCard } from './ui/blocks';
+import { failure } from './ui/failure';
 
 const $app = document.getElementById('app') as HTMLElement;
 const $sheet = document.getElementById('sheet-root') as HTMLElement;
@@ -50,6 +51,7 @@ Object.assign(ui, {
   projectCard: (s: Summary, activeId?: string) => toHTML(<ProjectCard s={s} activeId={activeId} />),
   historyList: (items: Summary[], activeId?: string) => toHTML(<HistoryList items={items} activeId={activeId} />),
   noiseBody: (p: unknown, opts: { bands?: boolean } = {}) => toHTML(<NoiseBody p={p} bands={opts.bands !== false} />),
+  failure,
   pill: (tone: string, text: string, ic?: string | null) => `<span class="pill pill-${tone}">${ic ? am.util.icon(ic, 13, 2.2) : ''}${esc(text)}</span>`,
 });
 

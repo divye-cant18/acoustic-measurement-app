@@ -6,7 +6,8 @@ import type { ReactNode } from 'react';
 import { AN, am, D, DEMO, fmt, LIVE, MEAS, stageModel, ui } from '../lib';
 import type { Ctx, PrimaryAction, Project } from '../am';
 import { Btn, Card, Details, GuideThumb, Icon, Kv, KvNote, More, Note, Pill, Spin, Stepper } from '../ui/kit';
-import { LevelMeter, MicLine } from '../ui/blocks';
+import { FailureNote, LevelMeter, MicLine } from '../ui/blocks';
+import { failure } from '../ui/failure';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 interface MeasureModel {
@@ -95,7 +96,8 @@ const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 function attemptWords(a: { status: string; reasons: string[] }): string {
   const r = a.reasons[0] || '';
   if (/overload|full scale|clip/i.test(r)) return 'The last check was too loud for the microphone. Move away from the noise or turn the input level down, then check again.';
-  return `The last check could not be used${r ? `: ${r}` : '.'}`;
+  const f = failure(r);
+  return `The last check could not be used${r ? `: ${f.title}${f.fix ? ` ${f.fix}` : ''}` : '.'}`;
 }
 function NoiseRow({ p }: { p: Project }) {
   const n = p.setup.noise, a = p.setup.noiseAttempt, run = M().noiseRun(p), busy = !!(LIVE.state.take || LIVE.state.noise);
@@ -139,7 +141,7 @@ function PositionsCard({ p, busy, blocker }: { p: Project; busy: boolean; blocke
           const st = w ? <Pill tone={w[0]} text={w[1]} icon={w[2]} /> : r.id === s.next && !s.complete ? <Pill tone="acoustic" text="Needed next" icon="pin" /> : <Pill tone="neutral" text={s.complete ? 'Optional' : 'Needed'} />;
           const n = tries(r.id), count = n > 1 ? ` · ${n} takes` : '';
           const what = r.result ? `${r.result.headline.rt60 != null ? `${fmt.s(r.result.headline.rt60)} at ${fmt.hz(r.result.headline.f)}` : `Valid, no value at ${fmt.hz(r.result.headline.f)}`} · ${fmt.when(r.result.takenAt)}${count}${r.issue ? ` · latest retry ${r.issue.kind === 'failed' ? 'not used' : 'not valid'}, the valid take is kept` : ''}`
-            : r.issue ? `${r.issue.kind === 'failed' ? 'Take not used' : 'Take not valid'}: ${r.issue.reason || 'see Processing'}${count}` : r.detail;
+            : r.issue ? `${r.issue.kind === 'failed' ? 'Take not used' : 'Take not valid'}: ${r.issue.reason ? failure(r.issue.reason).title : 'see Processing'}${count}` : r.detail;
           // The position selected for the next take: measured or tried there already, it is measured again in one press.
           const tried = r.status === 'valid' || r.status === 'invalid' || r.status === 'failed';
           const act = busy ? null : r.current
@@ -165,7 +167,7 @@ function TakeCard({ p }: { p: Project }) {
   if (M().failedLatest(p)) {
     return (
       <Card icon="doc" title="Latest take" sub={`${fmt.when(f.takenAt)} · sweep level ${ui.levelDb(f.levelDb)}`} right={<Pill tone="critical" text="Not used" icon="x" />}>
-        <Note tone="critical"><b>This take could not be used.</b>{` ${f.reason}`}</Note>
+        <FailureNote reason={f.reason} />
         {cur ? <p className="small muted">{`The current measurement from ${fmt.when(cur.takenAt)} is kept.`}</p> : null}
       </Card>
     );
@@ -246,7 +248,7 @@ export function MeasureScreen({ ctx }: { ctx: Ctx }) {
   } else if (st === 'take-invalid') {
     const why = p.processing.attempt && p.processing.attempt.reason;
     if (retry && retry.tooShort) [title, sub, tone, pill] = ['This room needs a longer take', `It echoes longer than the ${retry.tooShort.length} s take could record. The app has set ${D.takeLength(p).value} s: press Retry ${pos.id}.`, 'warn', 'Longer take needed'];
-    else [title, sub, tone, pill] = [`The take at ${pos.id} was not valid`, `${why ? `${why} ` : ''}Fix it, then press Retry ${pos.id} to measure again.`, 'critical', 'Not valid'];
+    else [title, sub, tone, pill] = [`The take at ${pos.id} was not valid`, `${why ? `${failure(why).title} ` : ''}Press Retry ${pos.id} when you are ready.`, 'critical', 'Not valid'];
   }
   const stepState = (ph: any) => {
     if (!running) return recHere && !failed ? 'done' : 'idle';
@@ -281,8 +283,8 @@ export function MeasureScreen({ ctx }: { ctx: Ctx }) {
       <PositionsCard p={p} busy={running || m.noiseRun(p)} blocker={blocker} />
       <div className="measure-label"><Icon name="wave" size={15} sw={2} />{` Room measurement at ${pos.id} · ${pos.name}`}</div>
       {retry && !running && !(rec && !m.evaluated(p, rec))
-        ? retry.tooShort ? <Note tone="warn"><b>This room needs a longer take.</b>{` ${retry.reason || ''} The app has set it for you; nothing else needs to change.`}</Note>
-        : <Note tone="warn"><b>The last take was not valid.</b>{` ${retry.reason || ''} Before measuring again, close doors and windows, switch off ventilation and air conditioning, make sure nobody talks or moves, check that the ${K.noun}'s speaker and microphone are uncovered, and turn its volume up if it can play louder without distorting.`}</Note> : null}
+        ? retry.tooShort ? <Note tone="warn"><b>This room needs a longer take.</b>{` It echoes longer than the ${retry.tooShort.length} s take could record. The app has set ${D.takeLength(p).value} s for you: just measure again.`}</Note>
+        : <FailureNote tone="warn" reason={retry.reason} /> : null}
       <ol className="proc" aria-label="Measurement procedure">
         {phases.map((ph, i) => {
           const s = stepState(ph);
