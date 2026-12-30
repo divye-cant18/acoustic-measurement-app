@@ -81,8 +81,8 @@
   --t-fast:150ms;
   --t-med:220ms;
 
-  --font:"IBM Plex Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,Roboto,Helvetica,Arial,sans-serif;
-  --font-num:"IBM Plex Mono",ui-monospace,"Cascadia Mono","SF Mono","Segoe UI Mono",Consolas,monospace;
+  --font:"Archivo",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,Roboto,Helvetica,Arial,sans-serif;
+  --font-num:var(--font);
   --rail-w:280px;
   color-scheme:light;
 }

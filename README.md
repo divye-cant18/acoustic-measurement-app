@@ -1092,8 +1092,8 @@ same):
 A status always carries its icon and its words as well, so it never rests on colour alone. Text colours meet WCAG AA
 (4.5:1) on their backgrounds in both themes.
 
-The interface is set in IBM Plex Sans; readouts in IBM Plex Mono. Both come from Google Fonts and fall back to the system
-faces offline. Light and dark mode share every token.
+The interface is set in Archivo, as in Estimate, with figures of one width. It comes from Google Fonts and falls back to the
+system faces offline. Light and dark mode share every token.
 
 Motion is short (150–250 ms, tokens `--t-fast`, `--t-med`, `--ease`) and only marks something real. The shell
 (`render()` in `src/main.tsx`) compares before and after each render and adds classes:
