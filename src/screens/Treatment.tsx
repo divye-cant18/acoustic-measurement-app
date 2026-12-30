@@ -805,14 +805,14 @@ function AmountCard({ p, sel, pred, a }: { p: Project; sel: any; pred: any; a: a
   );
 }
 
-/* What the client wants, always in sight on the step: filled in, or still to fill in, and one press to do either. */
-function WishBar({ p }: { p: Project }) {
+/* What the client wants, always in sight on the step whatever the room needs (hidden, it looks missing): filled in, or still to fill in, and one press to do either. */
+function WishBar({ p, needed }: { p: Project; needed: boolean }) {
   const w = wishesOf(p), has = answered(w);
   return (
-    <section className={cx('wish-bar', !has && 'is-empty')} aria-label="What the client wants">
+    <section className={cx('wish-bar', !has && needed && 'is-empty')} aria-label="What the client wants">
       <span className="wish-i" aria-hidden="true"><Icon name="list" size={18} sw={2} /></span>
-      <span className="wish-t"><b>What the client wants</b><span>{has ? wishesText(w!) : 'Not filled in yet. A few quick questions help the app choose the right products.'}</span></span>
-      <Btn action="editWishes" size="sm" variant={has ? 'secondary' : 'primary'} icon={has ? 'pencil' : 'plus'}>{has ? 'Edit' : 'Fill in'}</Btn>
+      <span className="wish-t"><b>What the client wants</b><span>{has ? wishesText(w!) : `Not filled in yet. ${needed ? 'A few quick questions help the app choose the right products.' : 'This room does not need treatment, but you can still note what the client wants.'}`}</span></span>
+      <Btn action="editWishes" size="sm" variant={has || !needed ? 'secondary' : 'primary'} icon={has ? 'pencil' : 'plus'}>{has ? 'Edit' : 'Fill in'}</Btn>
     </section>
   );
 }
@@ -852,7 +852,7 @@ export function TreatmentScreen({ ctx }: { ctx: Ctx }) {
           : a.verdict.near ? <Note tone="good">{`The room is acceptable: its average is ${fmt.s(a.rt)}, ${EVAL.nearText(a.target)}. Treatment is optional: continue without it, or choose a product to bring it closer to ${fmt.s(a.target.preferred as number)}.`}</Note>
           : <Note tone="good">The room already meets the target. Treatment is optional: continue without it, or choose a product to explore.</Note>}
       {removed ? <div className="undo-bar" role="status"><Icon name="trash" size={15} sw={1.9} /><span>{`Removed #${removed.no} ${removed.name} from the plan.`}</span><Btn action="undoRemove" size="sm">Undo</Btn></div> : null}
-      {a.status === 'above' ? <WishBar p={p} /> : null}
+      <WishBar p={p} needed={a.status === 'above'} />
       {/* The room with the treatment in it, large; beside it the plan, or the amount of the product that is open. */}
       <div className="treat-grid" id="treat-room" ref={here}>
         <Card cls="card-room"><PlanRoom p={p} sel={open ? edited : null} cov={open ? D.coverage(p, edited.placement)[0] : null} /></Card>

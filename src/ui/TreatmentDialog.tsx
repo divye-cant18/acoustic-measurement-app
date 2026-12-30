@@ -107,7 +107,7 @@ function ProductCard({ p, sol, side, items, tooMuch, marked, fire, onItems }: { 
 
 /* The questions, as the pop-up's first step: every one optional. The room's own figures stand above them, since they
    come first in what is recommended. */
-function Ask({ p, value, onChange }: { p: Project; value: Wishes; onChange: (w: Wishes) => void }) {
+function Ask({ p, value, needed, onChange }: { p: Project; value: Wishes; needed: boolean; onChange: (w: Wishes) => void }) {
   const n = needsOf(p), v = value as any, r = p.room as any, missing = missingOf(p), tight = (['wall', 'ceiling'] as Side[]).filter(s => (v.avoid || []).includes(s));
   const isOn = (q: (typeof QUESTIONS)[number], id: string) => (q.many ? (id === 'none' ? !!v.free : (v[q.id] || []).includes(id)) : v[q.id] === id);
   const press = (q: (typeof QUESTIONS)[number], id: string) => {
@@ -122,7 +122,7 @@ function Ask({ p, value, onChange }: { p: Project; value: Wishes; onChange: (w: 
       {n ? (
         <div className="ask-facts">
           <span><small>Measured</small><b>{fmt.s(n.measured)}</b></span><span><small>Target</small><b>{fmt.s(n.aim)}</b></span>
-          <p>{n.most ? `${n.most.label} need the most help in this room. ` : ''}The measurement and the room decide which products work. Your answers choose among those.</p>
+          <p>{needed ? `${n.most ? `${n.most.label} need the most help in this room. ` : ''}The measurement and the room decide which products work. Your answers choose among those.` : 'This room does not need treatment. Your answers are kept, and used if that changes.'}</p>
           <p className="ask-room">{`${r.L} × ${r.W} × ${r.H} m · free for panels: ${fmt.m2(freeOn(p, 'wall'))} of wall, ${fmt.m2(freeOn(p, 'ceiling'))} of ceiling`}</p>
         </div>
       ) : null}
@@ -162,7 +162,7 @@ export function TreatmentDialog({ p }: { p: Project }) {
   // direct: opened from the Treatment page's "What the client wants", to fill in or edit it; Cancel then goes back there.
   const [direct] = useState(() => { const s = S.state.ui.sheet; return !!s && s.kind === 'treat' && !!s.ask; });
   // The answers in use, those being given (the first step, while it is open), and the draft the pop-up filled in by itself.
-  const [wish, setWish] = useState<Wishes | null>(() => wishesOf(p)), [asking, setAsking] = useState<Wishes | null>(() => (needed && (direct || !wishesOf(p)) ? startFrom(p, wishesOf(p)) : null)), auto = useRef<string | null>(null);
+  const [wish, setWish] = useState<Wishes | null>(() => wishesOf(p)), [asking, setAsking] = useState<Wishes | null>(() => (direct || (needed && !wishesOf(p)) ? startFrom(p, wishesOf(p)) : null)), auto = useRef<string | null>(null);
   const wished = answered(wish);
   const finish = (w: Wishes) => { keepWishes(w); setWish(Object.assign({}, w, { asked: true })); setAsking(null); setTab('recommended'); if (body.current) body.current.scrollTop = 0; };
   // Worked out once the pop-up is on screen: it tries every product of the list in this room.
@@ -205,10 +205,8 @@ export function TreatmentDialog({ p }: { p: Project }) {
   else if (tab === 'recommended') {
     const mine = (['ceiling', 'wall'] as Side[]).map(side => ({ side, sols: SOL().all().filter((s: any) => items.some(x => sideOf(x.placement) === side && s.products.some((q: any) => q.id === x.productId))) })).filter(g => g.sols.length);
     content = <>
-      {needed ? (
-        <div className="td-wish"><Icon name="list" size={16} sw={2} /><span>{wished ? <><b>The client wants:</b>{` ${wishesText(wish!)}`}</> : 'Tell the app what the client wants, and it chooses among the products that work.'}</span>
-          <button type="button" className="btn btn-ghost btn-sm" data-td="wishes" onClick={() => setAsking(startFrom(p, wish))}>{wished ? 'Change' : 'Answer a few questions'}</button></div>
-      ) : null}
+      <div className="td-wish"><Icon name="list" size={16} sw={2} /><span>{wished ? <><b>The client wants:</b>{` ${wishesText(wish!)}`}</> : needed ? 'Tell the app what the client wants, and it chooses among the products that work.' : 'Note what the client wants. It is kept, and used if this room needs treatment later.'}</span>
+        <button type="button" className="btn btn-ghost btn-sm" data-td="wishes" onClick={() => setAsking(startFrom(p, wish))}>{wished ? 'Change' : 'Answer a few questions'}</button></div>
       {had && needed && ready && ready.length && !ready.some(r => sig(r.items) === now) ? <Note tone="info"><b>The treatment you have now is still in place.</b> To change to one of these, press it and then Apply to room.</Note> : null}
       {!needed ? <Note tone={a.status === 'below' ? 'warn' : 'good'}>{a.status === 'below' ? 'This room is already below its target. More sound absorption would make it drier still, so no treatment is recommended.' : 'This room already meets its target, so no treatment is needed. You can still add products from Ceiling or Wall treatment.'}</Note>
         : !ready ? <p className="td-wait muted" role="status">Working out the best treatment for this room…</p>
@@ -254,7 +252,7 @@ export function TreatmentDialog({ p }: { p: Project }) {
         <div className="td-title"><h2 id="sheet-title">What does the client want?</h2><span className="small muted">A few quick questions. All optional, and you can change them later.</span></div>
         <button type="button" className="iconbtn" id="sheet-close" data-action="closeSheet" aria-label="Close"><Icon name="x" size={18} sw={2} /></button>
       </header>
-      <div className="sheet-b"><Ask p={p} value={asking} onChange={setAsking} /></div>
+      <div className="sheet-b"><Ask p={p} value={asking} needed={needed} onChange={setAsking} /></div>
       <footer className="ask-foot">
         {direct ? <button type="button" className="btn btn-ghost" data-action="closeSheet">Cancel</button> : wish ? <button type="button" className="btn btn-ghost" onClick={() => setAsking(null)}>Cancel</button> : <button type="button" className="btn btn-ghost" onClick={() => finish({})}>Skip for now</button>}
         <button type="button" className="btn btn-primary" onClick={() => finish(asking)}>Continue<Icon name="arrowR" size={16} sw={2} /></button>
