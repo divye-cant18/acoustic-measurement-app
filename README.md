@@ -380,6 +380,12 @@ turn, slow turn, zoom, whole room. For people who ask for less motion everything
 
 **Undo and Redo** in the 3D room take back, and put back, what was moved there in this visit (`src/ui/arrange.ts`).
 
+**What the client wants (30 December 2026).** The first time the treatment pop-up opens it asks a few optional questions (where,
+what to avoid and how much space there is, the look, what matters most, what bothers people, the fire class; `src/ui/prefer.ts`), kept in `project.prefs`. The order is fixed: the measured RT60
+and the target decide how much is needed, Room Setup what fits, and the answers only choose among plans that reach the target.
+Up to three options: best acoustic match (the most even result over the pitches), best match for the look, fewest panels (the
+least area). No answer changes a verdict, an amount or a prediction. Skipped, the pop-up recommends as it did before.
+
 **Choosing treatment (automatic, 20 October 2026).** The user chooses a product; the app does the rest, with the same
 prediction and verdict (`AM.derive`):
 - **Mounting** (`recommendConfig`): of the product's tested configurations with α in every band of the room's average,

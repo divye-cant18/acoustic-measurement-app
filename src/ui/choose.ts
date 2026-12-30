@@ -107,20 +107,30 @@ function bestProduct(p: Project, side: Side): string | null {
   if (!(free > 0)) return null;
   const found: any[] = X.scanProducts(p, PLACE[side]), pick = found.find(x => !isSoft(x.productId)) || found[0];
   if (pick) return pick.productId;
-  const word = side === 'wall' ? 'Wall' : 'Ceiling', t = D.target(p) as any;
-  if (!t) return null;
+  const near = nearest(p, side, 'one')[0];
+  return near ? near.id : null;
+}
+/* The finished products made for a side, with how far from the target each still leaves the room when it covers all the free
+   surface there, closest first ('one': only the closest is wanted). */
+export function nearest(p: Project, side: Side, how: 'one' | 'all' = 'all'): { id: string; off: number }[] {
+  const free = freeOn(p, side), word = side === 'wall' ? 'Wall' : 'Ceiling', t = D.target(p) as any;
+  if (!t || !(free > 0)) return [];
   let best: { id: string; off: number } | null = null;
+  const all: { id: string; off: number }[] = [];
   for (const product of CAT.getProducts() as any[]) {
     if (!((product.application && product.application.surfaces) || []).includes(word) || isSoft(product.id) || !testedHere(p, product)) continue;
+    let mine = Infinity;
     const start = Object.assign(DEMO.newTreatmentItem([]), X.startItem(p, product), { placement: PLACE[side], amountBy: 'user' });
     for (const c of CAT.getAcousticConfigurations(product.id) as any[]) {
       const pred = D.prediction(withPlan(p, [sized(p, Object.assign({}, start, { configurationId: c.id }), free)])) as any;
       if (!pred || !isNum(pred.predicted)) continue;
       const off = Math.abs(pred.predicted - TGT.aim(t));
       if (!best || off < best.off - 1e-9) best = { id: product.id, off };
+      mine = Math.min(mine, off);
     }
+    if (isFinite(mine)) all.push({ id: product.id, off: mine });
   }
-  return best && best.id;
+  return how === 'one' ? (best ? [best] : []) : all.sort((x, y) => x.off - y.off);
 }
 export interface Ready { id: 'mix' | Side; title: string; items: any[]; pred: any; meets: boolean; best: boolean }
 export function readyMade(p: Project): Ready[] {
