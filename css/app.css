@@ -698,23 +698,21 @@ svg.i{display:inline-block;flex:none;vertical-align:middle}
 .confirm{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 14px;border-radius:var(--r);background:var(--warn-tint);font-size:13.5px}
 .confirm span{flex:1 1 220px}
 /* measurement history */
-.hist-list{display:flex;flex-direction:column;gap:6px}
-.hist-item{display:flex;align-items:stretch;gap:4px}
-.hist-item .del-btn{height:auto;min-height:38px;align-self:stretch}
+.hist-list{display:flex;flex-direction:column;gap:8px}
+.hist-item{display:flex;align-items:center;border-radius:12px;background:var(--surface);border:1px solid var(--line);transition:border-color var(--t-fast) var(--ease),box-shadow var(--t-fast) var(--ease)}
+.hist-item:hover{border-color:var(--faint);box-shadow:var(--sh-1)}
+.hist-item.is-open{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 5%,var(--surface))}
+.hist-item.is-asking{border:0;box-shadow:none}
+.hist-item .del-btn{flex:none;margin-right:8px}
 .hist-item .del-confirm{flex:1}
-.hist-row{display:flex;gap:16px;align-items:center;justify-content:space-between;flex:1;min-width:0;width:100%;padding:12px 14px;border-radius:var(--r);background:var(--well);border:1px solid var(--line-soft);text-align:left;transition:background-color var(--t-fast) var(--ease),border-color var(--t-fast) var(--ease)}
-.hist-row:hover{background:var(--surface);border-color:var(--faint)}
-.hist-row.is-open{background:var(--raised);border-color:var(--ink)}
-.hist-main{display:flex;flex-direction:column;gap:3px;min-width:0}
-.hist-name{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14.5px;font-weight:600}
-.hist-meta{font-size:12.5px;color:var(--ink-2);overflow-wrap:anywhere}
-.hist-date{font-size:11.5px;color:var(--muted)}
-.hist-side{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none;width:210px;text-align:right}
-.hist-rt{font-size:13.5px;font-weight:600}
-.hist-step{font-size:11.5px;color:var(--muted)}
-.hist-step.is-review{color:var(--warn-ink);font-weight:600}
-.progress{height:4px;border-radius:2px;background:var(--sunken);overflow:hidden;width:100%}
-.progress>i{display:block;height:100%;background:var(--acoustic);border-radius:2px}
+.hist-row{display:flex;gap:14px;align-items:center;justify-content:space-between;flex:1;min-width:0;padding:14px 8px 14px 16px;border-radius:11px;text-align:left}
+.hist-main{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.hist-name{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:15.5px;font-weight:600;line-height:1.3;overflow-wrap:anywhere}
+.hist-name .pill{font-size:11.5px;font-weight:500;padding:2px 8px}
+.hist-meta{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.hist-side{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none}
+.hist-rt{font-size:23px;font-weight:600;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.hist-rt small{font-size:13px;font-weight:500;color:var(--muted);letter-spacing:0}
 .hist-empty{display:flex;align-items:center;gap:12px;padding:16px;border-radius:var(--r);background:var(--well);color:var(--muted);font-size:13.5px}
 
 /* ---------- room setup ---------- */
@@ -1916,8 +1914,6 @@ details.tech[open]>summary svg{transform:rotate(90deg)}
   .home-title{font-size:28px}
   .home-actions .btn{flex:1}
   .card{padding:16px}
-  .hist-row{flex-direction:column;align-items:stretch;gap:8px}
-  .hist-side{width:auto;align-items:flex-start;text-align:left}
   .rf-grid{grid-template-columns:minmax(0,1fr)}
   .rf-actions .btn{flex:1 1 100%}
   .pos-row{grid-template-columns:34px minmax(0,1fr);grid-template-areas:"id main" ". st" ". act"}

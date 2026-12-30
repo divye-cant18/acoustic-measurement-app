@@ -94,31 +94,40 @@ export function ProjectCard({ s, activeId }: { s: Summary; activeId?: string | n
   );
 }
 
-/** Measurement History list: each row reopens its project; the bin deletes it (after asking). */
+// Short names for the industries offered, so that room and industry fit on one line; any other is shown as saved.
+const INDUSTRY_SHORT: Record<string, string> = {
+  'Corporate offices and meeting rooms': 'Corporate offices', 'Education and training facilities': 'Education', 'Recording and music studios': 'Music studios',
+  'Hospitality and restaurants': 'Hospitality', 'Healthcare facilities': 'Healthcare', 'Residential spaces': 'Residential',
+};
+// One short result per project. A figure that cannot be relied on as it stands says so instead of a verdict.
+function historyResult(s: Summary): [string, string, string] {
+  if (s.measured == null) return ['neutral', 'Not measured', 'Not measured yet'];
+  if (s.sizeChanged) return ['warn', 'Measure again', 'The room size was changed after measuring'];
+  if (s.unconfirmed) return ['warn', 'Not confirmed', 'The low sounds could not be measured reliably'];
+  if (s.provisional) return ['neutral', s.positions < s.positionsRequired ? `${s.positions} of ${s.positionsRequired} positions` : 'Provisional', 'Not enough positions measured for a result yet'];
+  if (!s.status) return ['warn', 'Not assessed', 'No result against a target yet'];
+  if (s.near) return ['fair', 'Acceptable', 'Just outside the target'];
+  return s.status === 'within' ? ['good', 'On target', 'Within the target'] : s.status === 'above' ? ['critical', 'Too long', 'Above the target'] : ['warn', 'Too short', 'Below the target'];
+}
+/** Measurement History list: name, room and industry, RT60 and its result. Each card reopens its project; the bin deletes it
+    (after asking). Size and date are in the tooltip, to tell apart two projects with the same name. */
 export function HistoryList({ items, activeId }: { items: Summary[]; activeId?: string | null }) {
   if (!items.length) return <div className="hist-empty"><Icon name="history" size={28} sw={1.6} /><span>No measurements yet. Start a new measurement and it will be kept here.</span></div>;
   return (
     <ul className="hist-list">
       {items.map(s => {
-        const kind = [s.industry, s.type].filter(Boolean).join(' · ') || 'Room type not set';
-        const size = s.geometry ? `${fmt.dims(s.geometry)} · ${fmt.m3(s.geometry.V)}` : '';
-        const open = s.id === activeId;
-        const step = s.review ? `${s.review} step${s.review > 1 ? 's' : ''} to review · next: ${s.reviewNext}` : s.next ? `${s.done} of ${s.total} steps · next: ${s.next}` : 'Complete';
-        if (ui.confirmingDelete(s.id)) return <li className="hist-item" key={s.id}><DeleteConfirm s={s} at="hl" /></li>;
+        const open = s.id === activeId, [tone, text, why] = historyResult(s);
+        if (ui.confirmingDelete(s.id)) return <li className="hist-item is-asking" key={s.id}><DeleteConfirm s={s} at="hl" /></li>;
         return (
-          <li className="hist-item" key={s.id}>
-            <button type="button" className={cx('hist-row', open && 'is-open')} data-action="openProject" data-value={s.id}>
+          <li className={cx('hist-item', open && 'is-open')} key={s.id}>
+            <button type="button" className="hist-row" data-action="openProject" data-value={s.id} title={[s.geometry ? fmt.dims(s.geometry) : '', `Last updated ${fmt.when(s.updatedAt)}`].filter(Boolean).join(' · ')}>
               <span className="hist-main">
-                <span className="hist-name">{s.pinned ? <span className="hist-pin" title="Pinned"><Icon name="pushpin" size={14} sw={2} /></span> : null}{s.name}{open ? <Pill tone="neutral" text="Open now" /> : null}</span>
-                <span className="hist-meta">{[kind, size].filter(Boolean).join(' · ')}</span>
-                <span className="hist-date">{`Last updated ${fmt.when(s.updatedAt)}`}</span>
+                <span className="hist-name">{s.pinned ? <span className="hist-pin" title="Pinned"><Icon name="pushpin" size={14} sw={2} /></span> : null}<span>{s.name}</span>{open ? <Pill tone="neutral" text="Open now" /> : null}</span>
+                <span className="hist-meta">{[s.type, s.industry && (INDUSTRY_SHORT[s.industry] || s.industry)].filter(Boolean).join(' · ') || 'Room type not set'}</span>
               </span>
               <span className="hist-side">
-                <span className="hist-rt">{s.summary != null
-                  ? <>{`RT60 ${fmt.s(s.summary)} `}<span className="muted">{`${s.summaryName.toLowerCase()}, ${s.summaryShort} · ${s.positions} position${s.positions === 1 ? '' : 's'}`}</span></>
-                  : s.measured != null ? <span className="muted">{`Measured; no ${s.summaryShort} average`}</span> : <span className="muted">Not measured yet</span>}</span>
-                <span className={cx('hist-step', s.review > 0 && 'is-review')}>{step}</span>
-                <span className="progress"><i style={{ width: `${(s.done / s.total) * 100}%` }} /></span>
+                {s.summary != null ? <span className="hist-rt"><span className="sr-only">RT60 </span>{s.summary.toFixed(2)}<small> s</small></span> : null}
+                <span title={why}><Pill tone={tone} text={text} /></span>
               </span>
             </button>
             <DeleteButton s={s} at="hl" />
